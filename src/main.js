@@ -12,7 +12,7 @@ document.querySelectorAll('i[data-icon]').forEach(i=>i.outerHTML=icon({Clock3,Us
 const names=['Observer','Captain','Helm','Altitude','Engineering','Navigation']
 const canvas=$('#sky'),dialog=$('dialog'),controls=$('#controls')
 const view={station:1,external:true,yaw:0,pitch:0,zoom:1}
-const chart=initChart($('#chart'),send)
+const chart=initChart($('#chart'),send,view)
 let state,prev,stamp,worker,net,mode='solo',code='',status='',lastPanel='',lastRadio='',manual=0
 const me=()=>state?.crew[mode==='guest'?net.id:'host']
 const owns=()=>me()?.station===view.station
@@ -63,9 +63,10 @@ let draw
 function render(t){
  if(state){
   const a=Math.min(1,Math.max(0,(t-stamp)/100)),s={...state}
-  for(const k of ['east','north','alt','time','pitch','roll'])s[k]=prev[k]+a*(state[k]-prev[k])
+  for(const k of ['east','north','alt','time','pitch','roll','rudderAngle','elevatorAngle'])s[k]=prev[k]+a*(state[k]-prev[k])
   s.heading=prev.heading+a*((state.heading-prev.heading+540)%360-180)
-  if(canvas.clientWidth){
+  if(view.side)chart.sight(s.heading)
+  if(canvas.clientWidth&&(view.station!==5||view.side)){
    if(!draw){
      try { draw=createWorld(canvas) }
      catch(error){
@@ -83,7 +84,7 @@ const pad=(n,w=2)=>String(Math.floor(n)).padStart(w,'0')
 const deg=x=>pad(Math.round(x)%360,3)+'°'
 const escape=t=>String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 function text(sel,v){const el=$(sel);if(el&&el.textContent!==String(v))el.textContent=v}
-function resetView(){Object.assign(view,{yaw:0,pitch:0,zoom:1})}
+function resetView(){chart.leave();Object.assign(view,{yaw:0,pitch:0,zoom:1})}
 function select(k){
  manual=0;view.station=k;resetView()
  if(state){
@@ -103,7 +104,8 @@ ${[...'NESW'].map((d,i)=>`<text x="72" y="36" transform="rotate(${90*i} 72 72)" 
 function panel(){
  const k=view.station,disabled=!owns()
  controls.hidden=![2,3,4].includes(k)
- $('#chart').hidden=k!==5
+ document.body.classList.toggle('navigation',k===5)
+ $('#chart').hidden=k!==5||!!view.side
  $('#objective').hidden=k!==1
  document.querySelectorAll('nav button').forEach((b,i)=>b.classList.toggle('active',i+1===k))
  $('#camera').innerHTML=icon(Camera)+(view.external?'Exterior':'Gondola')
@@ -111,7 +113,8 @@ function panel(){
  if(controls.hidden)return
  controls.innerHTML='<span class="eyebrow">'+(disabled?'Observing':'At controls')+'</span><h2>'+names[k]+'</h2>'+
  (k===4?'<div class="row"><button id="astern">Back 25%</button><button id="stop">All stop</button><button id="ahead">Ahead 10%</button></div>'+['All engines' ,'Port 1','Port 2','Starboard 1','Starboard 2'].map((name,i)=>`<label class="row">${name}<span id="power${i}"></span></label><input type="range" aria-label="${name}" data-engine="${i-1}" min="-100" max="100">`).join(''):
- `<p id="trend"></p><div class="row"><button id="minus">−${k===2?'5°':'20 m'}</button><b id="hold"></b><button id="plus">+${k===2?'5°':'20 m'}</button></div><p>${k===2?'Hold A / D to steer.':'Hold W / S to climb or descend.'}</p>`+
+ `<p id="trend"></p><p id="airflow"></p><div class="row"><button id="minus">−${k===2?'5°':'20 m'}</button><b id="hold"></b><button id="plus">+${k===2?'5°':'20 m'}</button></div><p>${k===2?'Hold A / D to steer.':'Hold W / S to climb or descend.'}</p>`+
+ '<button id="assist"></button>'+
  (k===3?'<p id="ballast"></p><button id="trim">Ballast & gas</button>':''))
  controls.querySelectorAll('button,input').forEach(el=>el.disabled=disabled)
  if(k===4)for(const [id,value] of [['astern',-25],['stop',0],['ahead',10]]){
@@ -120,6 +123,7 @@ function panel(){
  if(k===4)controls.querySelectorAll('input').forEach(el=>el.oninput=()=>send({type:'power',index:+el.dataset.engine,value:+el.value}))
  else{
    for(const sign of [-1,1])$(sign<0?'#minus':'#plus').onclick=()=>act(k===2?'target':'height',k===2?state.target+sign*5:state.height+sign*20)
+   $('#assist').onclick=()=>act('free',(k===2?state.freeHelm:state.freePitch)?0:1)
    if(k===3)$('#trim').onclick=trim
  }
 }
@@ -151,9 +155,20 @@ function update(){
  const approach=s.inZone?'Over dock · '+(s.groundSpeed*3.6).toFixed(1)+' km/h':'Dock · '+Math.round(range)+' m · '+bearing
  text('#distance',s.mooring!==null?'Moored at '+port(s):s.inZone?'Over dock · Open orders':range<2000?approach:(remaining/1000).toFixed(1)+' km direct · est.')
  $('#bar').style.width=Math.max(0,100-100*remaining/Math.hypot(dock.east-home[0],dock.north-home[1]))+'%'
- text('#trend',k===2?'Turn rate  '+s.rate.toFixed(1)+'°/s':'Vertical speed  '+s.vz.toFixed(1)+' m/s')
- text('#hold',k===2?deg(s.target):Math.round(s.height)+' m')
- text('#ballast','Ballast  '+s.ballast.join(' / ')+' kg')
+ text('#trend',k===2?'Turn rate  '+s.rate.toFixed(1)+'°/s':'Climb '+s.vz.toFixed(1)+' m/s · Air ↑ '+(s.wind?.up??0).toFixed(1)+' m/s')
+ text('#airflow',k===2
+   ?`Rudder ${s.rudderAngle.toFixed(1)}° · Heel ${s.roll.toFixed(1)}° · Slip ${s.slip.toFixed(1)} m/s`
+   :`Pitch ${s.pitch.toFixed(1)}° · AoA ${s.attack.toFixed(1)}° · Elevator ${s.elevatorAngle.toFixed(1)}°`)
+ const free=k===2?s.freeHelm:s.freePitch
+ text('#assist',free?(k===2?'Hold heading':'Hold altitude'):'Release hold')
+ text('#hold',free?'Manual':k===2?deg(s.target):Math.round(s.height)+' m')
+ text('#ballast','Ballast  '+s.ballast.join(' / ')+' kg · Lift '+Math.round(s.staticLift)+' kg')
+ if($('#cells')){
+   text('#atmosphere',`${(s.temperature-273.15).toFixed(1)} °C · ${(s.pressure/100).toFixed(1)} hPa · ${s.density.toFixed(3)} kg/m³`)
+   text('#displacement',`Displaced air ${Math.round(s.mass+s.staticLift)} kg · Ship ${Math.round(s.mass)} kg`)
+   text('#balance',`Net static lift ${Math.round(s.staticLift*9.81)} N · Climb ${s.vz.toFixed(2)} m/s`)
+   s.gas.forEach((kg,i)=>text('#gas'+i,`${kg.toFixed(1)} kg · ${Math.round(s.gasVolume[i])} m³`))
+ }
  controls.querySelectorAll('input').forEach((el,i)=>{
    let value=i?s.throttle[i-1]:Math.round(s.throttle.reduce((a,b)=>a+b)/4)
    if(el!==document.activeElement)el.value=value
@@ -221,11 +236,26 @@ $('#primary').onclick=()=>{
  $('#height').onclick=()=>{act('course',+$('#al').value);dialog.close()}
 }
 function trim(){
- modal('Ballast & gas','<p>Releases are permanent for this flight. Dropping water increases lift. Venting gas reduces it.</p><button id="fore">Drop fore · 20 kg</button> <button id="aft">Drop aft · 20 kg</button><button data-action="vent">Vent gas · 1.2 kg</button>')
+ modal('Ballast & gas',`<div id="airData"><div id="atmosphere"></div><div id="displacement"></div><strong id="balance"></strong></div>
+ <h3>Drop 20 kg of water · +196 N</h3>
+ <div class="row"><button id="fore">Fore</button><button data-action="evenDrop">Split evenly</button><button id="aft">Aft</button></div>
+ <h3>Gas cells · bow to stern</h3>
+ <div id="cells">${state.gas.map((_,i)=>`<button data-cell="${i}">Cell ${i+1}<small id="gas${i}"></small></button>`).join('')}</div>
+ <p>Vent 1.2 kg of hydrogen (about −157 N). The selected end sinks. All releases are permanent.</p>
+ <div class="row"><button data-action="vent">Vent evenly</button><button class="gold" id="ventCell" disabled>Choose cell</button></div>`)
+ $('#cells').onclick=e=>{
+   const button=e.target.closest('[data-cell]')
+   if(!button)return
+   for(const el of $('#cells').children)el.classList.toggle('chosen',el===button)
+   const i=Number(button.dataset.cell)
+   $('#ventCell').disabled=false
+   text('#ventCell',`Vent cell ${i+1}`)
+   $('#ventCell').onclick=()=>{act('cell',i);dialog.close()}
+ }
  $('#fore').onclick=()=>{act('dump',0);dialog.close()};$('#aft').onclick=()=>{act('dump',1);dialog.close()}
 }
 $('#help').onclick=()=>{
- modal('Flight handbook','<h3>Look around</h3><p>Drag the scene to look around, scroll to zoom and double-click to reset. V switches cameras.</p><h3>Fly the ship</h3><p>Use 1–5 to change stations. A / D steer at Helm. W / S climb and descend at Altitude. At Engineering, slide left of zero for reverse. All stop cuts power and lets the ship coast. Assistants hold the last settings.</p><h3>Share a flight</h3><p>Open Crew to host or join. Select an occupied station to observe and request control. P pauses on the host.</p>'+(mode==='guest'?'':'<p>The URL saves your flight every second. Reloading resumes solo and disconnects any crew.</p><button id="reload" class="gold">Save & reload</button> ')+'<button data-action="restart" '+(mode==='guest'?'disabled':'')+'>Restart mission</button>')
+ modal('Flight handbook','<h3>Look around</h3><p>Drag the scene to look around, scroll to zoom and double-click to reset. V switches cameras.</p><h3>Navigation table</h3><p>Select a tool and drag on the chart. Choose Pan to move the chart or click to plot a waypoint. Space-drag, Shift-drag or middle-drag pans with any tool. Scroll to zoom at the pointer. Select Timestamp and click a point to record the flight time above it (14h05). The red hand on the clock counts seconds. The eraser removes a whole mark. Drag the Bearing straightedge between two points to mark the direction clockwise from north. Spin the dial or use its arrow keys for one-degree changes. Angle draws along that bearing or its reciprocal.</p><p>Open Port or Starboard and drag to aim. Click to transfer the sight bearing to the dial. Return with Chart table or Escape. For mission fixes, select a landmark and press Sight.</p><h3>Fly the ship</h3><p>Use 1–5 to change stations. A / D steer at Helm. W / S climb and descend at Altitude. At Engineering, slide left of zero for reverse. All stop cuts power and lets the ship coast. Assistants move the same surfaces to hold your settings. Release hold to let the controls return to centre when you let go. Setting a new target restores the hold. Allow room for the ship to swing and settle.</p><h3>Read the air</h3><p>Slip is sideways motion through the air, positive to starboard. Angle of attack (AoA) measures the nose against the oncoming airflow. Rising air increases it even with a level nose. At low speed a short burst of ahead power blows air over the tail and gives the controls more bite.</p><h3>Share a flight</h3><p>Open Crew to host or join. Select an occupied station to observe and request control. P pauses on the host.</p>'+(mode==='guest'?'':'<p>The URL saves your flight every second. Reloading resumes solo and disconnects any crew.</p><button id="reload" class="gold">Save & reload</button> ')+'<button data-action="restart" '+(mode==='guest'?'disabled':'')+'>Restart mission</button>')
  if($('#reload'))$('#reload').onclick=()=>{saveFlight();location.reload()}
 }
 const port=s=>destination(s).name
@@ -284,7 +314,8 @@ onkeydown=e=>{
  const key=e.key.toLowerCase()
  if(/^[1-5]$/.test(key))select(+key)
  if(key==='p')$('#pause').click()
- if(key==='v')$('#camera').click()
+ if(key==='Escape'&&view.side)chart.leave()
+ if(key==='v'&&view.station!==5)$('#camera').click()
  if(owns()&&(view.station===2?['a','d']:view.station===3?['w','s']:[]).includes(key)){
    manual=['a','s'].includes(key)?-1:1;axis()
  }

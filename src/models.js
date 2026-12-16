@@ -1,6 +1,9 @@
 import {Assembly} from './assembly.js'
 import {plans} from './towns/plans.js'
 import {buildTown} from './towns/build.js'
+import larioDetails from './towns/lario-details.js'
+import leccoDetails from './towns/lecco-details.js'
+import northDetails from './towns/north-details.js'
 import comoDetails from './towns/como-details.js'
 import resortDetails from './towns/resorts-details.js'
 import westDetails from './towns/west-details.js'
@@ -88,33 +91,43 @@ function envelope(){
   return new T.Mesh(geo,new T.MeshLambertMaterial({map:linen(),flatShading:true}))
 }
 
-function empennage(b){
+function empennage(b,g){
+  const surfaces=[]
   for(let i=0;i<4;i++){
+    const flap=new Assembly()
     const point=(z,h,w=0)=>[[w,h,z],[h,-w,z],[-w,-h,z],[-h,w,z]][i]
     const stations=[[36,8,7],[56,17,5],[60,17.6,4],[62,17.6,4],[63,17.6,3],[69,17.6,2],[70,17.6,1],[74,16,0]]
     for(let j=1;j<stations.length;j++){
       const [a,h,d]=stations[j-1], [z,y,l]=stations[j]
       const color=[null,ivory,ivory,red,ivory,red,ivory,steel][j]
+      const panel=j>4?flap:b
       for(const s of [-.32,.32]) {
-        b.face(color,point(a,h,s),point(a,d,s),point(z,l,s),point(z,y,s))
-        b.rod(j===7?ink:brass,.075,point(z,l,s),point(z,y,s))
+        panel.face(color,point(a,h,s),point(a,d,s),point(z,l,s),point(z,y,s))
+        panel.rod(j===7?ink:brass,.075,point(z,l,s),point(z,y,s))
       }
-      for(const [u,v] of [[h,y],[d,l]])b.face(ink,point(a,u,-.32),point(a,u,.32),point(z,v,.32),point(z,v,-.32))
-      b.rod(ink,.21,point(a,h),point(z,y))
+      for(const [u,v] of [[h,y],[d,l]])panel.face(ink,point(a,u,-.32),point(a,u,.32),point(z,v,.32),point(z,v,-.32))
+      panel.rod(ink,.21,point(a,h),point(z,y))
     }
     // Hinges and fabric ribs.
     for (const s of [-.34,.34]) {
       for(let h=3;h<16;h+=2) {
         const a=Math.max(50,36+(h-8)*20/9,75-h*2.9)
         if(a<60)b.rod('#aa9073',.04,point(a,h,s),point(60,h,s))
-        b.rod('#912f28',.055,point(Math.max(a,63),h,s),point(69,h,s))
+        flap.rod('#912f28',.055,point(Math.max(a,63),h,s),point(69,h,s))
       }
-      for(let h of [4.5,10,15.5]) b.rod(ink,.15,point(70,h,s),point(71,h,s))
+      for(let h of [4.5,10,15.5]) flap.rod(ink,.15,point(70,h,s),point(71,h,s))
     }
-    b.rod(ink,.35,point(74,16),point(74,0))
-    for(let z of [48,55,68]) b.rod(ink,.065,point(z,14),point(z,0,14))
+    flap.rod(ink,.35,point(74,16),point(74,0))
+    for(let z of [48,55,62]) b.rod(ink,.065,point(z,14),point(z,0,14))
     b.rod(steel,.095,point(37,8),point(57,0,14))
+    const hinge=flap.mesh()
+    hinge.geometry.translate(0,0,-63)
+    hinge.position.z=63
+    hinge.name=i%2?'Elevator':'Rudder'
+    g.add(hinge)
+    surfaces.push(hinge)
   }
+  return surfaces
 }
 
 function cockpit(b,z,length,y){
@@ -139,7 +152,7 @@ function cockpit(b,z,length,y){
 export function createShip(){
   const g=new T.Group(), b=new Assembly()
   g.add(envelope())
-  empennage(b)
+  const surfaces=empennage(b,g)
   b.rod(brass,.48,[0,0,-76],[0,0,-74])
   b.rod(ink,.11,[0,0,-78],[0,0,-75])
   b.rod(brass,.52,[0,0,74],[0,0,75.3])
@@ -179,7 +192,11 @@ export function createShip(){
   }
   g.add(b.mesh())
   let lastTime
-  g.userData.update=({time,throttle,fuel})=>{
+  g.userData.update=({time,throttle,fuel,rudderAngle=0,elevatorAngle=0})=>{
+    for(const [i,hinge] of surfaces.entries()){
+      if(i%2)hinge.rotation.x=-elevatorAngle*Math.PI/180
+      else hinge.rotation.y=rudderAngle*Math.PI/180
+    }
     const dt=Math.max(0,time-(lastTime??time))
     lastTime=time
     rotors.forEach((p,i)=>{
@@ -228,7 +245,7 @@ function campanile(b,x,y,z,side,index){
 }
 
 const cypress = new T.OctahedronGeometry(.5,0)
-function village(site,index,rand){
+function village(site,index,rand,record){
   const {north,side}=site
   const b=new Assembly()
   const colors=site.name==='Varenna'?['#c95135','#efac38','#e97548','#ffe1ad','#b24934']:['#fff0ce','#fab274','#ffdb95','#f9e0b6','#eca683','#fff3df','#ffcc96']
@@ -236,7 +253,9 @@ function village(site,index,rand){
   const pick=a=>a[Math.floor(rand()*a.length)]
   const plazaN=north
   const plazaX=site.east
-  campanile(b,plazaX,terrainHeight(plazaX,plazaN),-plazaN,side,index)
+  const elevation=terrainHeight(plazaX,plazaN)
+  campanile(b,plazaX,elevation,-plazaN,side,index)
+  record?.(b,0,'Church','Village church',elevation)
   // Sloping stone piazza with an avenue from the quay to the church.
   const point=(d,n)=>{
     const x=plazaX+side*d
@@ -262,6 +281,7 @@ function village(site,index,rand){
       const x=site.east+row*25+rand()*4
       if(waterLevel(x,-z)!==null)continue
       if(Math.abs(z+plazaN)<37 && Math.abs(x-plazaX)<44)continue
+      const start=b.p.length
       const base=terrainHeight(x,-z)
       const h=10+Math.floor(rand()*4)*4
       const w=13+rand()*6,d=14+rand()*7
@@ -275,12 +295,13 @@ function village(site,index,rand){
           b.face(steel,[x+w*u-1,y,z+d/2+.05],[x+w*u+1,y,z+d/2+.05],[x+w*u+1,y-2.8,z+d/2+.05],[x+w*u-1,y-2.8,z+d/2+.05])
         }
       }
+      record?.(b,start,'House',null,base)
     }
   }
-  return b.mesh()
+  if(!record)return b.mesh()
 }
 
-function receivingPier(dock){
+function receivingPier(dock,record){
   const b=new Assembly(), w=dock.halfWidth, l=dock.halfLength
   b.box('#79503b',-(dock.reach+36)/2,1,0,dock.reach-36,2,16)
   b.box('#674432',0,1,0,2*w,2,2*l)
@@ -303,6 +324,7 @@ function receivingPier(dock){
   }
   b.box(red,0,2.3,0,22,.08,4)
   b.box(red,0,2.3,0,4,.08,22)
+  if(record)return record(b,0,'Pier','Receiving pier',0)
   const mesh=b.mesh()
   mesh.position.set(dock.east,0,-dock.north)
   return mesh
@@ -427,17 +449,27 @@ function boat(steamer){
   return mesh
 }
 
-const details={Como:comoDetails,...resortDetails,...westDetails,...eastDetails,...tremezzoDetails}
-export function addVillages(scene){
+const details={Como:comoDetails,...resortDetails,...westDetails,...eastDetails,...tremezzoDetails,...larioDetails,...northDetails,...leccoDetails}
+export function buildSettlements(scene,recorder){
   let seed=101
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+  landmarks.forEach((site,i)=>{
+    const plan=plans.get(site.name)
+    const record=recorder?.(site,plan)
+    const model=plan?buildTown(plan,details[site.name],record):village(site,i,rand,record)
+    scene?.add(model)
+    if(record){
+      const pier=[mandello,...havens].find(p=>p.name===site.name)
+      if(pier)receivingPier(pier,record)
+    }
+  })
+}
+
+export function addVillages(scene){
   const fleet=[]
   for(const h of [mandello,...havens])for(const dz of [-44,44])
     fleet.push(flag(scene,h.east+h.side*(h.halfWidth+3),h.north+dz,24,12))
-  landmarks.forEach((site,i)=>{
-    const plan=plans.get(site.name)
-    scene.add(plan?buildTown(plan,details[site.name]):village(site,i,rand))
-  })
+  buildSettlements(scene)
   // Short stretches of deep water, clear of the new piers.
   for(const center of [[-5800,-1700],[-5450,-6600],[-9700,-11400],[3270,7150],[5550,900],[6100,-2350]]){
     const [east,north]=center

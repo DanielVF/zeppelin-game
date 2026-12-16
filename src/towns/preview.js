@@ -6,7 +6,7 @@ import {townViews} from './views.js'
 const select=document.querySelector('select'),nav=document.querySelector('nav')
 const zoom=document.querySelector('input'),output=document.querySelector('output')
 const url=new URL(location.href)
-const labels={water:'Water level',gondola:'Gondola',aerial:'Aerial',villa:'Villa Olmo'}
+const labels={water:'Water level',gondola:'Gondola',aerial:'Aerial',villa:'Villa Olmo',church:'Church',basilica:'Basilica',hotel:'Hotel',arcades:'Arcades'}
 const sites=new Map(landmarks.map(site=>[site.name,site]))
 for(const name of [...sites.keys()].sort())select.add(new Option(name,name))
 const initial=url.searchParams.get('town')

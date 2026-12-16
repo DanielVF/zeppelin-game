@@ -1,3 +1,4 @@
+import {frontGondola} from './simulation.js'
 import {elevation} from './elevation.js'
 import {landscapeTile} from './shore.js'
 import {hillsideMaterial,lakeMaterial} from './landscape.js'
@@ -202,9 +203,9 @@ function lake(scene){
     }
     uniforms.time.value=time
     renderer.getDrawingBufferSize(uniforms.size.value)
-    if(abs(time-lastTime)<0.4&&camera.position.distanceTo(last.position)<5&&
-      camera.quaternion.angleTo(last.quaternion)<0.01&&camera.zoom===last.zoom&&
-      camera.aspect===last.aspect&&camera.fov===last.fov)return
+    // The lake samples the mirror in screen space, so even small view changes move it.
+    if(abs(time-lastTime)<0.4&&camera.position.equals(last.position)&&
+      camera.quaternion.equals(last.quaternion)&&camera.projectionMatrix.equals(last.projectionMatrix))return
     last.copy(camera)
     lastTime=time
     water.visible=false
@@ -242,7 +243,7 @@ export function createWorld(canvas,{preview=false}={}) {
     if(!w||!h)return
     const pixelRatio=min(devicePixelRatio,1.6,Math.sqrt(2400000/(w*h)))
     const width=Math.round(w*pixelRatio), height=Math.round(h*pixelRatio)
-    const frame=[width,height,east,north,alt,heading,pitch,roll,time,speed,state.mission,state.mooring,view.external,view.yaw,view.pitch,view.zoom]
+    const frame=[width,height,east,north,alt,heading,pitch,roll,time,speed,state.mission,state.mooring,view.external,view.yaw,view.pitch,view.zoom,view.side]
     if(!preview&&previousFrame&&frame.every((v,i)=>v===previousFrame[i]))return
     previousFrame=frame
     if(width!==canvas.width||height!==canvas.height)renderer.setSize(width,height,false)
@@ -254,11 +255,17 @@ export function createWorld(canvas,{preview=false}={}) {
     moor(ship,state)
     villages(time,north,state.mission)
     const yaw=(heading+(view.yaw||0))*rad,tilt=(view.pitch||0)*rad
-    ship.visible=view.external
+    ship.visible=view.external||!!view.side
+    camera.near=view.side ? .12 : 1
     if(preview){
       camera.position.set(east,alt,-north)
       camera.lookAt(...view.target)
       camera.fov=57
+    }else if(view.side){
+      const {forward,down,length}=frontGondola
+      camera.position.set(view.side*3.1,-down+.65,-forward+length/2-1.8).applyQuaternion(ship.quaternion).add(ship.position)
+      camera.rotation.set(tilt,-yaw,0,"YXZ")
+      camera.fov=68
     }else if(view.external){
       const bearing=yaw+81*rad
       const elevation=0.085-tilt

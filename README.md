@@ -2,6 +2,8 @@
 
 Two Lake Como flights for one to six desktop browsers with five crew stations. It uses a simplified flight model and modern elevation data with stylized scenery.
 
+[Lake Como town checklist](data/town-coverage.md) tracks layouts, custom landmarks and photo studies within 10 km of the lake.
+
 ## Run a flight
 
 Extract **Zeppelin-LAN.zip**. The host needs Python 3.9 or newer. The Python WebSocket library is bundled in the vendor directory. No Node.js, pip or internet connection is required to play.
@@ -44,6 +46,8 @@ npm run build && ./restart-server.sh
 If you started `python3 server.py` directly in a terminal, stop it with Ctrl+C before switching to the script. The script only replaces a dedicated server session for this checkout.
 
 ## Town survey
+
+Browse the [Building index](http://localhost:9341/buildings.html) to find existing models by name, town, type or source file. Select a thumbnail to rotate the model, check its dimensions or save a PNG.
 
 Open [Town survey](http://localhost:9341/towns.html) to inspect a settlement without starting a flight. Choose a town, switch viewpoints and adjust zoom. Press **H** to hide the controls for a screenshot. The [town building guide](TOWN-BUILDING.md) covers the reusable scenery tools and the source checkout.
 

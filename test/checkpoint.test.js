@@ -37,3 +37,14 @@ test('coordinates from the previous map cannot restore over new terrain',()=>{
  payload.version=1
  assert.equal(restore('#flight='+btoa(JSON.stringify(payload))),null)
 })
+
+test('old saves retain the vented fraction when migrating to physical cells',()=>{
+ const payload=JSON.parse(atob(checkpoint(start(),view).slice(8).replaceAll('-','+').replaceAll('_','/')))
+ payload.version=2
+ payload.flight.gas.fill(135)
+ delete payload.flight.gasTemp
+ const {flight}=restore('#flight='+btoa(JSON.stringify(payload)))
+ assert.equal(flight.gas[0],start().gas[0]*135/150)
+ step(flight,1/30)
+ assert.ok(Number.isFinite(flight.staticLift))
+})

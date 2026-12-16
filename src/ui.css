@@ -94,3 +94,15 @@ button svg{pointer-events:none}
 #notice button{margin:8px 4px 0}
 .plan{width:100%;border:1px solid #ba9d64;justify-content:space-between}
 .plan span{font:500 13px 'IBM Plex Mono';color:var(--gold)}
+#cells{display:grid;grid-template-columns:repeat(2,1fr);gap:5px}
+#cells small{display:block;font-size:12px;letter-spacing:0}
+#cells .chosen{border-color:#f5bc62;background:#f5bc6226;color:#ffda95}
+#airflow{font-variant-numeric:tabular-nums;color:#ffda95}
+#airData{font-variant-numeric:tabular-nums;line-height:1.45}
+#balance{color:var(--gold)}
+#cells button{flex-direction:column;gap:1px;padding:4px}
+main:has(#cells) h3,main:has(#cells) p{margin:10px 0}
+@media(min-width:440px) and (max-height:800px){
+  #cells{grid-template-columns:repeat(3,1fr)}
+  dialog:has(#cells){padding:16px}
+}

@@ -4,6 +4,10 @@ import resorts from './resorts.js'
 import west from './west.js'
 import east from './east.js'
 import tremezzo from './tremezzo.js'
+import inland from './inland.js'
+import north from './north.js'
+import lario from './lario.js'
+import lecco from './lecco.js'
 
 export function worldPoint(plan,x,z){
   const c=Math.cos(plan.angle??0),s=Math.sin(plan.angle??0)
@@ -16,7 +20,9 @@ export function localPoint(plan,east,north){
   return {x:c*dx+s*dn,z:s*dx-c*dn}
 }
 
-const registered=[como,...resorts,...west,...east,...tremezzo]
+const groups={como:[como],resorts,west,east,tremezzo,inland,north,lario,lecco}
+export const planSources=new Map(Object.entries(groups).flatMap(([file,group])=>group.map(p=>[p.name,file])))
+const registered=Object.values(groups).flat()
 export const plans=new Map(registered.map(p=>[p.name,p]))
 if(plans.size!==registered.length)throw Error('Duplicate town plan')
 

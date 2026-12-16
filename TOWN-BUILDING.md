@@ -2,6 +2,14 @@
 
 Start with the approach from the lake. A pilot should recognize the silhouette, find the waterfront and pick out the receiving pier before individual windows come into focus. Compress inland distances where needed to preserve those views.
 
+## Find an existing building
+
+Open the [Building index](http://localhost:9341/buildings.html) or choose **Buildings** in the town survey. Search by name, town or file, or filter by town and type. For example, search for `hotel` or `como-details.js`. Copy the URL to reopen a filtered page.
+
+Select a thumbnail to see the source path and approximate width, height and depth above the foundation in metres. Rotate the model and use **Save PNG** to export that view with a transparent background. **View town** opens the settlement in the town survey.
+
+The index runs the flight scenery builders with the same seeds and renders thumbnails as they come into view. A house number identifies its position in that town’s generation order and can change when a plan changes. Call `finish(name, …)` once per landmark in the landmarks callback to keep its wings together.
+
 ## Inspect a town
 
 With the Python server running, open [Town survey](http://localhost:9341/towns.html?town=Como&view=water). The survey uses the flight renderer and leaves your flight alone. Pick a settlement and a camera, adjust zoom and press **H** to hide or restore the controls. Copy the resulting URL to repeat a composition. The gondola preset shows a typical raised approach. The aerial preset looks down across the town. A water preset appears when the automatic search finds water 550 m from the settlement or the plan supplies a camera.
@@ -20,7 +28,7 @@ For live editing in the source checkout, run `npm ci` once and `npm run dev`, th
 The source checkout includes a [starter](src/towns/starter.js) fitted to the west shore near Argegno. It is deliberately unregistered. [Como's plan](src/towns/como.js) and [landmarks](src/towns/como-details.js) show a complete implementation.
 
 1. Copy `src/towns/starter.js` to a new file in that directory. Use the exact settlement name from `src/settlements.js`. Pick an origin near the landing and a fixed integer seed. To see the existing site coordinates, run the command below from the project root.
-2. In `src/towns/plans.js`, import the file and add its default export to `registered`. For example, to try the starter, add `import starter from './starter.js'` and set `const registered=[como,starter]`. This replaces the generic village for that settlement. Leave the shared plan files free of Three.js and browser imports because the flight worker reads them too.
+2. In `src/towns/plans.js`, import the file and add its plans to `groups` under the file name without the extension. For example, import a single plan from `example.js` as `example` and add `example:[example]` to the object. This replaces the generic village for that settlement. Leave the shared plan files free of Three.js and browser imports because the flight worker reads them too.
 3. Start with the waterfront and one block. Check the survey after each row. Add individual houses and the church where their profile helps navigation. For a special landmark, follow the custom geometry section below.
 
 ```sh
@@ -72,6 +80,10 @@ export default {
 ```
 
 Build one landmark around local zero and call `finish(name,x,y,z,angle)` to place it and start a fresh mesh. Use `slab` for a box measured from its base and `b.box` for one measured from its center. Use the supplied `random` and `pick` functions for repeatable variation. Custom geometry needs manual checks for dry foundations, overlaps and clearance.
+
+## Record progress
+
+The [town checklist](data/town-coverage.md) records a registered plan as **Layout complete**. Add individually modelled structures to `landmarksByTown` in `scripts/town-coverage.js` using their exact `finish` names. Link a study in `studies` when the historical and modern views have been inspected and the design decisions recorded. Run `node scripts/town-coverage.js > data/town-coverage.md` and `npm test`.
 
 ## Acceptance checks
 

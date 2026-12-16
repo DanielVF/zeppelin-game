@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Building index · Lake Como</title>
+<link rel="stylesheet" href="/src/towns/gallery.css">
+</head>
+<body>
+<header><nav>
+<svg width="39" height="40" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">
+<path d="M2 36h36M5 36V18l10-6 10 6v18M3 19l12-7 12 7M25 18h10v18M26 18V9h8v9M24 9h12l-6-7zM30 12v3M12 36v-7a3 3 0 0 1 6 0v7M10 20v3m5-3v3m5-3v3m10-2v4m0 3v4"/></svg>
+<strong>Lake Como</strong><span>Scenery</span>
+<a href="/towns.html">Town survey</a><a href="/">Flight</a>
+</nav></header>
+<main>
+<h1>Building index</h1>
+<form role="search">
+<label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 7 7"/></svg>
+<input type="search" aria-label="Search buildings" placeholder="Search by building, town or source file…"></label>
+<select aria-label="Town"><option value="">All towns</option></select>
+<select aria-label="Building type"><option value="">All types</option><option value="Landmark">Landmarks</option><option value="Church">Village churches</option><option value="House">Houses</option><option value="Pier">Piers</option></select>
+<button type="reset">Reset</button>
+</form>
+<div class="bar"><output>Building models from the town plans…</output><div class="pages"></div></div>
+<section aria-label="Building thumbnails"></section>
+<div class="pages"></div>
+</main>
+<template><button class="card"><canvas width="540" height="400"></canvas><b></b><small></small></button></template>
+<dialog aria-labelledby="title">
+<button class="close" aria-label="Close">×</button>
+<canvas width="1080" height="800"></canvas>
+<article>
+<h2 id="title"></h2><p></p><code></code>
+<label>Rotate <input type="range" min="-180" max="180" value="0"></label>
+<div><a id="survey">View town</a><a id="save">Save PNG</a></div>
+</article>
+</dialog>
+<script type="module" src="/src/towns/gallery.js"></script>
+</body></html>

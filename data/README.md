@@ -51,3 +51,7 @@ The postcards and historic views are regional references. Matching early 1900s v
 - **Tremezzo** — [period postcards](https://www.comoanditslake.com/tremezzopostcards.htm) and [Greenway photographs](https://greenwaylagodicomo.com/it/luoghi/tremezzo/). The twin wings of the Grand Hotel and San Lorenzo bracket a compressed stretch of villas and gardens. The modern floating pool is omitted.
 
 Ossuccio and Lenno use the nearest mapped lakeshore, about 420 m from their inland settlement points. The landing sizes, quay steps, boats and house lots are interpretive. The archival views vary in date and bearing.
+
+## Lake Como coverage
+
+The [town checklist](town-coverage.md) records which mapped settlements have individual plans within 10 km of the three arms of Lake Como. See the notes on [central and upper Lario](lario.md), [the northern shore](north.md), [the Lecco arm](lecco.md) and [the surrounding valleys](inland.md) for references and simplifications.

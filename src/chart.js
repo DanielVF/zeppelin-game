@@ -1,3 +1,4 @@
+import {station,instruments} from './instruments.js'
 import { destination, dock, mandello, home, havens, sights, landmarks, lakes, terrainHeight, region } from './terrain.js';
 
 const w = 420;
@@ -60,7 +61,7 @@ function drawLandmarks() {
 
 // Try both sides of each town before moving its label above or below the marker.
 function layoutTowns(layer, zoom) {
-  const size = Math.min(10, 9 / zoom ** .7);
+  const size = Math.min(10, 8 / zoom ** .7);
   layer.setAttribute('font-size', size);
   const measure = document.createElement('canvas').getContext('2d');
   measure.font = '600 100px "Barlow Condensed", sans-serif';
@@ -111,7 +112,7 @@ function drawSightLines(plot) {
   }).join('');
 }
 
-export function initChart(element, send) {
+export function initChart(element, send, view) {
   const lake = drawLake();
   // Sight commands and saved bearings use the original simulation index.
   const options = sights.map(({name}, index) => ({name, index}))
@@ -119,38 +120,27 @@ export function initChart(element, send) {
     .map(({name, index}) => `<option value="${index}"${index === 0 ? ' selected' : ''}>${name}</option>`)
     .join('');
   element.innerHTML = `
-    <style>
-      #chart .chart-top {display:flex; align-items:baseline; justify-content:space-between; gap:8px; margin-bottom:8px}
-      #chart .chart-top h2 {font-size:22px}
-      #chart .chart-clock {color:var(--gold); font:500 12px 'IBM Plex Mono',monospace}
-      #chart .paper-map {display:block; width:100%; max-height:46vh; touch-action:none; cursor:grab;
-        border:1px solid #bda16f; border-radius:4px; background:#eee2c1}
-      #chart .paper-map:active {cursor:grabbing}
-      #chart .paper-map:focus-visible {outline:2px solid var(--gold); outline-offset:2px}
-      #chart .chart-actions {display:flex; gap:6px; margin-top:8px}
-      #chart .chart-actions select {min-width:0; padding:5px; font-size:13px}
-      #chart .chart-actions button {border:1px solid var(--line); padding:5px 8px; white-space:nowrap; font-size:13px}
-      #chart .chart-reading {color:#e2d7bb; margin:6px 0 0; font:500 11px 'IBM Plex Mono',monospace; line-height:1.5}
-    </style>
-    <div class="chart-top"><h2>Lake chart</h2><div class="chart-actions"><button data-zoom="-1" aria-label="Zoom out">−</button><button data-zoom="0">Fit lake</button><button data-zoom="1" aria-label="Zoom in">+</button></div><time class="chart-clock"></time></div>
+    ${station}
+    <div class="sheet">
+    <div class="chart-actions zoom"><button data-zoom="-1" aria-label="Zoom out">−</button><button data-zoom="0">Fit lake</button><button data-zoom="1" aria-label="Zoom in">+</button></div>
     <svg class="paper-map" viewBox="0 0 ${w} ${h}" tabindex="0"
       aria-label="Lake chart. Drag or use arrow keys to pan. Click or press Enter to plot a waypoint when you have control.">
       <defs>
-        <pattern id="chart-grid" width="33" height="33" patternUnits="userSpaceOnUse">
-          <path d="M0 33V0H33" fill="none" stroke="#a89367" stroke-width=".7" opacity=".55"/>
+        <pattern id="chart-grid" width="30" height="30" patternUnits="userSpaceOnUse">
+          <path d="M0 30V0H30" fill="none" stroke="#a89367" stroke-width=".45" opacity=".52"/>
         </pattern>
         <pattern id="water-lines" width="6" height="4" patternUnits="userSpaceOnUse">
           <path d="M1 2h3" stroke="#698f8c" stroke-width=".45" opacity=".48"/>
         </pattern>
       </defs>
-      <rect width="100%" height="100%" fill="#eee2c1"/>
+
       <g class="chart-world">
         <rect x="-1000" y="-1000" width="2420" height="2358" fill="url(#chart-grid)" />
 
-        <path fill-rule="evenodd" d="${lake}" fill="#b1c6ad" stroke="#567972" stroke-width="1.3"/>
+        <path fill-rule="evenodd" d="${lake}" fill="#8ab8bc" stroke="#315d66" stroke-width=".85"/>
         <path fill-rule="evenodd" d="${lake}" fill="url(#water-lines)"/>
 
-        <g fill="none" stroke="#96835b" stroke-width=".65">${drawContours()}</g>
+        <g fill="none" stroke="#ac9061" stroke-width=".38">${drawContours()}</g>
         <g class="chart-bearings" fill="none" stroke="#a25135" stroke-width="1.2" stroke-dasharray="5 3"></g>
         <g class="towns" font-family="Barlow Condensed, sans-serif" font-weight="600" text-anchor="middle"
            fill="#304140" paint-order="stroke" stroke="#eee2c1" stroke-width="1.6" stroke-linejoin="round">
@@ -170,22 +160,27 @@ export function initChart(element, send) {
         <g class="chart-waypoint" style="display:none" fill="#a25135">
           <path d="M0 -6L6 0L0 6L-6 0Z" stroke="#eee2c1" stroke-width="1.3"/>
         </g>
-      </g>
-      <g fill="#344847" font-family="Barlow Condensed, sans-serif">
-        <path d="M27 48V26m-5 7 5-9 5 9" stroke="#344847" fill="none" stroke-width="1.2"/>
-        <text x="27" y="21" text-anchor="middle" font-size="13" font-weight="700">N</text>
-        <path d="M366 330v4h33v-4m-16.5 0v4" fill="none" stroke="#344847"/>
-        <text class="scale" x="382.5" y="327" text-anchor="middle" font-size="9">2.8 km</text>
+        <g class="ink" fill="none" stroke="#283247" stroke-linecap="round" stroke-linejoin="round"></g>
+        <circle class="tip" hidden fill="#922e1c" r="2"/>
       </g>
     </svg>
-    <div class="chart-actions">
+    <svg class="rose" viewBox="-50 -60 100 110" fill="#354442">
+     <circle r="32" stroke="currentColor" fill="none"/>
+     ${Array.from({length:72},(_,i)=>`<path transform="rotate(${i*5})" d="M0 -36v${i%3?3:6}" stroke="currentColor"/>`).join('')}
+     ${Array.from({length:8},(_,i)=>`<g transform="rotate(${i*45}) scale(${i%2?.63:1})"><path d="M0 -43L7 0H-7Z"/><path d="M0 -40L6 0H0Z" fill="#f5e6bf"/></g>`).join('')}
+     <text x="0" y="-45" text-anchor="middle">N</text>
+    </svg>
+    <div class="scale"></div>
+    <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
+    </div>
+    <div class="ledger chart-actions">
       <select aria-label="Landmark">${options}</select>
       <button type="button" data-chart="sight">Sight</button>
       <button type="button" data-chart="share">Share course</button>
       <button type="button" data-chart="clear">Clear</button>
-    </div>
-    <p class="chart-reading"></p>
-    <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" style="color:#cec4aa;font-size:11px">© OpenStreetMap contributors</a>`;
+      <p class="chart-reading"></p>
+      <time class="chart-clock"></time>
+    </div>`;
 
   const get = (selector) => element.querySelector(selector);
   const map = get('.paper-map');
@@ -207,17 +202,47 @@ export function initChart(element, send) {
   const towns = get('.towns');
   layoutTowns(towns, zoom);
   document.fonts.ready.then(() => layoutTowns(towns, zoom));
+  let tool='',space=false
+  function tempPan(active){
+    space=active
+    map.classList.toggle('panning',active)
+  }
+  window.addEventListener('keydown',e=>{
+    if(e.code!=='Space'||element.hidden||document.querySelector('dialog[open]')||e.target.matches('input,select,textarea'))return
+    e.preventDefault()
+    tempPan(true)
+  })
+  window.addEventListener('keyup',e=>{if(e.code==='Space')tempPan(false)})
+  window.addEventListener('blur',()=>tempPan(false))
+  const ink=get('.ink'),tip=get('.tip')
+  function choose(name){
+    tool=name
+    map.dataset.tool=name
+    for(const button of element.querySelectorAll('button[data-tool]'))button.setAttribute('aria-pressed',button.dataset.tool===name)
+  }
+  const desk=instruments(element,view,choose)
+  for(const button of element.querySelectorAll('button[data-tool]'))button.onclick=()=>choose(tool===button.dataset.tool?'':button.dataset.tool)
+  function fit(){
+    if(!map.clientHeight)return
+    const width=h*map.clientWidth/map.clientHeight
+    map.setAttribute('viewBox',[(w-width)/2,0,width,h].join(' '))
+    const pixelsPerKm=1000*scale*zoom*map.clientHeight/h
+    const km=[.5,1,2,5,10,20].find(k=>k*pixelsPerKm>=48)??20
+    get('.scale').style.width=km*pixelsPerKm+'px'
+    get('.scale').textContent=km+' km'
+  }
+  new ResizeObserver(fit).observe(map)
   function resize(change,center={x:w/2,y:h/2}){
     const next=change===0?0.55:Math.max(.35,Math.min(4,zoom*1.5**change))
     offset.x=change===0?w*(1-next)/2:center.x-(center.x-offset.x)*next/zoom
     offset.y=change===0?130:center.y-(center.y-offset.y)*next/zoom
     zoom=next
     layoutTowns(towns, zoom);
-    get('.scale').textContent=+(2.75/zoom).toFixed(1)+' km'
+    fit()
     pan(0,0)
   }
   element.querySelectorAll('[data-zoom]').forEach(b=>b.onclick=()=>resize(+b.dataset.zoom))
-  map.addEventListener('wheel',e=>{e.preventDefault();resize(-Math.sign(e.deltaY),pointer(e))},{passive:false})
+  map.addEventListener('wheel',e=>{e.preventDefault();if(!drag)resize(-Math.sign(e.deltaY),pointer(e))},{passive:false})
   let currentPlot;
   let enabled;
   let drag;
@@ -252,28 +277,117 @@ export function initChart(element, send) {
     return new DOMPoint(event.clientX, event.clientY).matrixTransform(map.getScreenCTM().inverse());
   }
 
-  map.addEventListener('pointerdown', (event) => {
-    if (!event.isPrimary || event.button !== 0) return;
-    const point = pointer(event);
-    drag = { id: event.pointerId, start: point, last: point, moved: false };
-    map.setPointerCapture(event.pointerId);
-  });
-  map.addEventListener('pointermove', (event) => {
-    if (drag?.id !== event.pointerId) return;
-    const point = pointer(event);
-    if (Math.hypot(point.x - drag.start.x, point.y - drag.start.y) > 4) drag.moved = true;
-    if (drag.moved) pan(point.x - drag.last.x, point.y - drag.last.y);
-    drag.last = point;
-  });
-  map.addEventListener('pointerup', (event) => {
-    if (drag?.id !== event.pointerId) return;
-    if (!drag.moved) {
-      const point = pointer(event);
-      place(point.x, point.y);
+  // Ink uses chart coordinates so measurements stay attached to the paper.
+  function local(p){return [(p.x-offset.x)/zoom,(p.y-offset.y)/zoom]}
+  function erase(e){
+    const mark=document.elementFromPoint(e.clientX,e.clientY)?.closest('.ink > g')
+    if(mark)mark.remove()
+  }
+  function plot(point){
+    const [x,y]=local(point)
+    const {a,b,mark,mode}=drag
+    const dx=x-a,dy=y-b
+    if(mode==='Dividers'){
+      const radius=Math.hypot(dx,dy), metres=radius/scale
+      const distance=metres<1000?Math.round(metres)+' m':(metres/1000).toFixed(2)+' km'
+      mark.innerHTML=`<circle cx="${a}" cy="${b}" r="${radius}"/>
+        <circle cx="${a}" cy="${b}" r="${1/zoom}" fill="currentColor"/>
+        ${drag.done?'':`<path d="M${a} ${b}L${x} ${y}" stroke-dasharray="3 2"/>`}
+        <text x="${x+4/zoom}" y="${y-4/zoom}" font-size="${9/zoom}">${distance}</text>`
+    }else if(mode==='Bearing'){
+      // Chart north is up. Keep the lettering upright even on westbound lines.
+      const degrees=(Math.atan2(dx,-dy)*180/Math.PI+360)%360
+      const rotation=degrees-90
+      const length=Math.hypot(dx,dy)*zoom
+      const flip=dx<0?180:0
+      mark.innerHTML=`<path d="M${a} ${b}L${x} ${y}"/>
+        <g transform="translate(${a} ${b}) rotate(${rotation}) scale(${1/zoom})">
+          <circle r="1.7" fill="#283247"/>
+          <path d="M${length} 0l-6 -3v6Z" fill="#283247"/>
+          <text transform="translate(${length/2} 0) rotate(${flip})" y="${length<36?-5:3.3}"
+            text-anchor="middle" font-size="10">${bearing(degrees)}</text>
+        </g>`
+    }else if(mode==='Angle'){
+      const {u,v}=drag
+      const length=dx*u+dy*v
+      const endX=a+length*u,endY=b+length*v
+      mark.firstChild.setAttribute('d',`M${a} ${b}L${endX} ${endY}`)
+      tip.setAttribute('cx',endX)
+      tip.setAttribute('cy',endY)
+    }else{
+      drag.path+='L'+x+' '+y
+      mark.firstChild.setAttribute('d',drag.path)
     }
-    drag = undefined;
-  });
-  map.addEventListener('pointercancel', () => { drag = undefined; });
+  }
+  map.onpointerdown=e=>{
+    if(!e.isPrimary||drag||![0,1].includes(e.button))return
+    const start=pointer(e),[a,b]=local(start)
+    const mode=e.button===1||e.shiftKey||space?'':tool
+    drag={id:e.pointerId,start,last:start,a,b,mode,temporary:e.shiftKey||space}
+    if(!mode)map.style.cursor='grabbing'
+    map.setPointerCapture(e.pointerId)
+    if(!mode)return
+    if(mode==='Eraser')return erase(e)
+    if(mode==='Timestamp'){
+      drag.stamp=time.textContent.slice(0,5).replace(':','h')
+      return
+    }
+    const angle=desk.angle*Math.PI/180
+    drag.u=Math.sin(angle)
+    drag.v=-Math.cos(angle)
+    drag.path='M'+a+' '+b
+    drag.mark=document.createElementNS(map.namespaceURI,'g')
+    drag.mark.innerHTML='<path/>'
+    ink.append(drag.mark)
+    if(mode==='Angle'){
+      tip.removeAttribute('hidden')
+      map.style.cursor='none'
+    }
+    plot(start)
+  }
+  map.onpointermove=e=>{
+    if(drag?.id!==e.pointerId)return
+    if(drag.mode==='Eraser')return erase(e)
+    const point=pointer(e)
+    if(drag.mode==='Timestamp')return
+    if(drag.mode)return plot(point)
+    if(Math.hypot(point.x-drag.start.x,point.y-drag.start.y)>3)drag.moved=true
+    if(drag.moved)pan(point.x-drag.last.x,point.y-drag.last.y)
+    drag.last=point
+  }
+  function finish(){
+    tip.setAttribute('hidden','')
+    map.style.cursor=''
+    drag=undefined
+  }
+  map.onpointerup=e=>{
+    if(drag?.id!==e.pointerId)return
+    const point=pointer(e)
+    if(drag.mode==='Timestamp'){
+      const mark=document.createElementNS(map.namespaceURI,'g')
+      mark.setAttribute('transform',`translate(${drag.a} ${drag.b}) scale(${1/zoom})`)
+      mark.innerHTML=`<circle r="1.6" fill="#283247" pointer-events="all"/>
+        <text x="5" y="-6" font-size="10">${drag.stamp}</text>`
+      ink.append(mark)
+    }else if(drag.mode==='Bearing'&&Math.hypot(point.x-drag.start.x,point.y-drag.start.y)<2){
+      drag.mark.remove()
+    }else if(drag.mark){
+      drag.done=true
+      plot(point)
+      // A wider invisible stroke keeps thin marks easy to erase at any zoom.
+      const hit=drag.mark.firstChild.cloneNode()
+      hit.setAttribute('stroke','transparent')
+      hit.setAttribute('stroke-width','14')
+      hit.setAttribute('vector-effect','non-scaling-stroke')
+      drag.mark.append(hit)
+    }else if(!drag.mode&&!drag.temporary&&!drag.moved&&e.button===0)place(point.x,point.y)
+    finish()
+  }
+  map.onlostpointercapture=e=>{
+    if(drag?.id!==e.pointerId)return
+    drag.mark?.remove()
+    finish()
+  }
   map.addEventListener('keydown', (event) => {
     const arrows = { ArrowUp: [0, 18], ArrowDown: [0, -18], ArrowLeft: [18, 0], ArrowRight: [-18, 0] };
     if (event.key in arrows) {
@@ -291,7 +405,8 @@ export function initChart(element, send) {
   share.addEventListener('click', () => send({ type: 'share', value: 0 }));
   clear.addEventListener('click', () => send({ type: 'clear', value: 0 }));
 
-  return function update(state, canControl) {
+  function update(state, canControl) {
+    desk.update(state)
     diversion.style.display=state.mission===2?'':'none';
     target=destination(state)
     get('.arrival').setAttribute('transform','translate('+coordinate(target.east,target.north)+')')
@@ -323,4 +438,5 @@ export function initChart(element, send) {
     if (Number.isFinite(state.proposal)) notes.push('Shared course ' + bearing(state.proposal));
     reading.textContent = notes.join(' · ') || 'Sight two landmarks to plot a fix.';
   };
+  return Object.assign(update,{leave:desk.leave,sight:desk.sight})
 }

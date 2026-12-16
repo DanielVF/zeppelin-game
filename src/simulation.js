@@ -1,3 +1,4 @@
+import {flightState,advance} from './flight.js'
 import {windAt} from './wind.js'
 import {terrainHeight,sights,havens,destination,home,region} from './terrain.js'
 const rad=Math.PI/180
@@ -54,10 +55,10 @@ export function start(mission=1,route=0) {
  return {mission,route,divert:false,cargo:mission===2?60:0,drift:null,corrected:false,hot:false,
    east,north,alt:plan.height,heading:plan.target,pitch:0,roll:0,time:0,speed:21,vz:0,rate:0,
    target:plan.target,height:plan.height,throttle:[70,70,70,70],temp:[75,75,75,75],fuel:1800,
-   ballast:[1100,1100],gas:Array(12).fill(150),rudder:0,elevator:0,
+   ballast:[1100,1100],...flightState(plan.height,east,north),rudder:0,elevator:0,
    plot:[],waypoint:null,fix:null,estimate:[east,north],order:null,paused:false,end:'',stable:0,mooring:null}
 }
-export function step(s,dt) {
+export function step(s,dt,sample=windAt) {
  if(s.end||s.paused)return
  if(s.mooring!==null){
    s.mooring=Math.min(1,s.mooring+dt/3)
@@ -69,33 +70,12 @@ export function step(s,dt) {
  }
  s.time+=dt
  const engines=s.fuel>0?s.throttle:[0,0,0,0]
- // Astern is geared for manoeuvring. Opposing engines still burn fuel.
- const thrust=engines.reduce((a,b)=>a+b,0)/400
+ // Opposing engines still burn fuel.
  const load=engines.reduce((a,b)=>a+Math.abs(b),0)/400
- const cruise=thrust<0?-8*Math.sqrt(-thrust):25.1*Math.sqrt(thrust)
- s.speed+=(cruise-s.speed)*dt/13
  s.fuel=Math.max(0,s.fuel-load*.046*dt)
  s.temp=s.temp.map((t,i)=>t+(25+Math.abs(engines[i])*.72-t)*dt/25)
  if(s.temp.some(t=>t>90))s.hot=true
- const air=hullWind(s)
- const wind=s.wind=air.wind
- const turn=clamp(((s.target-s.heading+540)%360-180)*.15,-2,2)
- const asym=(engines[0]+engines[1]-engines[2]-engines[3])*.002
- s.rate+=((s.rudder?2*s.rudder*s.speed:turn*Math.abs(s.speed))/21+asym+air.yaw-s.rate)*dt/3
- s.heading=wrap(s.heading+s.rate*dt)
- if(s.rudder)s.target=wrap(s.heading+s.rate*3)
- s.roll+=(s.rate*2+2*air.roll-s.roll)*dt/2
- const lift=wind.up+(2200-s.cargo-s.ballast[0]-s.ballast[1]+1800-s.fuel+(s.gas.reduce((a,b)=>a+b)-1800)*13)*.006
- const trim=(s.ballast[1]-s.ballast[0])*.03
- const climb=clamp((s.height-s.alt)*.09,-3,3)
- s.pitch+=((s.elevator?9*s.elevator:clamp((climb-lift)*3,-9,9))+trim+3*air.pitch-s.pitch)*dt/3
- s.vz+=(Math.abs(s.speed)*Math.sin(s.pitch*rad)+lift-s.vz)*dt/3
- s.alt+=s.vz*dt
- if(s.elevator)s.height=clamp(s.alt+5*s.vz,20,3000)
- const dx=Math.sin(s.heading*rad)*s.speed*dt,dn=Math.cos(s.heading*rad)*s.speed*dt
- s.estimate[0]+=dx;s.estimate[1]+=dn
- s.east+=dx+wind.east*dt;s.north+=dn+wind.north*dt
- s.groundSpeed=Math.hypot(dx/dt+wind.east,dn/dt+wind.north)
+ advance(s,dt,bodyAxes(s),hullWind(s,sample),engines)
  for(let l=-70;l<=70;l+=10){
    if(s.alt+l*Math.sin(s.pitch*rad)<12+terrainHeight(s.east+l*Math.sin(s.heading*rad),s.north+l*Math.cos(s.heading*rad)))s.end='Ground contact'
  }
@@ -114,7 +94,7 @@ export function operate(s,k,c) {
      s.divert=!s.divert
      s.inZone=false;s.stable=0;s.waypoint=null;s.proposal=null
    }
-   if(c.type==='deliver'&&s.stable>=3){s.mooring=0;s.speed=s.groundSpeed=s.vz=0;s.throttle.fill(0)}
+   if(c.type==='deliver'&&s.stable>=3){s.mooring=0;s.speed=s.slip=s.groundSpeed=s.vz=0;s.throttle.fill(0)}
    if(c.type==='order'||c.type==='course'){
      const station=c.type==='order'?2:3
      s.order={station,value:station===2?wrap(v):clamp(v,20,3000),accepted:false}
@@ -122,16 +102,21 @@ export function operate(s,k,c) {
  }
  if(s.order?.station===k&&c.type==='accept'){
    s.order.accepted=true
+   s[k===2?'freeHelm':'freePitch']=false
    s[k===2?'target':'height']=s.order.value
  }
  if(k===2){
-   if(c.type==='target')s.target=wrap(v)
+   if(c.type==='free')s.freeHelm=!!v
+   if(c.type==='target'){s.target=wrap(v);s.freeHelm=false}
    if(c.type==='rudder')s.rudder=clamp(v,-1,1)
  }
  if(k===3){
-   if(c.type==='height')s.height=clamp(v,20,3000)
+   if(c.type==='free')s.freePitch=!!v
+   if(c.type==='height'){s.height=clamp(v,20,3000);s.freePitch=false}
    if(c.type==='elevator')s.elevator=clamp(v,-1,1)
    if(c.type==='dump'&&(v===0||v===1))s.ballast[v]=Math.max(0,s.ballast[v]-20)
+   if(c.type==='evenDrop'&&s.ballast.every(kg=>kg>=10))s.ballast=s.ballast.map(kg=>kg-10)
+   if(c.type==='cell'&&Number.isInteger(v)&&v>=0&&v<12)s.gas[v]=Math.max(0,s.gas[v]-1.2)
    if(c.type==='vent')s.gas=s.gas.map(m=>Math.max(0,m-.1))
  }
  if(s.drift&&(oldTarget!==s.target||oldHeight!==s.height))s.corrected=true

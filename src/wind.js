@@ -130,10 +130,14 @@ export function windAt(e,n,height,t,mission=1){
   const divert=.8*rise/(.035+slope*slope)
   const wake=lee*speed*(noise(e/95-t/43,n/95-t/67)-.5)
   const thermal=thermalAt(e,n,height,t,mission)
+  // Advected gusts with a length scale comparable to the hull. Keep the
+  // sheltered pier approaches calm. All craft see the same moving field.
+  const strength=fade(agl/130)*min(1.6,.6+.36*speed)
+  const gust=(x,y)=>strength*(noise(x/145-t/19,y/180+t/26)-.5)
   return {
-    east:(u-dx*divert)*gain-un*wake+thermal.east,
-    north:(v-dy*divert)*gain+ue*wake+thermal.north,
-    up:clamp(rise/(1+slope)+.85*wake+thermal.up,-4,4)
+    east:gust(e,n)+(u-dx*divert)*gain-un*wake+thermal.east,
+    north:gust(e+631,n-391)+(v-dy*divert)*gain+ue*wake+thermal.north,
+    up:clamp(.72*fade((650-agl)/350)*gust(e-719,n+245)+rise/(1+slope)+.85*wake+thermal.up,-4,4)
   }
 }
 

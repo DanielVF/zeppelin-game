@@ -10,7 +10,7 @@ const tiles=['#bb5034','#a14532','#d26b40','#c45b39','#9d4936']
 const crown=new T.IcosahedronGeometry(1,0), upright=new T.Quaternion()
 const {sin,cos,PI}=Math
 
-export function buildTown(plan,details={}){
+export function buildTown(plan,details={},record){
   const city=new T.Group()
   city.name=plan.name
   city.position.set(plan.east,0,-plan.north)
@@ -28,8 +28,16 @@ export function buildTown(plan,details={}){
     return terrainHeight(east,north)
   }
   const b=new Assembly()
+  // The catalogue reads individual spans before batching. Landmark wings
+  // stay together as one entry, just as they do in the scene.
+  let named=false,custom=false
   function finish(name,x=0,y=0,z=0,angle=0){
     if(!b.p.length)return
+    if(record){
+      if(named)record(b,0,'Landmark',name,0,custom)
+      b.clear()
+      return
+    }
     const mesh=b.mesh()
     mesh.name=name
     mesh.position.set(x,y,z)
@@ -66,7 +74,8 @@ export function buildTown(plan,details={}){
     b.face(c,t,p,...(a>f?[u]:[u,v]))
     b.box('#884434',x,y-.25,z,2*a,.55,2*f)
   }
-  function house(x,y,z,w,d,floors,color=pick(walls),tile=pick(roofs),ornate=false){
+  function house(x,y,z,w,d,floors,color=pick(walls),tile=pick(roofs),ornate=false,balconies=[]){
+    const start=b.p.length
     const h=floors*4.6+1,top=y+h
     slab(color,x,y-9,z,w,h+9,d)
     hip(x,top,z,w,d,Math.min(w,d)*.21,tile)
@@ -92,6 +101,8 @@ export function buildTown(plan,details={}){
       }
     }
     if(ornate)for(let i=1;i<floors;i++)b.box(stone,x,y+i*4.6,z,w+.6,.42,d+.6)
+    for(const floor of balconies)balcony(x,y+floor*4.6,z-d/2,w*.8)
+    if(!named)record?.(b,start,'House',null,y,custom)
   }
   function balcony(x,y,z,width){
     b.box(stone,x,y,z-1.5,width,.6,3)
@@ -151,6 +162,7 @@ export function buildTown(plan,details={}){
     drum(x,14,z,1.7,2,iron)
   }
   function pier(x,z){
+    const start=b.p.length
     slab('#80563d',x,1,z-27,9,1.25,54)
     slab('#936447',x,1,z-53,33,1.3,9)
     for(const s of [-1,1])for(let i=0;i<5;i++){
@@ -160,6 +172,7 @@ export function buildTown(plan,details={}){
     }
     for(const s of [-1,1])for(const u of [-12,0,12])slab(iron,x+u,2,z-53+s*3,.36,4,.36)
     hip(x,6,z-53,28,8,2,'#487868')
+    record?.(b,start,'Pier',null,0)
   }
   // Perimeter blocks around gardens, with narrow lanes breaking up the roof lines.
   function block(left,right,front,back,minimum=-Infinity){
@@ -199,10 +212,10 @@ export function buildTown(plan,details={}){
     slab(gold,x,y,z,.72,6,.72)
     b.box(gold,x,y+4,z,4,.65,.65)
   }
-  function pediment(y,z,w,h){
-    b.face(marble,[-w/2,y,z],[w/2,y,z],[0,y+h,z])
-    b.face('#ceaa86',[-w*.39,y+.7,z-.1],[w*.39,y+.7,z-.1],[0,y+h*.81,z-.1])
-    b.box(marble,0,y,z,w+1,1,1)
+  function pediment(y,z,w,h,x=0){
+    b.face(marble,[x-w/2,y,z],[x+w/2,y,z],[x,y+h,z])
+    b.face('#ceaa86',[x-w*.39,y+.7,z-.1],[x+w*.39,y+.7,z-.1],[x,y+h*.81,z-.1])
+    b.box(marble,x,y,z,w+1,1,1)
   }
   function awnings(w,d,c){
     for(let i=0;i<w;i++){
@@ -264,7 +277,9 @@ export function buildTown(plan,details={}){
   for(const row of plan.piers??[])pier(...row)
   for(const row of plan.sailboats??[])sailboats(...row)
   for(const row of plan.steamers??[])steamer(...row)
+  custom=true
   details.front?.(kit)
+  custom=false
   finish(plan.promenade??'Waterfront')
   if(typeof plan.blocks==='function')plan.blocks(random,block)
   else for(const row of plan.blocks??[])block(...row)
@@ -272,13 +287,16 @@ export function buildTown(plan,details={}){
     const site=plot(x-width/2,x+width/2,z-depth/2,z+depth/2)
     const y=Math.max(base,site.max)
     if(y-site.min>9)slab(stone,x,site.min-1,z,width,y-site.min,depth)
-    house(x,y,z,width,depth,levels,color,tile,ornate)
-    for(const floor of balconies)balcony(x,y+floor*4.6,z-depth/2,width*.8)
+    house(x,y,z,width,depth,levels,color,tile,ornate,balconies)
   }
   for(const [x,z,r] of plan.trees??[])tree(x,ground(x,z),z,r)
+  custom=true
   details.streets?.(kit)
+  custom=false
   finish(plan.district??'Town blocks')
+  named=true
   for(const item of plan.churches??[])church(item)
+  custom=true
   details.landmarks?.(kit)
   finish('Additional scenery')
   return city

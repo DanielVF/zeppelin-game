@@ -1,3 +1,4 @@
+import {flightState} from './flight.js'
 import {start} from './simulation.js'
 import {sights,havens} from './terrain.js'
 
@@ -10,7 +11,7 @@ const point=x=>vector(x,2)
 
 export function checkpoint(state,view){
   const flight=Object.fromEntries(fields.map(k=>[k,state[k]]))
-  const json=JSON.stringify({version:2,mission:missions[state.mission-1],flight,view})
+  const json=JSON.stringify({version:3,mission:missions[state.mission-1],flight,view})
   return '#flight='+btoa(json).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
 }
 
@@ -19,16 +20,24 @@ export function restore(hash){
   try{
     const json=atob(hash.slice(8).replaceAll('-','+').replaceAll('_','/'))
     const {version,mission:id,flight:s,view:v}=JSON.parse(json)
-    if(version!==2||!s||!v)return null
+    if(![2,3].includes(version)||!s||!v)return null
+    if(version===2){
+      // Legacy cells started at 150 kg. Preserve each remaining fraction.
+      if(!vector(s.gas,12)||!number(s.alt)||!number(s.rate))return null
+      const initial=flightState(s.alt,s.east,s.north,s.time)
+      initial.gas=initial.gas.map((kg,i)=>kg*s.gas[i]/150)
+      Object.assign(s,initial,{yawRate:s.rate})
+    }
     if(![1,2].includes(s.mission)||id!==missions[s.mission-1]||![0,1].includes(s.route)||
        ![s.divert,s.corrected,s.hot].every(x=>typeof x==='boolean')||
        (s.haven!==undefined&&(!Number.isInteger(s.haven)||!havens[s.haven]))||(s.mission===1&&s.divert)||(s.drift!==null&&!point(s.drift)))return null
     for(const [key,value] of Object.entries(defaults)){
+      if(typeof value==='boolean'&&typeof s[key]!=='boolean')return null
       if(typeof value==='number'&&!number(s[key]))return null
       if(Array.isArray(value)&&key!=='plot'&&!vector(s[key],value.length))return null
     }
     // Scenery replays from time zero, so bound the work a link can request.
-    if(s.time<0||s.time>86400||typeof s.paused!=='boolean'||
+    if(s.gas.some(x=>x<0)||s.gasTemp.some(t=>t<150||t>400)||s.time<0||s.time>86400||typeof s.paused!=='boolean'||
        !['','Ground contact','Outside the flight region','Dispatch delivered','Delivered without visual fix','Diverted safely with cargo','Machine parts delivered','Delivered without drift correction'].includes(s.end)||
        (s.mooring!==null&&(!number(s.mooring)||s.mooring<0||s.mooring>1))||
        (s.waypoint!==null&&!point(s.waypoint))||
