@@ -10,16 +10,16 @@ test('complete Morning Dispatch with a visual fix and powered descent',()=>{
  assert.equal(s.fix,null)
  operate(s,5,{type:'sight',value:1})
  assert.ok(s.fix)
- assert.ok(Math.hypot(...s.estimate)<50)
+ assert.ok(Math.hypot(s.estimate[0]-s.east,s.estimate[1]-s.north)<50)
  const arrival=fly(1,0)
  assert.ok(arrival.fix)
  assert.equal(arrival.end,'Dispatch delivered')
 })
-test('straight flight at starting altitude meets the central ridge',()=>{
+test('straight flight at starting altitude runs into the hillside beyond Laglio',()=>{
  const s=start()
- run(s,430)
+ run(s,670)
  assert.equal(s.end,'Ground contact')
- assert.ok(s.north>4150&&s.north<10000)
+ assert.ok(s.north< -9200)
 })
 test('controls are station scoped, finite and limited',()=>{
  const s=start()
@@ -42,7 +42,7 @@ test('terrain contact ends the sortie',()=>{
  assert.equal(s.end,'Ground contact')
 })
 test('only the pier accepts ropes at 25 m, and backing too fast blocks recovery',()=>{
- const s={...start(),north:dock.north,alt:25,height:25,speed:0,throttle:[0,0,0,0]}
+ const s={...start(),east:dock.east-200,north:dock.north,alt:25,height:25,speed:0,throttle:[0,0,0,0]}
  run(s,4)
  assert.equal(s.inZone,false)
  s.east=dock.east
@@ -66,7 +66,7 @@ test('reverse brakes, backs up and coasts toward zero on all stop',()=>{
  run(s,20)
  const n=s.estimate[1]
  run(s,5)
- assert.ok(s.estimate[1]<n&&s.speed<0)
+ assert.ok(s.estimate[1]>n&&s.speed<0)
  operate(s,4,{type:'power',index:-1,value:0})
  run(s,53)
  assert.ok(Math.abs(s.speed)<.1)

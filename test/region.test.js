@@ -1,22 +1,28 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {tracks,terrainHeight,havens,destination} from '../src/terrain.js'
+import {tracks,landmarks,region,waterLevel,terrainHeight,home,havens,destination} from '../src/terrain.js'
 import {start,operate,step} from '../src/simulation.js'
 import {checkpoint,restore} from '../src/checkpoint.js'
 
-test('charted low routes stay over water and flank the saddle',()=>{
- for(const path of tracks){
+test('both routes stay over Lake Como, from Argegno to their own pier',()=>{
+ assert.equal(region.east-region.west,80000)
+ assert.equal(region.north-region.south,80000)
+ for(const [index,path] of tracks.entries()){
+  const state=start(index+1),port=destination(state)
+  assert.deepEqual([state.east,state.north],home)
+  assert.deepEqual(path[0],home)
+  assert.equal(port.name,['Como','Mandello del Lario'][index])
+  assert.deepEqual(path.at(-1),[port.east,port.north])
   for(let i=1;i<path.length;i++){
    const [a,b]=path[i-1],[x,y]=path[i]
-   for(let n=b;n<y;n+=10){
-     const e=a+(x-a)*(n-b)/(y-b)
-     assert.equal(terrainHeight(e,n),0,'Track crosses dry land at '+e+', '+n)
+   const count=Math.ceil(Math.hypot(x-a,y-b)/10)
+   for(let j=0;j<=count;j++){
+    const t=j/count
+    assert.equal(waterLevel(a+t*(x-a),b+t*(y-b)),0)
    }
   }
  }
- assert.equal(terrainHeight(250,8420),1182)
- assert.equal(terrainHeight(-520,6950),437)
- for(let x=-2000;x<=1000;x+=10)assert.ok(terrainHeight(x,6950)<450)
+ assert.ok(terrainHeight(2250,1050)>400)
 })
 
 test('each refuge can be selected, saved and reached with cargo intact',()=>{
@@ -32,5 +38,16 @@ test('each refuge can be selected, saved and reached with cargo intact',()=>{
   for(let j=0;j<100;j++)step(s,1/30)
   assert.equal(s.end,'Diverted safely with cargo',pier.name)
   assert.equal(s.cargo,60)
+ }
+})
+
+test('settlements stay on land inside the screenshot region',()=>{
+ for(const name of ['Argegno','Como','Mandello del Lario','Monza','Bellinzona']){
+  assert.ok(landmarks.some(site=>site.name===name),name)
+ }
+ for(const {name,east,north,population} of landmarks){
+  assert.equal(waterLevel(east,north),null,name)
+  assert.ok(east>=region.west&&east<=region.east&&north>=region.south&&north<=region.north,name)
+  assert.ok(population>0,name)
  }
 })

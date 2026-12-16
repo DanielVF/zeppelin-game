@@ -7,6 +7,8 @@ with ZipFile("Zeppelin-LAN.zip", "w", ZIP_DEFLATED) as archive:
         for path in sorted(Path(folder).rglob("*")):
             if path.is_file():
                 archive.write(path)
+    for file in ("data/README.md", "data/population.csv", "src/lakes.js", "src/settlements.js", "public/elevation-credits.txt"):
+        archive.write(file)
     for file in ("server.py", "README.md"):
         archive.write(file)
     for dep in ("three", "lucide", "@fontsource/barlow", "@fontsource/barlow-condensed", "@fontsource/ibm-plex-mono"):

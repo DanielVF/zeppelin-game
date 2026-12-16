@@ -1,6 +1,6 @@
 import {windAt} from './wind.js'
 import * as T from 'three'
-import {terrainHeight,shoreline,noise,landmarks,spines,lake as basin} from './terrain.js'
+import {terrainHeight,waterLevel,noise,landmarks} from './terrain.js'
 import {addVillages,createShip,addMooring} from './models.js'
 
 const {min,max,sin,cos,abs,PI}=Math
@@ -9,102 +9,100 @@ function randomSource(seed) {
   return ()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
 }
 
-function hills(scene) {
-  const random=randomSource(42)
-  const colors=['#ecd898','#b2bc67','#9eb559','#7f9e50','#628946','#4f7b4a','#356855','#315e52','#727c72','#968e77','#bab09a','#f7f2df'].map(c=>new T.Color(c))
+// Stream 2 km tiles around the ship. Land, flight physics and water use the
+// same 50 m sample points. Only nearby woods need individual tree meshes.
+function hills(scene,water) {
+  const colors=['#e6cc94','#b2bc67','#a6b961','#8fa755','#709349','#557e48','#396951','#315e52','#727c72','#968e77','#bab09a','#f7f2df'].map(c=>new T.Color(c))
   const ground=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
-  const details=[]
   const woods=new T.MeshLambertMaterial({flatShading:true})
-  const fir=new T.ConeGeometry(1,1,5).translate(0,0.5,0)
-  const oak=new T.IcosahedronGeometry(1).scale(1,0.62,1).translate(0,0.38,0)
+  const fir=new T.ConeGeometry(1,1,5).translate(0,.5,0)
+  const oak=new T.IcosahedronGeometry(1).scale(1,.62,1).translate(0,.38,0)
   const green=['#25564a','#376347','#426f43','#4f7a40','#688841','#7c973f','#2f5d4d'].map(c=>new T.Color(c))
   const matrix=new T.Matrix4()
-  function scatter(side,start,end) {
+  const tiles=new Map()
+  function scatter(tile){
+    const {x,n}=tile
+    const random=randomSource(x*913+n+42)
+    const towns=landmarks.filter(l=>abs(l.east-x)<1300&&abs(l.north-n)<1300)
     const trees=[[],[]]
-    for(let i=0;i<1180;i++){
-      const d=12+random()**1.6*1180, n=start+(end-start)*random()
-      const x=side?shoreline(side,n)+side*d:shoreline(-1,n)+random()*(shoreline(1,n)-shoreline(-1,n))
-      const h=terrainHeight(x,n)
-      if(h<8||h>840||landmarks.some(l=>l.side===side&&abs(n-l.north)<235&&d<185))continue
-      const density=noise(x/142,n/135)*0.65+noise(x/47,n/47)*0.35
-      if(density<0.42 || random()>density*1.6)continue
-      const type=h<340 && random()>0.36 ? 1:0
-      const size=10+random()*18+min(d*0.018,12)
-      trees[type].push({x,n,h,size,c:green[Math.floor(random()*green.length)]})
+    for(let i=0;i<2300;i++){
+      const e=x+random()*2000-1000,y=n+random()*2000-1000
+      const h=terrainHeight(e,y)
+      if(h>1430||waterLevel(e,y)!==null||towns.some(l=>abs(e-l.east)<150&&abs(y-l.north)<150))continue
+      const density=noise(e/142,y/135)*.65+noise(e/47,y/47)*.35
+      if(density<.44||random()>density*1.6)continue
+      const type=h<340&&random()>.36?1:0
+      trees[type].push([e,y,h,12+random()*21,green[Math.floor(random()*green.length)]])
     }
-    trees.forEach((list,type)=>{
-      if(!list.length)return
+    tile.trees=trees.map((list,type)=>{
       const mesh=new T.InstancedMesh(type?oak:fir,woods,list.length)
-      list.forEach(({x,n,h,size,c},i)=>{
-        const r=size*(type?0.45:0.28)
-        mesh.setMatrixAt(i,matrix.makeScale(r,size,r).setPosition(x,h-size*0.15,-n))
+      list.forEach(([e,y,h,size,c],i)=>{
+        const r=size*(type?.45:.28)
+        mesh.setMatrixAt(i,matrix.makeScale(r,size,r).setPosition(e,h-size*.2,-y))
         mesh.setColorAt(i,c)
       })
       scene.add(mesh)
-      details.push({mesh,start,end})
+      return mesh
     })
   }
-
-  function tile(side,start,end,across=false){
-    const pos=[],col=[],idx=[]
-    const inside=start>=basin.south&&end<=basin.north
-    const segments=inside?120:40
-    const widths=across?Array.from({length:segments+1},(_,i)=>i/segments):[-5,0,4]
-    if(!across)for(let d=16;d<24500;d+=max(14,d*0.092))widths.push(d)
-    const rows=inside?45:15
-    for(let j=0;j<=rows;j++){
-      for(let i=0;i<widths.length;i++){
-        const n=start+(end-start)*(j+(j&&j<rows&&i>3&&i<widths.length-1?(random()-0.5)*0.6:0))/rows
-        const d=widths[i]
-        const x=across?shoreline(-1,n)*(1-d)+shoreline(1,n)*d:
-          shoreline(side,n)+side*(d+(j&&j<rows&&i>3?(random()-0.5)*max(12,d*0.076):0))
-        const elevation=terrainHeight(x,n)
-        const h=inside&&((!across&&d<0)||!elevation)?-6:elevation
-        pos.push(x,h,-n)
-        const dx=(terrainHeight(x+18,n)-terrainHeight(x-18,n))/36
-        const dz=(terrainHeight(x,n-18)-terrainHeight(x,n+18))/36
-        const slope=Math.hypot(dx,dz)
-        const light=(1-dx-0.3*dz)/Math.sqrt((1+slope*slope)*2.09)
-        const field=noise(x/150,n/163)*0.68+noise(x/60,n/45)*0.32
-        const line=h+field*320
-        const shade=line>1770?11:line>1190||slope>1.03? (light<0.23?8:line>1480?10:9):
-          h<4?0:field<0.35?2:field<0.45?3:field<0.54?4:field<0.62?5:6
-        const c=colors[shade].clone()
-        if(light<0.21)c.lerp(colors[7],shade===11?0.2:0.35).multiply(new T.Color(0.42,0.61,0.96))
-        else if(light<0.53)c.multiply(new T.Color(0.78,0.88,0.95))
-        else if(light>0.81)c.multiply(new T.Color(1.32,1.15,1.03))
-        col.push(c.r,c.g,c.b)
-        const k=j*widths.length+i,a=k-widths.length
-        if(i&&j&&(!inside||!across||h>0||pos[3*a+1]>0||pos[3*a-2]>0||pos[3*k-2]>0))idx.push(a-1,a,k,k,k-1,a-1)
-      }
+  function build(x,n){
+    const pos=[],col=[],idx=[],wet=[],surface=[]
+    for(let j=0;j<=40;j++)for(let i=0;i<=40;i++){
+      const e=x+i*50-1000,y=n+j*50-1000
+      const level=waterLevel(e,y),h=terrainHeight(e,y)
+      wet.push(level)
+      pos.push(e,level===null?h:h-8,-y)
+      const dx=(terrainHeight(e+25,y)-terrainHeight(e-25,y))/50
+      const dz=(terrainHeight(e,y-25)-terrainHeight(e,y+25))/50
+      const slope=Math.hypot(dx,dz)
+      const light=(1-dx-.3*dz)/Math.sqrt((1+slope*slope)*2.09)
+      const field=noise(e/205,y/180)*.68+noise(e/78,y/74)*.32
+      const line=h+field*320
+      const shade=line>2020?11:line>1450||slope>1.03?(light<.23?8:line>1720?10:9):
+        level!==null?0:field<.32?2:field<.43?3:field<.54?4:field<.62?5:6
+      const c=colors[shade].clone()
+      if(light<.21)c.lerp(colors[7],shade===11?.2:.35).multiply(new T.Color(.42,.61,.96))
+      else if(light<.53)c.multiply(new T.Color(.78,.88,.95))
+      else if(light>.81)c.multiply(new T.Color(1.32,1.15,1.03))
+      col.push(c.r,c.g,c.b)
+      if(!i||!j)continue
+      const k=j*41+i,a=k-41
+      idx.push(a-1,a,k,k,k-1,a-1)
+      const l=wet[k]??wet[k-1]??wet[a]??wet[a-1]
+      if(l!==null)surface.push(e-50,l,50-y,e,l,50-y,e,l,-y,e,l,-y,e-50,l,-y,e-50,l,50-y)
     }
     const geometry=new T.BufferGeometry()
     geometry.setAttribute('position',new T.Float32BufferAttribute(pos,3))
     geometry.setAttribute('color',new T.Float32BufferAttribute(col,3))
-    // Keep the vertices along each shared tile edge, even on the distant mesh.
-    const fine=idx.length,stride=5*widths.length
-    for(let j=5;j<=rows;j+=5)for(let i=1;i<widths.length;i++){
-      const k=j*widths.length+i,a=k-stride
-      idx.push(a-1,a,k,k,k-1,a-1)
-    }
     geometry.setIndex(idx)
     const mesh=new T.Mesh(geometry,ground)
     scene.add(mesh)
-    details.push({mesh,start,end,fine,coarse:idx.length-fine})
-    if(inside)scatter(side,start,end)
+    let lake
+    if(surface.length){
+      const g=new T.BufferGeometry()
+      g.setAttribute('position',new T.Float32BufferAttribute(surface,3))
+      lake=new T.Mesh(g,water.material)
+      water.add(lake)
+    }
+    return {mesh,lake,x,n}
   }
-  const bands=[-27700,-21900,-17600,-14400,basin.south]
-  for(let n=-10700;n< -3400;n+=900)bands.push(n)
-  bands.push(-3400)
-  for(let i=-2500;i<16400;i+=900)bands.push(i)
-  bands.push(16400,18200,20500,24600,30600)
-  for(let i=1;i<bands.length;i++){
-    const a=bands[i-1],b=bands[i]
-    tile(-1,a,b)
-    tile(1,a,b)
-    if(b<=basin.south||a>=basin.north||spines.some(p=>b>=p[0][0]&&a<=p.at(-1)[0]))tile(0,a,b,true)
+  return (east,north)=>{
+    for(const [key,t] of tiles)if(Math.hypot(east-t.x,north-t.n)>14500){
+      for(const m of [t.mesh,t.lake])if(m){m.removeFromParent();m.geometry.dispose()}
+      for(const m of t.trees??[]){m.removeFromParent();m.dispose()}
+      tiles.delete(key)
+    }
+    const i=Math.floor(east/2000),j=Math.floor(north/2000)
+    for(let a=i-7;a<=i+7;a++)for(let b=j-7;b<=j+7;b++){
+      const x=a*2000+1000,n=b*2000+1000,d=Math.hypot(x-east,n-north)
+      if(d>13500)continue
+      const key=a*100+b
+      if(!tiles.has(key))tiles.set(key,build(x,n))
+      const tile=tiles.get(key)
+      if(d<3700&&!tile.trees)scatter(tile)
+    }
+    return tiles
   }
-  return details
 }
 
 function atmosphere(scene) {
@@ -170,19 +168,22 @@ function lake(scene){
   const last=new T.PerspectiveCamera()
   let lastTime=-Infinity
   const uniforms={reflection:{value:mirror.texture},time:{value:0},size:{value:new T.Vector2()}}
-  const surface=new T.PlaneGeometry(7400,28800,36,144)
-  const points=surface.attributes.position
-  const breeze=new T.BufferAttribute(new Float32Array(points.count*2),2)
-  surface.setAttribute('breeze',breeze)
-  let sampleTime=-Infinity
-  const water=new T.Mesh(surface,new T.ShaderMaterial({
+  const water=new T.Group()
+  // Sample the local breeze at 200 m intervals around the viewer.
+  const field=new T.DataTexture(new Uint8Array(64*64*4),64,64)
+  field.magFilter=field.minFilter=T.LinearFilter
+  uniforms.breeze={value:field}
+  uniforms.center={value:new T.Vector2()}
+  let sampled=-Infinity
+  water.material=new T.ShaderMaterial({
     uniforms,
     vertexShader:`
     varying vec3 wp;
-    attribute vec2 breeze;
+    uniform sampler2D breeze;
+    uniform vec2 center;
     varying vec2 wind;
     void main(){
-      wind=breeze;
+      wind=(texture2D(breeze,(position.xz-center)/12800.+.5).rg*255.-128.)/16.;
       wp=(modelMatrix*vec4(position,1.)).xyz;
       gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
     }`,
@@ -220,26 +221,27 @@ function lake(scene){
       float swell=noise(p*vec2(.016,.076)-time*.095);
       vec2 uv=gl_FragCoord.xy/size+vec2(.01,.045)*(rip-.5)+vec2(.002,.02)*(swell-.5);
       vec3 ref=texture2D(reflection,uv).rgb;
-      vec3 c=mix(vec3(.016,.25,.32),vec3(.056,.50,.52),smoothstep(.26,.76,noise(p*.0028)+swell*.17));
-      c=mix(c,ref,.26+.38*pow(grazing,3.));
-      c+=vec3(.09,.17,.2)*smoothstep(.64,.69,swell*.78+rip*.22);
+      vec3 c=mix(vec3(.008,.135,.205),vec3(.025,.36,.405),smoothstep(.26,.76,noise(p*.0028)+swell*.17));
+      c=mix(c,ref,.14+.39*pow(grazing,3.));
+      c+=vec3(.045,.085,.1)*smoothstep(.64,.69,swell*.78+rip*.22);
       c+=vec3(.8,.85,.8)*smoothstep(.86,.92,rip*.78+swell*.22)*(1.-smoothstep(600.,1900.,dist));
       c=mix(c,vec3(.53,.71,.83),smoothstep(700.,6800.,dist));
       gl_FragColor=vec4(c,1.);
       #include <colorspace_fragment>
     }`
-  }))
-  water.rotation.x=-PI/2
-  water.position.z=-2400
+  })
   scene.add(water)
-  return (renderer,camera,time,mission)=>{
-    if(abs(time-sampleTime)>.45){
-      sampleTime=time
-      for(let i=0;i<points.count;i++){
-        const air=windAt(points.getX(i),2400+points.getY(i),2,time,mission)
-        breeze.setXY(i,air.east,-air.north)
+  const reflect=(renderer,camera,time,mission)=>{
+    if(abs(time-sampled)>.45){
+      sampled=time
+      const center=uniforms.center.value.set(Math.round(camera.position.x/200)*200,Math.round(camera.position.z/200)*200)
+      for(let i=0;i<4096;i++){
+        const x=center.x+(i%64-31.5)*200,n=-center.y-(Math.floor(i/64)-31.5)*200
+        const air=windAt(x,n,(waterLevel(x,n)??0)+2,time,mission)
+        field.image.data[i*4]=Math.round(128+16*air.east)
+        field.image.data[i*4+1]=Math.round(128-16*air.north)
       }
-      breeze.needsUpdate=true
+      field.needsUpdate=true
     }
     uniforms.time.value=time
     renderer.getDrawingBufferSize(uniforms.size.value)
@@ -256,6 +258,7 @@ function lake(scene){
     scene.scale.y=1
     water.visible=true
   }
+  return {water,reflect}
 }
 
 export function createWorld(canvas) {
@@ -266,9 +269,9 @@ export function createWorld(canvas) {
   sun.position.set(1,1,.3)
   scene.add(sun,new T.HemisphereLight(0xfff9f1,0xb8cad9,1.85))
   const sky=atmosphere(scene)
-  const details=hills(scene)
+  const {water,reflect}=lake(scene)
+  const terrain=hills(scene,water)
   const villages=addVillages(scene)
-  const reflect=lake(scene)
   const ship=createShip()
   const moor=addMooring(scene)
   scene.add(ship)
@@ -293,15 +296,15 @@ export function createWorld(canvas) {
     const yaw=(heading+(view.yaw||0))*rad,tilt=(view.pitch||0)*rad
     ship.visible=view.external
     if(view.external){
-      const bearing=yaw-34*rad
-      const elevation=0.029-tilt
+      const bearing=yaw+81*rad
+      const elevation=0.085-tilt
       const distance=163*max(1,1.35/camera.aspect)
       camera.position.set(-sin(bearing)*cos(elevation),sin(elevation),cos(bearing)*cos(elevation))
         .multiplyScalar(distance).add(ship.position)
       camera.position.y=max(terrainHeight(camera.position.x,-camera.position.z)+5,camera.position.y)
       camera.lookAt(east,alt-18,-north)
       camera.fov=49
-      camera.rotateY(0.081)
+      camera.rotateY(-0.055)
     }else{
       camera.position.set(0,-13,-43).applyQuaternion(ship.quaternion).add(ship.position)
       camera.rotation.set(pitch*rad+tilt-.135,-yaw,-roll*rad,'YXZ')
@@ -309,17 +312,10 @@ export function createWorld(canvas) {
     }
     camera.updateProjectionMatrix()
     sky(camera,time)
-    const n=-camera.position.z
-    for(const {mesh,start,end,fine,coarse} of details){
-      const distance=max(start-n,n-end)
-      mesh.visible=!!fine&&distance<18500
-      if(fine){
-        if(distance>2900)mesh.geometry.setDrawRange(fine,coarse)
-        else mesh.geometry.setDrawRange(0,fine)
-      }
-    }
+    const tiles=terrain(east,north)
+    for(const t of tiles.values())for(const tree of t.trees??[])tree.visible=false
     reflect(renderer,camera,time,state.mission)
-    for (const d of details)if(!d.fine)d.mesh.visible=n>d.start-3100&&n<d.end+3100
+    for(const t of tiles.values())for(const tree of t.trees??[])tree.visible=Math.hypot(t.x-east,t.n-north)<3700
     renderer.render(scene,camera)
   }
 }

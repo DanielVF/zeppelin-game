@@ -1,5 +1,5 @@
 import {windAt} from './wind.js'
-import {terrainHeight,sights,havens,destination,departure,region} from './terrain.js'
+import {terrainHeight,sights,havens,destination,home,region} from './terrain.js'
 const rad=Math.PI/180
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
 const wrap=x=>(x%360+360)%360
@@ -45,17 +45,17 @@ export function hullWind(s,sample=windAt){
 }
 
 export const routes=[
- {name:'Lake passage',height:180,target:356},
- {name:'Upper crossing',height:600,target:2}
+ {name:'Lake passage',height:180,target:62},
+ {name:'Upper crossing',height:600,target:73}
 ]
 export function start(mission=1,route=0) {
- const north=departure({mission})
- const plan=mission===2?routes[route]:{target:0,height:200}
+ const [east,north]=home
+ const plan=mission===2?routes[route]:{target:171,height:200}
  return {mission,route,divert:false,cargo:mission===2?60:0,drift:null,corrected:false,hot:false,
-   east:0,north,alt:plan.height,heading:plan.target,pitch:0,roll:0,time:0,speed:21,vz:0,rate:0,
+   east,north,alt:plan.height,heading:plan.target,pitch:0,roll:0,time:0,speed:21,vz:0,rate:0,
    target:plan.target,height:plan.height,throttle:[70,70,70,70],temp:[75,75,75,75],fuel:1800,
    ballast:[1100,1100],gas:Array(12).fill(150),rudder:0,elevator:0,
-   plot:[],waypoint:null,fix:null,estimate:[0,north],order:null,paused:false,end:'',stable:0,mooring:null}
+   plot:[],waypoint:null,fix:null,estimate:[east,north],order:null,paused:false,end:'',stable:0,mooring:null}
 }
 export function step(s,dt) {
  if(s.end||s.paused)return

@@ -1,6 +1,6 @@
 import {gondolaPosition,routes} from './simulation.js'
 import {checkpoint,restore} from './checkpoint.js'
-import {destination,departure,havens} from './terrain.js'
+import {destination,home,havens} from './terrain.js'
 import './ui.css'
 import {createWorld} from './world'
 import {createNetwork} from './network'
@@ -142,15 +142,15 @@ function update(){
  if(document.title!=='Zeppelin · '+title)document.title='Zeppelin · '+title
  text('#missionNumber','Mission 0'+s.mission)
  text('#brief strong',title)
- text('#brief .route',s.mission===1?'Deliver the dispatch to Porto Alto':s.divert?'Divert to '+dock.name+' with cargo':'Machine parts to Porto Alto')
- text('#tasks',s.mission===1?(s.north<4100?'Three Sisters · Choose a channel':s.north<10000?'Rejoin at the Narrows':''):s.divert?'Partial recovery · '+dock.name:s.corrected?'Drift corrected · Recover at Porto Alto':s.drift?'Adjust heading or altitude':s.fix?'Take a second fix after 30 s':'Navigation · Take two fixes')
+ text('#brief .route',s.mission===1?'Argegno → Como':s.divert?'Divert to '+dock.name+' with cargo':'Argegno → Mandello del Lario')
+ text('#tasks',s.mission===1?(s.north>-7500?'Follow the rust track south':'Turn southwest toward Como'):s.divert?'Partial recovery · '+dock.name:s.corrected?'Drift corrected · Recover at Mandello del Lario':s.drift?'Adjust heading or altitude':s.fix?'Take a second fix after 30 s':'Navigation · Take two fixes')
  const remaining=Math.hypot(dock.north-s.estimate[1],dock.east-s.estimate[0])
  const gondola=gondolaPosition(s)
  const range=Math.hypot(dock.east-gondola.east,dock.north-gondola.north)
  const bearing=deg(360+Math.atan2(dock.east-gondola.east,dock.north-gondola.north)*180/Math.PI)
  const approach=s.inZone?'Over dock · '+(s.groundSpeed*3.6).toFixed(1)+' km/h':'Dock · '+Math.round(range)+' m · '+bearing
- text('#distance',s.mooring!==null?'Moored at '+port(s):s.inZone?'Over dock · Open orders':range<2000?approach:(remaining/1000).toFixed(1)+' km remaining · est.')
- $('#bar').style.width=Math.max(0,100-100*remaining/Math.hypot(dock.east,dock.north-departure(s)))+'%'
+ text('#distance',s.mooring!==null?'Moored at '+port(s):s.inZone?'Over dock · Open orders':range<2000?approach:(remaining/1000).toFixed(1)+' km direct · est.')
+ $('#bar').style.width=Math.max(0,100-100*remaining/Math.hypot(dock.east-home[0],dock.north-home[1]))+'%'
  text('#trend',k===2?'Turn rate  '+s.rate.toFixed(1)+'°/s':'Vertical speed  '+s.vz.toFixed(1)+' m/s')
  text('#hold',k===2?deg(s.target):Math.round(s.height)+' m')
  text('#ballast','Ballast  '+s.ballast.join(' / ')+' kg')
@@ -216,7 +216,7 @@ $('#primary').onclick=()=>{
  <label>Altitude · metres</label><div class="row"><input type="number" id="al" value="${Math.round(state.height)}"><button id="height" class="gold">Send</button></div>
  <h3>${port(state)}</h3><p id="arrival"></p><button id="deliver" data-action="deliver">${state.divert?'Moor with cargo':'Lower ropes & deliver'}</button>
  ${state.mission===2?`<div class="row">${state.divert?'':`<select id="haven" aria-label="Diversion pier">${havens.map((h,i)=>'<option value="'+i+'">'+h.name+'</option>').join('')}</select>`}
- <button data-action="divert">${state.divert?'Return to Porto Alto':'Divert with cargo'}</button></div>`:''} <button data-action="release">Release station</button>`)
+ <button data-action="divert">${state.divert?'Return to Mandello del Lario':'Divert with cargo'}</button></div>`:''} <button data-action="release">Release station</button>`)
  $('#course').onclick=()=>{act('order',+$('#hd').value);dialog.close()}
  $('#height').onclick=()=>{act('course',+$('#al').value);dialog.close()}
 }
@@ -236,12 +236,12 @@ function report(s){
 function windwardBrief(){
  const flying=state.mission===2&&!state.end
  modal('The Windward Shore',`
- <span class="eyebrow">Mission 02 · 16.6 km north</span>
- <p>Carry 60 kg of machine parts to the Porto Alto maintenance pier. The extra weight costs lift. Keep 2,000 kg of ballast in reserve and engines below 90°C.</p>
+ <span class="eyebrow">Mission 02 · 22 km via Bellagio</span>
+ <p>Carry 60 kg of machine parts to the Mandello del Lario maintenance pier. The extra weight costs lift. Keep 2,000 kg of ballast in reserve and engines below 90°C.</p>
  <h3>Wind forecast</h3>
- <p>Turn at Three Sisters. The western arm offers shelter at low altitude. The eastern channel funnels the breeze. The 437 m saddle connects them. Follow the rust or blue tracks on the chart. Watch for lift on the eastern slopes and sink behind ridges. Above 580 m, a tailwind pushes north with slight westward drift.</p>
+ <p>Follow the blue track northeast from Argegno. Round the tip of Bellagio before turning south past Lierna to Mandello. The upper breeze pushes north, so allow extra time on the return leg south.</p>
  <h3>Log the drift</h3>
- <p>Near San Luca, sight two different landmarks in Navigation. Repeat after at least 30 seconds. Check the drift estimate and change heading or altitude for full credit.</p>
+ <p>Near Argegno, sight two different landmarks in Navigation. Repeat after at least 30 seconds. Check the drift estimate and change heading or altitude for full credit.</p>
  <h3>Recovery</h3>
  <p>From 600 m, start down to 30 m about 6 km out. Aim just west of the ring while braking. Let the wind carry the front gondola over the pier. Hold 15–45 m, below 8 km/h and ±0.5 m/s for 3 seconds. Lower ropes in Orders. For partial recovery, choose a blue diamond from the diversion list in Orders.</p>
  ${flying?'<p>'+routes[state.route].name+' · '+report(state)+'</p>':''}
@@ -250,7 +250,7 @@ function windwardBrief(){
  ${routes.map((r,i)=>`<button class="plan" data-action="launch" data-mission="2" data-route="${i}">${r.name}<span>${r.height} m · ${deg(r.target)}</span></button>`).join('')}
  ${state.mission===2?'<button data-action="launch" data-mission="1" data-route="0">Start Mission 01</button>':''}`}`)
 }
-$('#brief').onclick=()=>state.mission===2?windwardBrief():modal('Morning Dispatch','<span class="eyebrow">Lake Como · Mission 01</span><p>Deliver the sealed dispatch to Porto Alto, 14 km north. At the Three Sisters islands, turn west toward Punta Verde or east toward Bellagio. The ridge ahead rises to 1,182 m.</p><h3>Plan your route</h3><p>Open Navigation (5). Follow the rust line through the western arm or the blue line through the east. Both meet at the Narrows near Colico. Cross the 437 m saddle between the arms only with room to spare.</p><h3>Navigation exercise</h3><p>Take bearings on two different nearby landmarks within 30 seconds. Use a wide angle between them for a good fix.</p><h3>Arrival</h3><p>Center the front gondola over the white ring on the red and white pier on the west shore. Cut power about 280 m out at cruising speed. Use Back 25% to brake, then All stop. Hold 15–45 m over the dock, below 8 km/h over ground and within ±0.5 m/s vertically for three seconds. Open Captain’s orders to lower ropes and deliver.</p><button class="gold" data-action="brief2">Mission 02 · The Windward Shore →</button>')
+$('#brief').onclick=()=>state.mission===2?windwardBrief():modal('Morning Dispatch','<span class="eyebrow">Lake Como · Mission 01</span><p>Deliver the sealed dispatch from Argegno to Como, 16.5 km along the lake.</p><h3>Plan your route</h3><p>Open Navigation (5). Follow the rust track south past Brienno. Bend southwest at Laglio, then follow the water past Cernobbio to Como.</p><h3>Navigation exercise</h3><p>Take bearings on two different nearby landmarks within 30 seconds. Use a wide angle between them for a good fix.</p><h3>Arrival</h3><p>Center the front gondola over the white ring on the red and white pier in Como bay. Cut power about 280 m out at cruising speed. Use Back 25% to brake, then All stop. Hold 15–45 m over the dock, below 8 km/h over ground and within ±0.5 m/s vertically for three seconds. Open Captain’s orders to lower ropes and deliver.</p><button class="gold" data-action="brief2">Mission 02 · The Windward Shore →</button>')
 $('#crew').onclick=()=>{
  modal('Flight crew',`<div id="roster"></div><h3>${mode==='host'?'Room '+code:mode==='guest'?'Connected · '+code:'Local network'}</h3>${mode==='solo'?'<button class="gold" id="host">Host this flight</button><label>Join another flight</label><input id="name" placeholder="Crew name" maxlength="20"><div class="row"><input id="code" placeholder="Room code" maxlength="8"><button id="join">Join</button></div>':'<p>Open the host’s LAN address on each computer and enter the room code under Crew.</p><button id="leave">'+(mode==='host'?'End LAN session':'Leave flight')+'</button>'}<p id="status"></p>`)
  text('#status',status)

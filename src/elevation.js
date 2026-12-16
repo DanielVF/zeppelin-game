@@ -1,0 +1,30 @@
+import encoded from './elevation-data.js'
+
+// Local equirectangular coordinates shared by the DEM, settlements and lakes.
+export function project(lon,lat) {
+  return [(lon-9.218)*77540,(lat-45.945)*111150]
+}
+
+const size=1601
+function unpack() {
+  const data=atob(encoded)
+  const heights=new Uint16Array(size*size)
+  let height=0, i=0
+  for(let p=0;p<heights.length;p++) {
+    const code=data.charCodeAt(i++)
+    height=code===255 ? data.charCodeAt(i++)*256+data.charCodeAt(i++) : height+code-127
+    heights[p]=height
+  }
+  if(i!==data.length) throw new Error('Invalid elevation data')
+  return heights
+}
+const dem=unpack()
+
+// Metres above sea level. Keep the last sample beyond the playable boundary.
+export function elevation(x,n) {
+  const u=Math.min(size-1,Math.max(0,x/50+800))
+  const v=Math.min(size-1,Math.max(0,n/50+902))
+  const col=Math.min(size-2,Math.floor(u)), row=Math.min(size-2,Math.floor(v))
+  const i=row*size+col, j=i+size, dx=u-col, dy=v-row
+  return (1-dy)*(dem[i]*(1-dx)+dem[i+1]*dx)+dy*(dem[j]*(1-dx)+dem[j+1]*dx)
+}

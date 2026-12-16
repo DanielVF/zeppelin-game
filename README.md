@@ -1,6 +1,6 @@
 # Zeppelin · The Lake Dispatches
 
-Two Lake Como flights for one to six desktop browsers with five crew stations. It uses a simplified flight model and procedural scenery.
+Two Lake Como flights for one to six desktop browsers with five crew stations. It uses a simplified flight model and modern elevation data with stylized scenery.
 
 ## Run a flight
 
@@ -36,11 +36,13 @@ Use a trusted private LAN. Allow TCP 9341 on your home network if necessary. Dir
 
 ### Finding your way around the lake
 
-The 28 km lake spans a 35 × 40 km flying area. At Navigation, use **Fit lake** for the southern arms and delta, scroll to zoom around the pointer, and drag to pan. Plotting a waypoint shows ground elevation there. Check the terrain between points too. A shared course is a straight bearing, without automatic obstacle avoidance.
+Both missions depart over the water at **Argegno**. The 80 × 80 km map uses a 50 m elevation grid. The altimeter and chart use Lake Como as zero. Town sizes reflect selected 1910–1911 population figures. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) via OpenFreeMap. See the bundled map data and credits for sources.
 
-At the three striped island towers, choose the rust track west via Punta Verde and Santa Rosa, or the blue track east past Bellagio. The western arm offers shelter in low wind layers. The eastern channel carries a stronger valley breeze. The tracks meet at the Narrows near Colico. To switch sides midway, climb well above the 437 m saddle. Black Peak to its north reaches 1,182 m. Both are available as visual sights.
+At Navigation, use **Fit lake** to see Lake Como, scroll to zoom around the pointer and drag to pan. Plot a waypoint to check the terrain there. A shared course gives a straight bearing. Check for intervening ridges. The mission card shows direct distance, which can be substantially shorter than the path over water.
 
-For a longer exploratory flight, head south from San Luca toward Lenno and Cadenabbia. The peninsula between Como and Lecco has a second pass at 512 m.
+### Mission 01 · Morning Dispatch
+
+Fly the dispatch 16.5 km to Como. Follow the rust track south past Brienno, bend southwest at Laglio and pass Cernobbio before turning into Como bay. For a visual fix near departure, sight Argegno and Brienno within 30 seconds.
 
 ### Reading the wind
 
@@ -58,21 +60,21 @@ The simulation averages wind at the eight corners of a 150 × 22 × 22 m box ali
 
 ### Arrival
 
-Fly north through either arm and follow the water through the Narrows. Start descending to about 25–30 m at least 2.5 km before Porto Alto. Follow the dock bearing shown within 2 km. Center the front gondola over the white ring on the red and white striped pier off the west shore. The red diamond on the chart marks the dock. At the initial cruising speed, cut power about 280 m before the ring. Use short bursts of reverse to brake. Hold the front gondola over the deck at 15–45 m, below 8 km/h over the ground with less than 0.5 m/s vertical speed for three seconds. Select Captain → Orders → Lower ropes & deliver. A successful delivery without a visual fix gives partial credit.
+Start descending to about 25–30 m at least 2.5 km before Como. Follow the dock bearing shown within 2 km. Center the front gondola over the white ring on the red and white striped pier in the bay. The red diamond on the chart marks the dock. At the initial cruising speed, cut power about 280 m before the ring. Use short bursts of reverse to brake. Hold the front gondola over the deck at 15–45 m, below 8 km/h over the ground with less than 0.5 m/s vertical speed for three seconds. Select Captain → Orders → Lower ropes & deliver. A successful delivery without a visual fix gives partial credit.
 
 ## Mission 02 · The Windward Shore
 
 After delivery, choose **Mission 02**. You can also open the Captain’s mission card and choose **Mission 02** directly. The solo pilot or LAN host selects a route for everyone. Starting a route replaces the current flight.
 
-Fly 60 kg of machine parts 16.6 km north to Porto Alto. The lake passage starts at 180 m with an increasing eastward drift. Allow for drift when turning around the ridge. The upper crossing starts at 600 m in a tailwind. Begin descending to 30 m about 6 km out and adjust for the change in crosswind.
+Fly 60 kg of machine parts about 22 km along the blue track to Mandello del Lario. Round Bellagio to the north before turning south past Lierna. The lake passage starts at 180 m with an increasing eastward drift. Allow for drift when turning around the ridge. The upper crossing starts at 600 m with a northerly drift that slows the southbound leg. Begin descending to 30 m about 6 km out and adjust for the change in crosswind.
 
-Near San Luca, take a two-landmark fix in Navigation. Repeat at least 30 seconds later. The chart compares your fix with dead reckoning to estimate drift. Change your heading or altitude after the estimate appears for full credit. Aim slightly west of the ring as you coast to the pier. Keep at least 2,000 kg of ballast and avoid engine temperatures above 90°C.
+Near Argegno, take a two-landmark fix in Navigation. Repeat at least 30 seconds later. The chart compares your fix with dead reckoning to estimate drift. Change your heading or altitude after the estimate appears for full credit. Aim slightly west of the ring as you coast to the pier. Keep at least 2,000 kg of ballast and avoid engine temperatures above 90°C.
 
-For a safe diversion with cargo intact, open **Captain → Orders**, select a blue diamond by name and choose **Divert with cargo**. Colico, Santa Rosa, Bellagio, Baia Serena, Como and Lecco all have receiving piers. Follow the same approach limits and choose **Moor with cargo**. This earns partial credit.
+For a safe diversion with cargo intact, open **Captain → Orders**, select a blue diamond by name and choose **Divert with cargo**. Bellagio, Menaggio, Lierna, Abbadia Lariana and Como all have receiving piers. Follow the same approach limits and choose **Moor with cargo**. This earns partial credit.
 
 ## Refresh during a flight
 
-Solo pilots and hosts can refresh the page to load a new build. The address bar updates every second of flight with a Base64URL checkpoint after `#flight=`. Choose **Flight handbook (?) → Save & reload** to capture the latest state immediately. Pause before copying the URL to bookmark a specific moment and resume with P.
+Flight links from the earlier fictional map restart on the new map. Solo pilots and hosts can refresh the page to load a new build. The address bar updates every second of flight with a Base64URL checkpoint after `#flight=`. Choose **Flight handbook (?) → Save & reload** to capture the latest state immediately. Pause before copying the URL to bookmark a specific moment and resume with P.
 
 The link includes mission progress, flight controls and resources, chart data, station and camera. Held keys are released. Reloading a host ends the LAN session and restores the flight in solo mode. Host again to invite the crew back. Guests can rejoin using the room code while the original host is still connected.
 

@@ -1,7 +1,7 @@
 import {frontGondola} from './simulation.js'
 import {windAt,sailStep} from './wind.js'
 import * as T from 'three'
-import { terrainHeight, shoreline, landmarks, dock, havens, destination } from './terrain.js'
+import { terrainHeight, waterLevel, mandello, landmarks, dock, havens, destination } from './terrain.js'
 
 const ink = '#283338', brass = '#dd9c54', ivory = '#ffefcd', red = '#bd3728', steel = '#4a6062'
 const vec = (...v) => new T.Vector3(...v)
@@ -262,127 +262,14 @@ function campanile(b,x,y,z,side,index){
 }
 
 const cypress = new T.OctahedronGeometry(.5,0)
-// Distinct silhouettes at the quays give the crew visual fixes from the air.
-function waterfront(b,site){
-  const {north:n,side:s,name}=site
-  const quay=(offset,distance)=>[shoreline(s,n+offset)+s*distance,-n-offset]
-  if(name==='San Luca'||name==='Lecco'){
-    for(const a of [-1,1]){
-      const [x,z]=quay(a*245,185)
-      const y=terrainHeight(x,-z)
-      b.box('#8f9991',x,y+3,z,57,46,112)
-      b.box(ink,x,y+10,z+56.2,45,31,1)
-      for(const side of [-1,1]){
-        b.face(steel,[x,y+40,z+56],[x,y+40,z-56],[x+side*30,y+26,z-56],[x+side*30,y+26,z+56])
-        b.face('#d9ddd6',[x,y+40,z+56*side],[x+30,y+26,z+56*side],[x-30,y+26,z+56*side])
-      }
-      for(let i=-50;i<=50;i+=10)b.box(brass,x,y+19,z+i,58,2,1)
-    }
-  }else if(name==='Colico'||name==='Como'){
-    for(let i=0;i<3;i++){
-      const [x,z]=quay(80+i*38,172)
-      const y=terrainHeight(x,-z)
-      b.box('#9e4f36',x,y,z,58,48,39)
-      roof(b,x,y+24,z,60,7,38,steel)
-      b.rod('#a04f39',5,[x,y,z],[x,y+80,z])
-      for(let k=0;k<3;k++)b.rod(ivory,5.2,[x,y+55+k*9,z],[x,y+59+k*9,z])
-    }
-  }else if(name==='Porto Alto'||name==='Domaso'){
-    for(const a of [-122,122]){
-      const [x,z]=quay(a,-25)
-      b.box('#604939',x,1,z,65,3,30)
-      for(const k of [-1,1]){
-        b.rod(ink,1.4,[x,2,z+10*k],[x,42,z])
-        b.rod(steel,.6,[x,48,z],[x+50*k,36,z])
-      }
-      b.box(brass,x,33,z,100,4,4)
-      b.box(steel,x+s*39,30,z,10,7,9)
-      b.rod(ink,.4,[x-s*46,34,z],[x-s*46,11,z])
-    }
-  }else if(name==='Santa Rosa'||name==='Lenno'){
-    const [x,z]=quay(0,320),y=terrainHeight(x,-z)
-    campanile(b,x,y+16,z,s,1)
-    for(let a=-1;a<=1;a+=2){
-      b.box('#ddc29a',x,y-6,z+a*41,98,55,25)
-      roof(b,x,y+21,z+a*41,100,9,27,red)
-    }
-    for(let j=0;j<10;j++){
-      const [u,v]=quay(-256+j*8,180)
-      for(let k=0;k<10;k++){
-        const e=u+s*k*7
-        b.box('#536423',e,terrainHeight(e,-v)+1,v,8,3,3)
-      }
-    }
-  }else if(name==='Bellagio'||name==='Cadenabbia'){
-    const [x,z]=quay(0,200),y=terrainHeight(x,-z)+30
-    b.box('#f6deb0',x,y-37,z,42,74,148)
-    roof(b,x,y,z,45,12,151,'#467569')
-    for(let j=-66;j<70;j+=8)for(let k=5;k<32;k+=7)b.box(steel,x-s*21,y-k,z+j,1,4,3)
-    for(let j of [-65,0,65]){
-      b.box(ivory,x,y-16,z+j,50,52,24)
-      roof(b,x,y+10,z+j,52,12,25,'#467569')
-    }
-  }else{
-    const [x,z]=quay(200,-28)
-    b.box('#bba987',x,1,z,65,3,18)
-    for(let i=0;i<6;i++)b.rod(i%2?red:ivory,6-i*.45,[x,2+6*i,z],[x,8+6*i,z])
-    b.box('#ffcc65',x,40,z,8,5,8)
-    b.box(ink,x,44,z,10,2,10)
-  }
-}
-
-function railPoint(n){
-  return [shoreline(1,n)-16,9,-n]
-}
-function transport(scene){
-  const b=new Assembly()
-  // Quayside roads and rail viaduct. Stop the rails short of the receiving pier.
-  for(const side of [-1,1]){
-    const edge=(n,d)=>[shoreline(side,n)+side*d,4.2,-n]
-    for(let n=-11000;n<15700;n+=18){
-      b.face('#a18e77',edge(n,2),edge(n,10),edge(n+18,10),edge(n+18,2))
-    }
-  }
-  for(let n=6800;n<10400;n+=18){
-    const a=railPoint(n),c=railPoint(n+18)
-    b.rod(steel,2.4,a,c)
-    b.rod('#bfa88a',2.2,[a[0],-2,-n],a)
-  }
-  for(const [e,n,h] of [[-320,2780,33],[265,3170,51],[-95,3500,24]]){
-    const y=terrainHeight(e,n)
-    b.rod(ivory,5,[e,y-15,-n],[e,y+h,-n])
-    b.rod(red,6,[e,y+h-7,-n],[e,y+h,-n])
-    b.box(ink,e,y+h+1,-n,13,2,13)
-  }
-  scene.add(b.mesh())
-  const cars=Array.from({length:6},(_,i)=>{
-    const c=new Assembly()
-    c.box(i?'#81372a':ink,0,0,0,4,4,14)
-    c.box(steel,0,2,0,4.2,.6,14)
-    for(let j=-5;j<6;j+=3)c.box('#edcd80',0,.5,j,4.1,1.3,1.6)
-    if(!i)c.box(ink,0,3,-4,1.7,3,1.7)
-    const mesh=c.mesh()
-    scene.add(mesh)
-    return mesh
-  })
-  return t=>cars.forEach((m,i)=>{
-    const phase=t*14%6800,dir=phase<3400?1:-1
-    const n=6900+Math.min(phase,6800-phase)-dir*i*16
-    const [x,y,z]=railPoint(n)
-    m.position.set(x,y+4,z)
-    m.rotation.y=(dir>0?0:Math.PI)-Math.atan((railPoint(n+6)[0]-railPoint(n-6)[0])/12)
-  })
-}
-
 function village(site,index,rand){
   const {north,side}=site
   const b=new Assembly()
   const colors=site.name==='Varenna'?['#c95135','#efac38','#e97548','#ffe1ad','#b24934']:['#fff0ce','#fab274','#ffdb95','#f9e0b6','#eca683','#fff3df','#ffcc96']
   const tiles=['#bc462c','#aa4734','#c96339','#d77043','#984334']
   const pick=a=>a[Math.floor(rand()*a.length)]
-  waterfront(b,site)
   const plazaN=north
-  const plazaX=shoreline(side,plazaN)+side*65
+  const plazaX=site.east
   campanile(b,plazaX,terrainHeight(plazaX,plazaN),-plazaN,side,index)
   // Sloping stone piazza with an avenue from the quay to the church.
   const point=(d,n)=>{
@@ -400,30 +287,14 @@ function village(site,index,rand){
     const [x,y,z]=point(-48+k*8,n)
     b.part(cypress,k%2?'#304f43':'#38654b',[x,y+8,z],[6,22,6],new T.Quaternion())
   }
-  const count=index?9:13
+  // A small representative block, even for the largest cities.
+  const count=Math.min(6,Math.ceil(Math.sqrt(site.population)/14))
   for(let i=-count;i<=count;i++){
-    const n=north+i*25
-    const edge=shoreline(side,n)
-    const path=(k,r,h)=>[shoreline(side,k)+side*r,h,-k]
-    b.face('#d7b589',path(n,1,3.2),path(n,12,5),path(n+25,12,5),path(n+25,1,3.2))
-    b.face('#a69176',path(n,1,3.2),path(n,1,-1),path(n+25,1,-1),path(n+25,1,3.2))
-    if(i%6!==0 && Math.abs(i)%3!==1){
-      for(let k=0;k<3;k++){
-        const vn=n+k*6
-        const vx=shoreline(side,vn)+side*12
-        const h=16+Math.cos(k+i)*4
-        b.part(cypress,k%2?'#294e3f':'#38654b',[vx,4+h*.44,-vn],[5.5,h,5.5],new T.Quaternion())
-      }
-    }
-    if(i%6===0 && !(i===0&&(north===dock.north||havens.some(h=>h.north===north)))){
-      b.box('#825943',edge-side*18,1,-n,52,1.5,6)
-      b.box('#956f50',edge-side*40,1,-n,8,1.6,26)
-      for(let dz of [-12,12])b.box(ink,edge-side*43,1,-n+dz,1.2,5,1.2)
-    }
-    for(let row=0;row<6;row++){
-      if((row>3 && Math.abs(i)>count*.66)||rand()<.1+Math.max(0,row-3)*.2)continue
-      const z=-n+rand()*4
-      const x=shoreline(side,-z)+side*(23+row*22+rand()*4)
+    for(let row=-count;row<=count;row++){
+      if(i*i+row*row>(count+.4)**2||rand()<.13)continue
+      const z=-north+i*26+rand()*4
+      const x=site.east+row*25+rand()*4
+      if(waterLevel(x,-z)!==null)continue
       if(Math.abs(z+plazaN)<37 && Math.abs(x-plazaX)<44)continue
       const base=terrainHeight(x,-z)
       const h=10+Math.floor(rand()*4)*4
@@ -445,7 +316,7 @@ function village(site,index,rand){
 
 function receivingPier(dock){
   const b=new Assembly(), w=dock.halfWidth, l=dock.halfLength
-  b.box('#79503b',-110,1,0,148,2,16)
+  b.box('#79503b',-(dock.reach+36)/2,1,0,dock.reach-36,2,16)
   b.box('#674432',0,1,0,2*w,2,2*l)
   for(let z=-l;z<l;z+=2)b.box(z%4?'#c28c57':'#b47e51',0,2.1,z+1,2*w,.2,1.95)
   for(const side of [-1,1]){
@@ -472,9 +343,14 @@ function receivingPier(dock){
 }
 
 export function addMooring(scene){
-  scene.add(receivingPier(dock))
+  for(const site of [dock,mandello]){
+    const mesh=receivingPier(site)
+    mesh.rotation.y=Math.PI
+    scene.add(mesh)
+  }
   const diversion=new T.Group()
   for(const haven of havens){
+    if(haven===dock)continue
     const pier=receivingPier(haven)
     if(haven.side>0)pier.rotation.y=Math.PI
     diversion.add(pier)
@@ -588,50 +464,41 @@ function boat(steamer){
 export function addVillages(scene){
   let seed=101
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
-  const fleet=[-44,44].map(dz=>flag(scene,dock.east-dock.halfWidth-3,dock.north+dz,24,12))
-  fleet.push(transport(scene))
-  const extra=new T.Group()
-  scene.add(extra)
-  for(const h of havens)for(const dz of [-44,44])fleet.push(flag(extra,h.east+h.side*(h.halfWidth+3),h.north+dz,24,12))
-  landmarks.forEach((site,i)=>{
-    scene.add(village(site,i,rand))
-    const x=shoreline(site.side,site.north)-site.side*9
-    const pole=new Assembly()
-    pole.rod(ink,.22,[x,0,-site.north],[x,17,-site.north])
-    scene.add(pole.mesh())
-    fleet.push(flag(scene,x,site.north,17,7))
-    for(let k=0;k<6;k++){
+  const fleet=[]
+  for(const h of [mandello,...havens])for(const dz of [-44,44])
+    fleet.push(flag(scene,h.east+h.side*(h.halfWidth+3),h.north+dz,24,12))
+  landmarks.forEach((site,i)=>scene.add(village(site,i,rand)))
+  // Short stretches of deep water, clear of the new piers.
+  for(const center of [[-5800,-1700],[-5450,-6600],[-9700,-11400],[3270,7150],[5550,900],[6100,-2350]]){
+    const [east,north]=center
+    for(let k=0;k<5;k++){
       const m=boat(k===0)
-      const n=site.north-245+k*134+rand()*60
-      const offset=k===0?300:185+rand()*210
+      const n=north-220+k*114
       const dir=k%2?-1:1
-      const velocity=k===0?5:1.7+rand()
-      const pier=havens.find(h=>h.name===site.name)??dock
-      const pos=u=>{
-        const clearance=Math.max(0,320-Math.max(0,Math.abs(u-pier.north)-100)*.6)
-        return shoreline(site.side,u)-site.side*Math.max(offset,clearance)
-      }
+      const velocity=5
+      const x=east+(k-2)*95
       scene.add(m)
       if(k===0){
         fleet.push(t=>{
           const phase=(velocity*t+700)%2800
           const heading=phase<1400?dir:-dir
           const north=n+dir*(Math.min(phase,2800-phase)-700)
-          m.position.set(pos(north),.15*Math.sin(t*1.5+n),-north)
-          m.rotation.y=(heading<0?Math.PI:0)-Math.atan((pos(north+1)-pos(north-1))*.5)
+          m.visible=waterLevel(x,north)===0
+          m.position.set(x,.15*Math.sin(t*1.5+n),-north)
+          m.rotation.y=heading<0?Math.PI:0
           m.rotation.z=.034*Math.cos(t+n)
         })
         continue
       }
       const sails=rig(m,k%2?red:steel)
-      const initial={east:pos(n),north:n,heading:dir<0?Math.PI:0,speed:0,boom:0,heel:0,fill:0,tack:k%2?1:-1,dir}
+      const initial={east:x,north:n,heading:dir<0?Math.PI:0,speed:0,boom:0,heel:0,fill:0,tack:k%2?1:-1,dir}
       let b={...initial},tick=0
       // Integrate on the shared clock so a late joiner sees the same tacks.
       function advance(state,time,dt,mission){
         if(Math.abs(state.north-n)>480)state.dir=state.north>n?-1:1
         const ahead=state.north+state.dir*110
-        const course=Math.atan2(pos(ahead)-state.east,ahead-state.north)
-        const offset=(state.east-pos(state.north))*state.dir
+        const course=Math.atan2(x-state.east,ahead-state.north)
+        const offset=(state.east-x)*state.dir
         sailStep(state,windAt(state.east,state.north,10,time,mission),course,offset,dt)
       }
       fleet.push((t,viewer,mission)=>{
@@ -641,14 +508,14 @@ export function addVillages(scene){
         while(tick+1<=t*2){advance(b,tick/2,.5,mission);tick++}
         const now={...b}
         advance(now,tick/2,t-tick/2,mission)
+        m.visible=waterLevel(now.east,now.north)===0
         m.position.set(now.east,.12*Math.sin(1.5*t+n),-now.north)
         m.rotation.set(.012*Math.sin(t+n),-now.heading,-now.heel+.018*Math.cos(t+n),'YXZ')
         sails(now,t)
       })
     }
-  })
+  }
   const update=(time=0,viewer=0,mission=1)=>{
-    extra.visible=mission===2
     fleet.forEach(move=>move(time,viewer,mission))
   }
   update()

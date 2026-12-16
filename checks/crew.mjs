@@ -46,7 +46,7 @@ try{
  const [helm,alt,eng,nav,observer]=guests
  await helm.click('#plus')
  await host.waitForTimeout(300);await host.click('#primary')
- assert.equal(await host.inputValue('#hd'),'5')
+ assert.equal(await host.inputValue('#hd'),'176')
  await host.click('#close')
  await alt.click('#minus')
  await eng.click('#astern')

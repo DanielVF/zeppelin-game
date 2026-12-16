@@ -31,9 +31,9 @@ test('Windward Shore saves preserve route, wind estimate and diversion',()=>{
  assert.deepEqual(restore(checkpoint(s,view)),{flight:s,view})
  assert.equal(restore(checkpoint({...s,route:9},view)),null)
 })
-test('pre-campaign Morning Dispatch completion links still load',()=>{
+test('coordinates from the previous map cannot restore over new terrain',()=>{
  const s={...start(),end:'Dispatch delivered',mooring:1}
  const payload=JSON.parse(atob(checkpoint(s,view).slice(8).replaceAll('-','+').replaceAll('_','/')))
- for(const k of ['mission','route','divert','cargo','drift','corrected','hot'])delete payload.flight[k]
- assert.deepEqual(restore('#flight='+btoa(JSON.stringify(payload))),{flight:s,view})
+ payload.version=1
+ assert.equal(restore('#flight='+btoa(JSON.stringify(payload))),null)
 })

@@ -1,9 +1,9 @@
-import { dock, havens, departure, sights, landmarks, shoreline, terrainHeight, spines, innerBank, region, lake as basin, tracks } from './terrain.js';
+import { destination, dock, mandello, home, havens, sights, landmarks, lakes, terrainHeight, region, tracks } from './terrain.js';
 
 const w = 420;
 const h = 350;
-const scale = 0.0165;
-const mapNorth = 16400;
+const scale = 0.012;
+const mapNorth = 9300;
 const coordinate = (east, north) => [
   (w / 2 + east * scale).toFixed(2),
   (11 + (mapNorth - north) * scale).toFixed(2),
@@ -12,24 +12,20 @@ const bearing = (value) => String(Math.round(value) % 360).padStart(3, '0') + '�
 const clock = (time = 0) => new Date(Math.floor(time) * 1000).toISOString().slice(11, 19);
 
 function drawLake() {
-  const shore = (side) => Array.from({ length: 421 }, (_, index) => {
-    const north = basin.south + (basin.north-basin.south)*index/420;
-    return coordinate(shoreline(side, north), north);
-  });
-  return 'M' + shore(-1).concat(shore(1).reverse()).join(' L') + ' Z';
+  return lakes.flat().map(ring=>'M'+ring.map(p=>coordinate(...p)).join('L')+'Z').join('')
 }
 
 function drawContours() {
-  const spacing = 270;
-  const cols = 132;
-  const rows = 150;
+  const spacing = 400;
+  const cols = 200;
+  const rows = 200;
   const east = region.west;
   const north = region.south;
   const samples = Array.from({ length: rows + 1 }, (_, y) =>
     Array.from({ length: cols + 1 }, (_, x) => terrainHeight(east + x * spacing, north + y * spacing))
   );
   const paths = [];
-  for (const level of [80, 200, 400, 650, 900, 1150]) {
+  for (const level of [120, 400, 750, 1150, 1550, 2000, 2500]) {
     const segments = [];
     for (let y = 0; y < rows; y++) {
       for (let x = 0; x < cols; x++) {
@@ -53,38 +49,21 @@ function drawContours() {
   return paths.join('');
 }
 
-function drawIslands(){
-  return spines.map(spine=>{
-    const bank=side=>Array.from({length:101},(_,i)=>{
-      const n=spine[0][0]+(spine.at(-1)[0]-spine[0][0])*i/100
-      return coordinate(innerBank(spine,n,side),n)
-    })
-    return '<path d="M'+bank(-1).concat(bank(1).reverse()).join('L')+'Z"/>'
-  }).join('')
-}
-
 function drawRoutes(){
   const channels=tracks.map((track,i)=>'<path fill="none" stroke="'+(i?'#315e85':'#8e4933')+'" stroke-width="1.3" stroke-dasharray="3 2" d="M'+track.map(p=>coordinate(...p)).join('L')+'"/>').join('')
-  const features=[
-    ['Three Sisters',265,3170,1],['The Saddle · 437 m',-520,6950,-1],
-    ['Black Peak · 1,182 m',250,8420,1],['The Narrows',0,11150,-1],
-    ['South Pass · 512 m',390,-7650,1],['River delta',0,15500,-1]
-  ]
-  return channels+features.map(([title,x,n,side])=>`<g transform="translate(${coordinate(x,n)})">
-    <path d="M-3 2L0 -3L3 2Z" fill="#665537"/>
-    <path d="M0 0h${side*46}" stroke="#665537" stroke-width=".7"/>
-    <text x="${side*49}" y="3" text-anchor="${side<0?'end':'start'}" fill="#5d4828" font-size="9" font-style="italic" paint-order="stroke" stroke="#eee2c1" stroke-width="2">${title}</text>
-  </g>`).join('')
+  return channels
 }
 
 function drawLandmarks() {
-  return landmarks.map(({ name, east, north, side }, index) => {
-    const destination = name === 'Porto Alto';
-    return '<g transform="translate(' + (destination ? coordinate(dock.east, dock.north) : coordinate(east, north)) + ')">'
-      + '<path d="' + (destination ? 'M0 -5L5 0L0 5L-5 0Z' : 'M-2 -2h4v4h-4Z') + '" fill="' + (destination ? '#a25135' : '#30494a') + '"/>'
-      + '<text x="' + side * 8 + '" y="3" text-anchor="' + (side === -1 ? 'end' : 'start') + '"'
-      + ' fill="#304140" font-size="10" font-weight="600" paint-order="stroke" stroke="#eee2c1" stroke-width="2">' + (destination ? 'Porto Alto dock' : name) + '</text></g>';
-  }).join('');
+  const labels=['Monza','Lugano','Bellinzona','Argegno','Como','Mandello del Lario','Bellagio','Menaggio','Colico','Lecco','Brienno','Cernobbio','Lierna','Varenna','Laglio','Varese','Seregno','Morbegno','Dongo','Canzo','Barzio','Premana','Saronno','Oggiono']
+  return landmarks.map(({name,east,north})=>{
+    const port=[dock,mandello].find(p=>p.name===name)
+    const side=['Mandello del Lario','Lecco','Lierna','Varenna','Colico','Barzio','Morbegno'].includes(name)?1:-1
+    const label=labels.includes(name)
+    return '<g transform="translate('+coordinate(port?.east??east,port?.north??north)+')">'
+      + '<title>'+name+'</title><circle r="'+(label?1.9:1)+'" fill="#4b5144"/>'
+      + (label?'<text x="'+side*6+'" y="3" text-anchor="'+(side<0?'end':'start')+'" fill="#304140" font-size="9" font-weight="600" paint-order="stroke" stroke="#eee2c1" stroke-width="2">'+name+'</text>':'')+'</g>'
+  }).join('')
 }
 
 function drawSightLines(plot) {
@@ -129,9 +108,9 @@ export function initChart(element, send) {
       <g class="chart-world">
         <rect x="-1000" y="-1000" width="2420" height="2358" fill="url(#chart-grid)" />
 
-        <path d="${lake}" fill="#b1c6ad" stroke="#567972" stroke-width="1.3"/>
-        <path d="${lake}" fill="url(#water-lines)"/>
-        <g fill="#bbc191" stroke="#65765b" stroke-width=".75">${drawIslands()}</g>
+        <path fill-rule="evenodd" d="${lake}" fill="#b1c6ad" stroke="#567972" stroke-width="1.3"/>
+        <path fill-rule="evenodd" d="${lake}" fill="url(#water-lines)"/>
+
         <g fill="none" stroke="#96835b" stroke-width=".65">${drawContours()}</g>
         ${drawRoutes()}
         <g class="chart-bearings" fill="none" stroke="#a25135" stroke-width="1.2" stroke-dasharray="5 3"></g>
@@ -139,9 +118,10 @@ export function initChart(element, send) {
         <g class="diversion" fill="#315e85" stroke="#f4ebd0" stroke-width=".6">
           ${havens.map(p=>`<path transform="translate(${coordinate(p.east,p.north)})" d="M0 -5L5 0L0 5L-5 0Z"/>`).join('')}
         </g>
+        <path class="arrival" d="M0 -5L5 0L0 5L-5 0Z" fill="#a25135" stroke="#fff1c8"/>
         <g class="departure">
           <circle r="3" fill="#eee2c1" stroke="#314c4d" stroke-width="1.1"/>
-          <text x="8" y="4" font-size="10" fill="#304140">Departure</text>
+
         </g>
         <g class="chart-fix" style="display:none" fill="none" stroke="#3b6c64" stroke-width="1.4">
           <circle r="6"/><path d="M-4 0h8M0 -4v8"/>
@@ -154,7 +134,7 @@ export function initChart(element, send) {
         <path d="M27 48V26m-5 7 5-9 5 9" stroke="#344847" fill="none" stroke-width="1.2"/>
         <text x="27" y="21" text-anchor="middle" font-size="13" font-weight="700">N</text>
         <path d="M366 330v4h33v-4m-16.5 0v4" fill="none" stroke="#344847"/>
-        <text class="scale" x="382.5" y="327" text-anchor="middle" font-size="9">2 km</text>
+        <text class="scale" x="382.5" y="327" text-anchor="middle" font-size="9">2.8 km</text>
       </g>
     </svg>
     <div class="chart-actions">
@@ -163,7 +143,8 @@ export function initChart(element, send) {
       <button type="button" data-chart="share">Share course</button>
       <button type="button" data-chart="clear">Clear</button>
     </div>
-    <p class="chart-reading"></p>`;
+    <p class="chart-reading"></p>
+    <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" style="color:#cec4aa;font-size:11px">© OpenStreetMap contributors</a>`;
 
   const get = (selector) => element.querySelector(selector);
   const map = get('.paper-map');
@@ -178,15 +159,16 @@ export function initChart(element, send) {
   const waypoint = get('.chart-waypoint');
   const fix = get('.chart-fix');
   const diversion = get('.diversion');
+  let target=dock;
   const origin = get('.departure');
   const offset = { x: 0, y: 0 };
   let zoom=1
   function resize(change,center={x:w/2,y:h/2}){
-    const next=change===0?2/3:Math.max(.5,Math.min(4,zoom*1.5**change))
+    const next=change===0?0.55:Math.max(.35,Math.min(4,zoom*1.5**change))
     offset.x=change===0?w*(1-next)/2:center.x-(center.x-offset.x)*next/zoom
-    offset.y=change===0?12:center.y-(center.y-offset.y)*next/zoom
+    offset.y=change===0?130:center.y-(center.y-offset.y)*next/zoom
     zoom=next
-    get('.scale').textContent=+(2/zoom).toFixed(1)+' km'
+    get('.scale').textContent=+(2.75/zoom).toFixed(1)+' km'
     pan(0,0)
   }
   element.querySelectorAll('[data-zoom]').forEach(b=>b.onclick=()=>resize(+b.dataset.zoom))
@@ -196,8 +178,8 @@ export function initChart(element, send) {
   let drag;
 
   function pan(x, y) {
-    offset.x = Math.max(w/2-510*zoom,Math.min(w/2+90*zoom,offset.x+x));
-    offset.y = Math.max(h/2-580*zoom,Math.min(h/2+90*zoom,offset.y+y));
+    offset.x = Math.max(w/2-690*zoom,Math.min(w/2+270*zoom,offset.x+x));
+    offset.y = Math.max(h/2-664*zoom,Math.min(h/2+296*zoom,offset.y+y));
     world.setAttribute('transform', 'translate(' + offset.x + ' ' + offset.y + ') scale('+zoom+')');
   }
 
@@ -212,8 +194,8 @@ export function initChart(element, send) {
         return
       }
     }
-    if (Math.hypot(east-dock.east,north-dock.north)*scale*zoom < 8) {
-      send({ type:'waypoint', value:dock.east, north:dock.north });
+    if (Math.hypot(east-target.east,north-target.north)*scale*zoom < 8) {
+      send({ type:'waypoint', value:target.east, north:target.north });
       return;
     }
     if (east>=region.west && east<=region.east && north>=region.south && north<=region.north) {
@@ -266,7 +248,9 @@ export function initChart(element, send) {
 
   return function update(state, canControl) {
     diversion.style.display=state.mission===2?'':'none';
-    origin.setAttribute('transform','translate('+coordinate(0,departure(state))+')');
+    target=destination(state)
+    get('.arrival').setAttribute('transform','translate('+coordinate(target.east,target.north)+')')
+    origin.setAttribute('transform','translate('+coordinate(...home)+')');
     enabled = canControl && !state.paused && !state.end;
     landmark.disabled = !enabled;
     sight.disabled = !enabled;
@@ -286,7 +270,7 @@ export function initChart(element, send) {
     const last = plot.at(-1);
     const notes = [];
     if(state.waypoint)notes.push('Ground '+Math.round(terrainHeight(...state.waypoint))+' m')
-    if(!state.plot.length&&!state.waypoint)notes.push('West · rust / East · blue')
+    if(!state.plot.length&&!state.waypoint)notes.push('Como · rust  /  Mandello · blue')
 
     if (last && sights[last.i]) notes.push(sights[last.i].name + ' ' + bearing(last.b));
     if (state.fix) notes.push('Fix ' + clock(state.fix.at));

@@ -10,7 +10,7 @@ const point=x=>vector(x,2)
 
 export function checkpoint(state,view){
   const flight=Object.fromEntries(fields.map(k=>[k,state[k]]))
-  const json=JSON.stringify({version:1,mission:missions[state.mission-1],flight,view})
+  const json=JSON.stringify({version:2,mission:missions[state.mission-1],flight,view})
   return '#flight='+btoa(json).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
 }
 
@@ -19,11 +19,7 @@ export function restore(hash){
   try{
     const json=atob(hash.slice(8).replaceAll('-','+').replaceAll('_','/'))
     const {version,mission:id,flight:s,view:v}=JSON.parse(json)
-    if(version!==1||!s||!v)return null
-    if(id===missions[0]&&s.mission===undefined){
-      // Original Morning Dispatch links predate campaign fields.
-      Object.assign(s,{mission:1,route:0,divert:false,cargo:0,drift:null,corrected:false,hot:false})
-    }
+    if(version!==2||!s||!v)return null
     if(![1,2].includes(s.mission)||id!==missions[s.mission-1]||![0,1].includes(s.route)||
        ![s.divert,s.corrected,s.hot].every(x=>typeof x==='boolean')||
        (s.haven!==undefined&&(!Number.isInteger(s.haven)||!havens[s.haven]))||(s.mission===1&&s.divert)||(s.drift!==null&&!point(s.drift)))return null
