@@ -143,7 +143,7 @@ function update(){
  text('#missionNumber','Mission 0'+s.mission)
  text('#brief strong',title)
  text('#brief .route',s.mission===1?'Argegno → Como':s.divert?'Divert to '+dock.name+' with cargo':'Argegno → Mandello del Lario')
- text('#tasks',s.mission===1?(s.north>-7500?'Follow the rust track south':'Turn southwest toward Como'):s.divert?'Partial recovery · '+dock.name:s.corrected?'Drift corrected · Recover at Mandello del Lario':s.drift?'Adjust heading or altitude':s.fix?'Take a second fix after 30 s':'Navigation · Take two fixes')
+ text('#tasks',s.mission===1?(s.north>-7500?'Fly south along the lake':'Turn southwest toward Como'):s.divert?'Partial recovery · '+dock.name:s.corrected?'Drift corrected · Recover at Mandello del Lario':s.drift?'Adjust heading or altitude':s.fix?'Take a second fix after 30 s':'Navigation · Take two fixes')
  const remaining=Math.hypot(dock.north-s.estimate[1],dock.east-s.estimate[0])
  const gondola=gondolaPosition(s)
  const range=Math.hypot(dock.east-gondola.east,dock.north-gondola.north)
@@ -239,7 +239,7 @@ function windwardBrief(){
  <span class="eyebrow">Mission 02 · 22 km via Bellagio</span>
  <p>Carry 60 kg of machine parts to the Mandello del Lario maintenance pier. The extra weight costs lift. Keep 2,000 kg of ballast in reserve and engines below 90°C.</p>
  <h3>Wind forecast</h3>
- <p>Follow the blue track northeast from Argegno. Round the tip of Bellagio before turning south past Lierna to Mandello. The upper breeze pushes north, so allow extra time on the return leg south.</p>
+ <p>Fly northeast along the lake from Argegno. Round the tip of Bellagio before turning south past Lierna to Mandello. The upper breeze pushes north, so allow extra time on the return leg south.</p>
  <h3>Log the drift</h3>
  <p>Near Argegno, sight two different landmarks in Navigation. Repeat after at least 30 seconds. Check the drift estimate and change heading or altitude for full credit.</p>
  <h3>Recovery</h3>
@@ -250,7 +250,7 @@ function windwardBrief(){
  ${routes.map((r,i)=>`<button class="plan" data-action="launch" data-mission="2" data-route="${i}">${r.name}<span>${r.height} m · ${deg(r.target)}</span></button>`).join('')}
  ${state.mission===2?'<button data-action="launch" data-mission="1" data-route="0">Start Mission 01</button>':''}`}`)
 }
-$('#brief').onclick=()=>state.mission===2?windwardBrief():modal('Morning Dispatch','<span class="eyebrow">Lake Como · Mission 01</span><p>Deliver the sealed dispatch from Argegno to Como, 16.5 km along the lake.</p><h3>Plan your route</h3><p>Open Navigation (5). Follow the rust track south past Brienno. Bend southwest at Laglio, then follow the water past Cernobbio to Como.</p><h3>Navigation exercise</h3><p>Take bearings on two different nearby landmarks within 30 seconds. Use a wide angle between them for a good fix.</p><h3>Arrival</h3><p>Center the front gondola over the white ring on the red and white pier in Como bay. Cut power about 280 m out at cruising speed. Use Back 25% to brake, then All stop. Hold 15–45 m over the dock, below 8 km/h over ground and within ±0.5 m/s vertically for three seconds. Open Captain’s orders to lower ropes and deliver.</p><button class="gold" data-action="brief2">Mission 02 · The Windward Shore →</button>')
+$('#brief').onclick=()=>state.mission===2?windwardBrief():modal('Morning Dispatch','<span class="eyebrow">Lake Como · Mission 01</span><p>Deliver the sealed dispatch from Argegno to Como, 16.5 km along the lake.</p><h3>Plan your route</h3><p>Open Navigation (5). Fly south along the lake past Brienno. Bend southwest at Laglio, then follow the water past Cernobbio to Como.</p><h3>Navigation exercise</h3><p>Take bearings on two different nearby landmarks within 30 seconds. Use a wide angle between them for a good fix.</p><h3>Arrival</h3><p>Center the front gondola over the white ring on the red and white pier in Como bay. Cut power about 280 m out at cruising speed. Use Back 25% to brake, then All stop. Hold 15–45 m over the dock, below 8 km/h over ground and within ±0.5 m/s vertically for three seconds. Open Captain’s orders to lower ropes and deliver.</p><button class="gold" data-action="brief2">Mission 02 · The Windward Shore →</button>')
 $('#crew').onclick=()=>{
  modal('Flight crew',`<div id="roster"></div><h3>${mode==='host'?'Room '+code:mode==='guest'?'Connected · '+code:'Local network'}</h3>${mode==='solo'?'<button class="gold" id="host">Host this flight</button><label>Join another flight</label><input id="name" placeholder="Crew name" maxlength="20"><div class="row"><input id="code" placeholder="Room code" maxlength="8"><button id="join">Join</button></div>':'<p>Open the host’s LAN address on each computer and enter the room code under Crew.</p><button id="leave">'+(mode==='host'?'End LAN session':'Leave flight')+'</button>'}<p id="status"></p>`)
  text('#status',status)

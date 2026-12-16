@@ -1,0 +1,81 @@
+# Building a Lake Como town
+
+Start with the approach from the lake. A pilot should recognize the silhouette, find the waterfront and pick out the receiving pier before individual windows come into focus. Compress inland distances where needed to preserve those views.
+
+## Inspect a town
+
+With the Python server running, open [Town survey](http://localhost:9341/towns.html?town=Como&view=water). The survey uses the flight renderer and leaves your flight alone. Pick a settlement and a camera, adjust zoom and press **H** to hide or restore the controls. Copy the resulting URL to repeat a composition. The gondola preset shows a typical raised approach. The aerial preset looks down across the town. A water preset appears when the automatic search finds water 550 m from the settlement or the plan supplies a camera.
+
+For live editing in the source checkout, run `npm ci` once and `npm run dev`, then open `/towns.html` at the address Vite prints. Python serves the last production build from `dist`. Run `npm run build` and refresh to see edits there.
+
+## Study the waterfront
+
+1. Compare a recent lake-level photograph with an early 1900s postcard or photograph from a similar bearing. Use the recent view for terrain, proportions and surviving facades. Check the older view for quays, rooflines, boats, vegetation and the buildings present in the game's 1900–1925 setting.
+2. Record the sources and deliberate changes in [data/README.md](data/README.md). Keep photographs out of the game assets unless their use is licensed.
+3. Sketch the silhouette from left to right. Mark the landing, open squares, distinctive towers, roof heights, garden gaps and where buildings climb the slope. Reserve the gaps before adding blocks.
+4. Keep each town distinct. Choose the few landmarks that matter from the air and the water. Como's ten models are specific to Como.
+
+## Start a plan
+
+The source checkout includes a [starter](src/towns/starter.js) fitted to the west shore near Argegno. It is deliberately unregistered. [Como's plan](src/towns/como.js) and [landmarks](src/towns/como-details.js) show a complete implementation.
+
+1. Copy `src/towns/starter.js` to a new file in that directory. Use the exact settlement name from `src/settlements.js`. Pick an origin near the landing and a fixed integer seed. To see the existing site coordinates, run the command below from the project root.
+2. In `src/towns/plans.js`, import the file and add its default export to `registered`. For example, to try the starter, add `import starter from './starter.js'` and set `const registered=[como,starter]`. This replaces the generic village for that settlement. Leave the shared plan files free of Three.js and browser imports because the flight worker reads them too.
+3. Start with the waterfront and one block. Check the survey after each row. Add individual houses and the church where their profile helps navigation. For a special landmark, follow the custom geometry section below.
+
+```sh
+node --input-type=module -e "import {landmarks} from './src/terrain.js'; console.table(landmarks.map(({name,east,north})=>({name,east,north})))"
+```
+
+## Coordinates and terrain
+
+The plan origin uses map metres east and north. Within the plan, **x runs along the quay, z increases inland and y is height above Lake Como**. At angle zero, positive x points east and positive z points south. Set `angle` in radians. The table gives the direction from the buildings toward open water.
+
+| Water lies | Plan angle |
+| --- | --- |
+| North | `0` |
+| East | `-Math.PI/2` |
+| South | `Math.PI` |
+| West | `Math.PI/2` |
+
+Use `worldPoint(plan,x,z)` and `localPoint(plan,east,north)` from `plans.js` to convert coordinates. The preview's footer gives the camera position. Each `views` entry is an array of seven numbers, `[eyeX,eyeZ,eyeY,targetX,targetZ,targetY,zoom]`. Override `water`, `gondola` or `aerial`, or add another named view. Start around 6–10 m above the water for the primary view.
+
+| Plan field | How to use it |
+| --- | --- |
+| `footprint` | Rectangles `[left,right,front,back]` suppress wild trees and shade streets. Include outlying villas. Use `streetHeight` to keep high slopes green. |
+| `quays` | Each has `left,right,front,back,height`. Use adjacent spans for a stepped shore. Optional `opening:[centreX,halfWidth]` leaves a gap in the tree line. |
+| `waterFront` | Seaward limit of the shoreline adjustment. Set it below the smallest quay front. The strip between this value and each front becomes water. From front to back, the terrain is dry at quay height. |
+| `steps`, `piers` | Use `[x,front,width,height]` for landing steps and `[x,front]` for a covered ferry pier extending about 58 m into the lake. |
+| `sailboats`, `steamers` | Use `[left,z,count,spacing]` for a row of moored boats and `[x,z]` for a 60 m steamer parallel to the quay. |
+| `blocks` | Each row is `[left,right,front,back,minimumBase]`. The last value is optional. Allow at least 10 × 38 m and leave gaps between plots. A 70 × 65 m block gives room for a courtyard. |
+| `style` | Supply arrays of plaster and roof colors in `plaster` and `tiles`. Set `floors:[min,max]`, `lotWidth` in metres and `sideDensity` from 0 to 1. |
+| `houses` | Use `x,z,width,depth`. Optional fields include `base,levels,color,tile,ornate` and `balconies:[1,2]` for the first two upper floors. |
+| `churches` | Give each a `name,x,z`. Adjust `width,length,height,tower,spire,cupola,angle,color,tile`. Tower height and cupola radius can each be zero. The tower sits on the positive x side before rotation. |
+| `trees` | Plant individual trees with `[x,z,crownRadius]`. Place them on dry ground clear of roofs and approach markers. |
+
+Quays change the water mask and flight terrain. Keep them close to the original shore and confined to Lake Como at the game's zero elevation. Check nearby routes and piers after any adjustment. The town generator samples building sites at intervals up to 12 m and rejects submerged samples. Divide steep plots into terraces. Inspect the edges visually because the rendered ground uses a coarser 50 m grid.
+
+## Custom geometry
+
+Create a separate rendering module such as `src/towns/example-details.js`. Import its default export in `src/models.js` and add it to the `details` object under the exact town name. The optional callbacks run in order as `front`, `streets` and `landmarks`. Each receives the tools in [build.js](src/towns/build.js).
+
+```js
+export default {
+  landmarks({slab,arch,hip,finish,ground,stone}){
+    const x=40,z=75
+    slab(stone,0,-5,0,12,32,12)
+    arch(0,18,-6.1,5,7)
+    hip(0,27,0,12,12,6)
+    finish('Clock tower',x,ground(x,z),z)
+  }
+}
+```
+
+Build one landmark around local zero and call `finish(name,x,y,z,angle)` to place it and start a fresh mesh. Use `slab` for a box measured from its base and `b.box` for one measured from its center. Use the supplied `random` and `pick` functions for repeatable variation. Custom geometry needs manual checks for dry foundations, overlaps and clearance.
+
+## Acceptance checks
+
+- **Water first.** Compare the reference and the survey at the same bearing. Look for a recognizable skyline, readable reflections, open landing steps, continuous quay walls and boats floating clear of land.
+- **Gondola.** Confirm the mission ring, flags and approach remain unobstructed. Check the view from both ends of the bay.
+- **Aerial.** Look for trees through roofs, exposed foundation gaps, repeated rows, blocked squares, overlapping landmarks and abrupt street edges. Check the village next door.
+- **Release.** Run `npm test` and `npm run build`. Verify the flight and survey in the Python server. If distributing the LAN zip, replace its entire `dist/` with the new build so the game and survey share the same assets.

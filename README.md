@@ -25,6 +25,28 @@ For solo play only, `python3 -m http.server 9341 --directory dist` also works. S
 
 Use a trusted private LAN. Allow TCP 9341 on your home network if necessary. Direct WebRTC peer connections must be permitted between computers. Avoid guest Wi-Fi with client isolation. No external signaling, STUN or TURN service is configured. The Python process serves static files and connects peers. The host browser runs the simulation. Hiding the host tab pauses the flight. Refreshing or closing it ends the session.
 
+## Restart the server from a source checkout
+
+With Python 3 and tmux installed, run this from the project root in a Unix shell.
+
+```sh
+./restart-server.sh
+```
+
+The command starts or restarts the Python server in the background in the `zeppelins` tmux session. It serves the existing `dist/` on [port 9341](http://localhost:9341/). To use another port, pass it each time, for example `PORT=9441 ./restart-server.sh`. Restarting clears active room codes.
+
+After editing towns or other client files, rebuild first so the server picks up your changes.
+
+```sh
+npm run build && ./restart-server.sh
+```
+
+If you started `python3 server.py` directly in a terminal, stop it with Ctrl+C before switching to the script. The script only replaces a dedicated server session for this checkout.
+
+## Town survey
+
+Open [Town survey](http://localhost:9341/towns.html) to inspect a settlement without starting a flight. Choose a town, switch viewpoints and adjust zoom. Press **H** to hide the controls for a screenshot. The [town building guide](TOWN-BUILDING.md) covers the reusable scenery tools and the source checkout.
+
 ## Controls
 
 - Drag the world to look around. Scroll to zoom. Double-click to reset. V switches between exterior and gondola.
@@ -42,7 +64,7 @@ At Navigation, use **Fit lake** to see Lake Como, scroll to zoom around the poin
 
 ### Mission 01 · Morning Dispatch
 
-Fly the dispatch 16.5 km to Como. Follow the rust track south past Brienno, bend southwest at Laglio and pass Cernobbio before turning into Como bay. For a visual fix near departure, sight Argegno and Brienno within 30 seconds.
+Fly the dispatch 16.5 km to Como. Fly south along the lake past Brienno, bend southwest at Laglio and pass Cernobbio before turning into Como bay. For a visual fix near departure, sight Argegno and Brienno within 30 seconds.
 
 ### Reading the wind
 
@@ -66,7 +88,7 @@ Start descending to about 25–30 m at least 2.5 km before Como. Follow the dock
 
 After delivery, choose **Mission 02**. You can also open the Captain’s mission card and choose **Mission 02** directly. The solo pilot or LAN host selects a route for everyone. Starting a route replaces the current flight.
 
-Fly 60 kg of machine parts about 22 km along the blue track to Mandello del Lario. Round Bellagio to the north before turning south past Lierna. The lake passage starts at 180 m with an increasing eastward drift. Allow for drift when turning around the ridge. The upper crossing starts at 600 m with a northerly drift that slows the southbound leg. Begin descending to 30 m about 6 km out and adjust for the change in crosswind.
+Fly 60 kg of machine parts about 22 km to Mandello del Lario. Round Bellagio to the north before turning south past Lierna. The lake passage starts at 180 m with an increasing eastward drift. Allow for drift when turning around the ridge. The upper crossing starts at 600 m with a northerly drift that slows the southbound leg. Begin descending to 30 m about 6 km out and adjust for the change in crosswind.
 
 Near Argegno, take a two-landmark fix in Navigation. Repeat at least 30 seconds later. The chart compares your fix with dead reckoning to estimate drift. Change your heading or altitude after the estimate appears for full credit. Aim slightly west of the ring as you coast to the pier. Keep at least 2,000 kg of ballast and avoid engine temperatures above 90°C.
 

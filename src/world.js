@@ -1,3 +1,7 @@
+import {elevation} from './elevation.js'
+import {landscapeTile} from './shore.js'
+import {hillsideMaterial,lakeMaterial} from './landscape.js'
+import {townAt} from './towns/plans.js'
 import {windAt} from './wind.js'
 import * as T from 'three'
 import {terrainHeight,waterLevel,noise,landmarks} from './terrain.js'
@@ -9,15 +13,15 @@ function randomSource(seed) {
   return ()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
 }
 
-// Stream 2 km tiles around the ship. Land, flight physics and water use the
-// same 50 m sample points. Only nearby woods need individual tree meshes.
+// Stream 2 km tiles. Only nearby woods need individual tree meshes.
 function hills(scene,water) {
-  const colors=['#e6cc94','#b2bc67','#a6b961','#8fa755','#709349','#557e48','#396951','#315e52','#727c72','#968e77','#bab09a','#f7f2df'].map(c=>new T.Color(c))
-  const ground=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
+  const ground=hillsideMaterial()
   const woods=new T.MeshLambertMaterial({flatShading:true})
   const fir=new T.ConeGeometry(1,1,5).translate(0,.5,0)
   const oak=new T.IcosahedronGeometry(1).scale(1,.62,1).translate(0,.38,0)
   const green=['#25564a','#376347','#426f43','#4f7a40','#688841','#7c973f','#2f5d4d'].map(c=>new T.Color(c))
+  const rock=new T.DodecahedronGeometry(1)
+  const limestone=['#aa9984','#e0c297','#867f77','#c4b092'].map(c=>new T.Color(c))
   const matrix=new T.Matrix4()
   const tiles=new Map()
   function scatter(tile){
@@ -28,17 +32,37 @@ function hills(scene,water) {
     for(let i=0;i<2300;i++){
       const e=x+random()*2000-1000,y=n+random()*2000-1000
       const h=terrainHeight(e,y)
-      if(h>1430||waterLevel(e,y)!==null||towns.some(l=>abs(e-l.east)<150&&abs(y-l.north)<150))continue
+      if(h>1430||townAt(e,y)||waterLevel(e,y)!==null||towns.some(l=>abs(e-l.east)<150&&abs(y-l.north)<150))continue
+      if(tile.lake && (waterLevel(e+25,y)!==null||waterLevel(e-25,y)!==null||
+        waterLevel(e,y+25)!==null||waterLevel(e,y-25)!==null))continue
       const density=noise(e/142,y/135)*.65+noise(e/47,y/47)*.35
       if(density<.44||random()>density*1.6)continue
       const type=h<340&&random()>.36?1:0
       trees[type].push([e,y,h,12+random()*21,green[Math.floor(random()*green.length)]])
     }
+    // Small groups of limestone outcrops at natural banks, clear of quays.
+    const rocks=[]
+    const {position,bank}=tile.mesh.geometry.attributes
+    for(let i=0;i<bank.count;i++){
+      if(bank.getX(i)!==0)continue
+      const e=position.getX(i),y=-position.getZ(i),h=position.getY(i)
+      if(townAt(e,y)||noise(e/93,y/93)<.52||random()<.66)continue
+      const radius=3+random()*7
+      for(let j=0;j<5;j++){
+        const size=radius*(1-j*.17)
+        rocks.push([e+(random()-.5)*j*radius,y+(random()-.5)*j*radius,h,size,
+          limestone[Math.floor(random()*limestone.length)]])
+      }
+    }
+    if(rocks.length)trees.push(rocks)
     tile.trees=trees.map((list,type)=>{
-      const mesh=new T.InstancedMesh(type?oak:fir,woods,list.length)
+      const mesh=new T.InstancedMesh([fir,oak,rock][type],woods,list.length)
       list.forEach(([e,y,h,size,c],i)=>{
         const r=size*(type?.45:.28)
-        mesh.setMatrixAt(i,matrix.makeScale(r,size,r).setPosition(e,h-size*.2,-y))
+        if(type===2)matrix.makeRotationY(random()*PI)
+          .scale(new T.Vector3(size,.35*size+random()*.4*size,size*.78)).setPosition(e,h,-y)
+        else matrix.makeScale(r,size,r).setPosition(e,h-size*.2,-y)
+        mesh.setMatrixAt(i,matrix)
         mesh.setColorAt(i,c)
       })
       scene.add(mesh)
@@ -46,41 +70,26 @@ function hills(scene,water) {
     })
   }
   function build(x,n){
-    const pos=[],col=[],idx=[],wet=[],surface=[]
-    for(let j=0;j<=40;j++)for(let i=0;i<=40;i++){
-      const e=x+i*50-1000,y=n+j*50-1000
-      const level=waterLevel(e,y),h=terrainHeight(e,y)
-      wet.push(level)
-      pos.push(e,level===null?h:h-8,-y)
-      const dx=(terrainHeight(e+25,y)-terrainHeight(e-25,y))/50
-      const dz=(terrainHeight(e,y-25)-terrainHeight(e,y+25))/50
-      const slope=Math.hypot(dx,dz)
-      const light=(1-dx-.3*dz)/Math.sqrt((1+slope*slope)*2.09)
-      const field=noise(e/205,y/180)*.68+noise(e/78,y/74)*.32
-      const line=h+field*320
-      const shade=line>2020?11:line>1450||slope>1.03?(light<.23?8:line>1720?10:9):
-        level!==null?0:field<.32?2:field<.43?3:field<.54?4:field<.62?5:6
-      const c=colors[shade].clone()
-      if(light<.21)c.lerp(colors[7],shade===11?.2:.35).multiply(new T.Color(.42,.61,.96))
-      else if(light<.53)c.multiply(new T.Color(.78,.88,.95))
-      else if(light>.81)c.multiply(new T.Color(1.32,1.15,1.03))
-      col.push(c.r,c.g,c.b)
-      if(!i||!j)continue
-      const k=j*41+i,a=k-41
-      idx.push(a-1,a,k,k,k-1,a-1)
-      const l=wet[k]??wet[k-1]??wet[a]??wet[a-1]
-      if(l!==null)surface.push(e-50,l,50-y,e,l,50-y,e,l,-y,e,l,-y,e-50,l,-y,e-50,l,50-y)
+    const {land,bank,street,indices,water:surface,depth}=landscapeTile(x-1000,n-1000)
+    const gradient=[]
+    for(let i=0;i<land.length;i+=3){
+      const e=land[i],y=-land[i+2]
+      gradient.push((elevation(e+25,y)-elevation(e-25,y))/50,
+        (elevation(e,y-25)-elevation(e,y+25))/50)
     }
     const geometry=new T.BufferGeometry()
-    geometry.setAttribute('position',new T.Float32BufferAttribute(pos,3))
-    geometry.setAttribute('color',new T.Float32BufferAttribute(col,3))
-    geometry.setIndex(idx)
+    geometry.setAttribute('position',new T.Float32BufferAttribute(land,3))
+    geometry.setAttribute('gradient',new T.Float32BufferAttribute(gradient,2))
+    geometry.setAttribute('bank',new T.Float32BufferAttribute(bank,1))
+    geometry.setAttribute('street',new T.Float32BufferAttribute(street,1))
+    geometry.setIndex(indices)
     const mesh=new T.Mesh(geometry,ground)
     scene.add(mesh)
     let lake
     if(surface.length){
       const g=new T.BufferGeometry()
       g.setAttribute('position',new T.Float32BufferAttribute(surface,3))
+      g.setAttribute('shore',new T.Float32BufferAttribute(depth,1))
       lake=new T.Mesh(g,water.material)
       water.add(lake)
     }
@@ -175,62 +184,10 @@ function lake(scene){
   uniforms.breeze={value:field}
   uniforms.center={value:new T.Vector2()}
   let sampled=-Infinity
-  water.material=new T.ShaderMaterial({
-    uniforms,
-    vertexShader:`
-    varying vec3 wp;
-    uniform sampler2D breeze;
-    uniform vec2 center;
-    varying vec2 wind;
-    void main(){
-      wind=(texture2D(breeze,(position.xz-center)/12800.+.5).rg*255.-128.)/16.;
-      wp=(modelMatrix*vec4(position,1.)).xyz;
-      gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
-    }`,
-    fragmentShader:`
-    varying vec3 wp;
-    varying vec2 wind;
-    uniform vec2 size;
-    uniform float time;
-    uniform sampler2D reflection;
-    float hash(vec2 p) {
-      vec3 p3=fract(vec3(p.xyx)*.1031);
-      p3+=dot(p3,p3.yzx+33.33);
-      return fract((p3.x+p3.y)*p3.z);
-    }
-    float noise(vec2 p){
-      vec2 i=floor(p),f=fract(p);
-      f=f*f*(3.-2.*f);
-      return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),
-          mix(hash(i+vec2(0,1)),hash(i+vec2(1)),f.x),f.y);
-    }
-    float wave(vec2 p){
-      return mix(noise(p*vec2(.09,.58)),noise(p*vec2(.58,.09)),
-        abs(wind.x)/max(.01,abs(wind.x)+abs(wind.y)));
-    }
-    void main(){
-      float dist=length(wp-cameraPosition);
-      float grazing=1.-normalize(cameraPosition-wp).y;
-      vec2 p=wp.xz;
-      float strength=smoothstep(.12,2.4,length(wind));
-      // Crossfade two moving patches so a change of wind never snaps the waves back.
-      float phase=fract(time*.16);
-      float a=wave(p-wind*(phase-.5)*4.);
-      float b=wave(p-wind*(fract(phase+.5)-.5)*4.);
-      float rip=.5+(.2+strength)*(mix(a,b,abs(phase*2.-1.))-.5);
-      float swell=noise(p*vec2(.016,.076)-time*.095);
-      vec2 uv=gl_FragCoord.xy/size+vec2(.01,.045)*(rip-.5)+vec2(.002,.02)*(swell-.5);
-      vec3 ref=texture2D(reflection,uv).rgb;
-      vec3 c=mix(vec3(.008,.135,.205),vec3(.025,.36,.405),smoothstep(.26,.76,noise(p*.0028)+swell*.17));
-      c=mix(c,ref,.14+.39*pow(grazing,3.));
-      c+=vec3(.045,.085,.1)*smoothstep(.64,.69,swell*.78+rip*.22);
-      c+=vec3(.8,.85,.8)*smoothstep(.86,.92,rip*.78+swell*.22)*(1.-smoothstep(600.,1900.,dist));
-      c=mix(c,vec3(.53,.71,.83),smoothstep(700.,6800.,dist));
-      gl_FragColor=vec4(c,1.);
-      #include <colorspace_fragment>
-    }`
-  })
+  water.material=lakeMaterial(uniforms)
   scene.add(water)
+  // Keep the inverted lake bed from blocking the reflected shoreline.
+  const belowSurface=[new T.Plane(new T.Vector3(0,-1,0),0)]
   const reflect=(renderer,camera,time,mission)=>{
     if(abs(time-sampled)>.45){
       sampled=time
@@ -252,8 +209,11 @@ function lake(scene){
     lastTime=time
     water.visible=false
     scene.scale.y=-1
+    const planes=renderer.clippingPlanes
+    renderer.clippingPlanes=belowSurface
     renderer.setRenderTarget(mirror)
     renderer.render(scene,camera)
+    renderer.clippingPlanes=planes
     renderer.setRenderTarget(null)
     scene.scale.y=1
     water.visible=true
@@ -261,7 +221,7 @@ function lake(scene){
   return {water,reflect}
 }
 
-export function createWorld(canvas) {
+export function createWorld(canvas,{preview=false}={}) {
   const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false})
   const scene=new T.Scene(), camera=new T.PerspectiveCamera(49,1,1,49000)
   scene.fog=new T.FogExp2(0xbdd9e8,0.000173)
@@ -272,7 +232,7 @@ export function createWorld(canvas) {
   const {water,reflect}=lake(scene)
   const terrain=hills(scene,water)
   const villages=addVillages(scene)
-  const ship=createShip()
+  const ship=preview?new T.Group():createShip()
   const moor=addMooring(scene)
   scene.add(ship)
   let previousFrame
@@ -283,19 +243,23 @@ export function createWorld(canvas) {
     const pixelRatio=min(devicePixelRatio,1.6,Math.sqrt(2400000/(w*h)))
     const width=Math.round(w*pixelRatio), height=Math.round(h*pixelRatio)
     const frame=[width,height,east,north,alt,heading,pitch,roll,time,speed,state.mission,state.mooring,view.external,view.yaw,view.pitch,view.zoom]
-    if(previousFrame&&frame.every((v,i)=>v===previousFrame[i]))return
+    if(!preview&&previousFrame&&frame.every((v,i)=>v===previousFrame[i]))return
     previousFrame=frame
     if(width!==canvas.width||height!==canvas.height)renderer.setSize(width,height,false)
     camera.aspect=w/h
     camera.zoom=view.zoom||1
     ship.position.set(east,alt,-north)
     ship.rotation.set(pitch*rad,-heading*rad,-roll*rad,'YXZ')
-    ship.userData.update(state)
+    if(!preview)ship.userData.update(state)
     moor(ship,state)
     villages(time,north,state.mission)
     const yaw=(heading+(view.yaw||0))*rad,tilt=(view.pitch||0)*rad
     ship.visible=view.external
-    if(view.external){
+    if(preview){
+      camera.position.set(east,alt,-north)
+      camera.lookAt(...view.target)
+      camera.fov=57
+    }else if(view.external){
       const bearing=yaw+81*rad
       const elevation=0.085-tilt
       const distance=163*max(1,1.35/camera.aspect)

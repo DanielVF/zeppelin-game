@@ -1,0 +1,74 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {landmarks,terrainHeight,waterLevel} from '../src/terrain.js'
+import {worldPoint,localPoint,plans,townAt} from '../src/towns/plans.js'
+import {buildTown} from '../src/towns/build.js'
+import {townViews} from '../src/towns/views.js'
+import starter from '../src/towns/starter.js'
+import comoDetails from '../src/towns/como-details.js'
+
+test('plans use settlement names and quay faces line up with the physical shoreline',()=>{
+  for(const plan of plans.values()){
+    assert.ok(landmarks.some(l=>l.name===plan.name),plan.name)
+    for(const q of plan.quays??[]){
+      const x=(q.left+q.right)/2
+      const land=worldPoint(plan,x,q.front+.1),water=worldPoint(plan,x,q.front-.1)
+      assert.equal(waterLevel(water.east,water.north),0)
+      assert.equal(waterLevel(land.east,land.north),null)
+      assert.equal(terrainHeight(land.east,land.north),q.height)
+      assert.equal(townAt(land.east,land.north),plan)
+    }
+  }
+})
+
+test('rotated local positions agree with Three.js, and the starter is repeatable',()=>{
+  const town=buildTown(starter)
+  const point=worldPoint(starter,25,33)
+  const expected=town.localToWorld(town.position.clone().set(25,0,33))
+  assert.equal(point.east,expected.x)
+  assert.equal(point.north,-expected.z)
+  const p=localPoint(starter,point.east,point.north)
+  assert.ok(Math.hypot(p.x-25,p.z-33)<1e-8)
+  assert.deepEqual(town.children.map(m=>m.name),['Waterfront','Town blocks','Parish church'])
+  const repeat=buildTown(starter)
+  for(const mesh of town.children){
+    const attr=mesh.geometry.attributes
+    assert.ok(attr.position.array.every(Number.isFinite))
+    assert.deepEqual(attr.color.array,repeat.getObjectByName(mesh.name).geometry.attributes.color.array)
+  }
+})
+
+test('submerged plots are rejected before construction',()=>{
+  const plan={name:'Wet',east:-10840,north:-14100}
+  for(const item of [{blocks:[[-30,30,-30,30]]},{houses:[{x:0,z:0,width:20,depth:12}]},
+    {churches:[{name:'Chapel',x:0,z:0,angle:1}]}]){
+    assert.throws(()=>buildTown({...plan,...item}),/crosses water/)
+  }
+})
+
+test('Como retains its ten landmarks, clear above the street blocks',()=>{
+  const city=buildTown(plans.get('Como'),comoDetails)
+  for(const name of ['Duomo di Como','Broletto','Torre civica','Teatro Sociale','San Fedele',
+    'Porta Torre','Hotel Metropole Suisse','Hotel Barchetta','Palace Hotel','Villa Olmo']){
+    const mesh=city.getObjectByName(name)
+    assert.ok(mesh?.geometry.attributes.position.count>0,name)
+    mesh.geometry.computeBoundingBox()
+    assert.ok(Number.isFinite(mesh.geometry.boundingBox.max.y))
+  }
+  const dome=city.getObjectByName('Duomo di Como')
+  const streets=city.getObjectByName('Città murata')
+  streets.geometry.computeBoundingBox()
+  assert.ok(dome.position.y+dome.geometry.boundingBox.max.y>streets.geometry.boundingBox.max.y)
+})
+
+test('preview cameras clear the terrain and water views start on a lake',()=>{
+  for(const site of landmarks){
+    const views=townViews(site)
+    assert.ok(views.aerial&&views.gondola)
+    for(const {east,north,alt,target} of Object.values(views)){
+      assert.ok(alt>terrainHeight(east,north),site.name)
+      assert.ok(target.every(Number.isFinite))
+    }
+    if(views.water)assert.notEqual(waterLevel(views.water.east,views.water.north),null,site.name)
+  }
+})

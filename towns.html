@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Zeppelin · Town survey</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#152c34;color:#fff1d3;font:16px system-ui}
+canvas{width:100vw;height:100dvh;display:block}
+@media(max-width:1100px){header b{display:none}header select{max-width:160px}}
+header,footer{position:fixed;left:50%;transform:translateX(-50%);display:flex;gap:10px;align-items:center;background:#122930ed;padding:10px 14px;border:1px solid #efd7a953;border-radius:8px;max-width:96vw;width:max-content;flex-wrap:wrap;justify-content:center}
+header{top:16px}footer{bottom:16px;font:13px monospace}
+b{font-size:13px;letter-spacing:.12em;text-transform:uppercase}
+select,button{font:inherit;color:inherit;background:#253f47;border:1px solid #648187;border-radius:5px;padding:7px 12px;cursor:pointer}
+button[aria-pressed=true]{background:#ebbf75;color:#152c34}
+button:hover,select:hover{border-color:#ffe3ab}
+nav{display:flex;gap:5px;flex-wrap:wrap}
+input{accent-color:#ebbf75;vertical-align:middle}
+a{color:#f8ce88}
+body.clean header,body.clean footer{display:none}
+</style>
+</head>
+<body>
+<canvas aria-label="Town scenery"></canvas>
+<header><b>Town survey</b>
+<select aria-label="Town"></select><nav aria-label="Camera views"></nav>
+<label>Zoom <input type="range" min=".5" max="4" step=".01" value="1"></label>
+<a href="/">Flight</a></header>
+<footer><output>Preparing scenery…</output> · H hides controls</footer>
+<script type="module" src="/src/towns/preview.js"></script>
+</body></html>

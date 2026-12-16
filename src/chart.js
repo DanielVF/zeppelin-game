@@ -1,4 +1,4 @@
-import { destination, dock, mandello, home, havens, sights, landmarks, lakes, terrainHeight, region, tracks } from './terrain.js';
+import { destination, dock, mandello, home, havens, sights, landmarks, lakes, terrainHeight, region } from './terrain.js';
 
 const w = 420;
 const h = 350;
@@ -49,21 +49,56 @@ function drawContours() {
   return paths.join('');
 }
 
-function drawRoutes(){
-  const channels=tracks.map((track,i)=>'<path fill="none" stroke="'+(i?'#315e85':'#8e4933')+'" stroke-width="1.3" stroke-dasharray="3 2" d="M'+track.map(p=>coordinate(...p)).join('L')+'"/>').join('')
-  return channels
+function drawLandmarks() {
+  return landmarks.map(({name,east,north}) =>
+    `<g transform="translate(${coordinate(east,north)})">
+      <title>${name}</title><circle r="1.6" fill="#4b5144"/>
+      <text>${name}</text>
+    </g>`
+  ).join('');
 }
 
-function drawLandmarks() {
-  const labels=['Monza','Lugano','Bellinzona','Argegno','Como','Mandello del Lario','Bellagio','Menaggio','Colico','Lecco','Brienno','Cernobbio','Lierna','Varenna','Laglio','Varese','Seregno','Morbegno','Dongo','Canzo','Barzio','Premana','Saronno','Oggiono']
-  return landmarks.map(({name,east,north})=>{
-    const port=[dock,mandello].find(p=>p.name===name)
-    const side=['Mandello del Lario','Lecco','Lierna','Varenna','Colico','Barzio','Morbegno'].includes(name)?1:-1
-    const label=labels.includes(name)
-    return '<g transform="translate('+coordinate(port?.east??east,port?.north??north)+')">'
-      + '<title>'+name+'</title><circle r="'+(label?1.9:1)+'" fill="#4b5144"/>'
-      + (label?'<text x="'+side*6+'" y="3" text-anchor="'+(side<0?'end':'start')+'" fill="#304140" font-size="9" font-weight="600" paint-order="stroke" stroke="#eee2c1" stroke-width="2">'+name+'</text>':'')+'</g>'
-  }).join('')
+// Try both sides of each town before moving its label above or below the marker.
+function layoutTowns(layer, zoom) {
+  const size = Math.min(10, 9 / zoom ** .7);
+  layer.setAttribute('font-size', size);
+  const measure = document.createElement('canvas').getContext('2d');
+  measure.font = '600 100px "Barlow Condensed", sans-serif';
+  const towns = landmarks.map(({name,east,north}, i) => ({
+    text: layer.children[i].querySelector('text'),
+    x: east * scale, y: -north * scale,
+    width: measure.measureText(name).width * size / 100,
+  }));
+  const occupied = towns.map(({x,y}) => ({x,y,rx:2.5,ry:2.5}));
+  for (const {east,north} of [...havens,mandello,{east:home[0],north:home[1]}]) {
+    occupied.push({x:east*scale,y:-north*scale,rx:5,ry:5});
+  }
+  for (const {text,x,y,width} of towns) {
+    const rx = width / 2 + 1, ry = size * .62;
+    const side = x < 0 ? -1 : 1;
+    let best, score = Infinity;
+    for (const row of [0,-1,1,-2,2,-3,3]) {
+      for (const dir of row ? [0,side,-side,side*.55,-side*.55] : [side,-side]) {
+        const dx = dir * (rx + (text.textContent === "Argegno" && dir > 0 ? 14 : 3));
+        const dy = row * (ry + 4);
+        const box = {x:x+dx,y:y+dy,rx,ry};
+        let cost = Math.abs(row);
+        for (const other of occupied) {
+          const overlapX = rx + other.rx - Math.abs(box.x - other.x);
+          const overlapY = ry + other.ry - Math.abs(box.y - other.y);
+          if (overlapX > 0 && overlapY > 0) cost += overlapX * overlapY * 10;
+        }
+        if (cost < score) {
+          best = box;
+          score = cost;
+        }
+      }
+      if (score <= Math.abs(row)) break;
+    }
+    occupied.push(best);
+    text.setAttribute('x', best.x - x);
+    text.setAttribute('y', best.y - y + size * .34);
+  }
 }
 
 function drawSightLines(plot) {
@@ -78,7 +113,11 @@ function drawSightLines(plot) {
 
 export function initChart(element, send) {
   const lake = drawLake();
-  const options = sights.map(({ name }, index) => '<option value="' + index + '">' + name + '</option>').join('');
+  // Sight commands and saved bearings use the original simulation index.
+  const options = sights.map(({name}, index) => ({name, index}))
+    .sort((a, b) => a.name.localeCompare(b.name, 'it'))
+    .map(({name, index}) => `<option value="${index}"${index === 0 ? ' selected' : ''}>${name}</option>`)
+    .join('');
   element.innerHTML = `
     <style>
       #chart .chart-top {display:flex; align-items:baseline; justify-content:space-between; gap:8px; margin-bottom:8px}
@@ -112,9 +151,11 @@ export function initChart(element, send) {
         <path fill-rule="evenodd" d="${lake}" fill="url(#water-lines)"/>
 
         <g fill="none" stroke="#96835b" stroke-width=".65">${drawContours()}</g>
-        ${drawRoutes()}
         <g class="chart-bearings" fill="none" stroke="#a25135" stroke-width="1.2" stroke-dasharray="5 3"></g>
-        ${drawLandmarks()}
+        <g class="towns" font-family="Barlow Condensed, sans-serif" font-weight="600" text-anchor="middle"
+           fill="#304140" paint-order="stroke" stroke="#eee2c1" stroke-width="1.6" stroke-linejoin="round">
+          ${drawLandmarks()}
+        </g>
         <g class="diversion" fill="#315e85" stroke="#f4ebd0" stroke-width=".6">
           ${havens.map(p=>`<path transform="translate(${coordinate(p.east,p.north)})" d="M0 -5L5 0L0 5L-5 0Z"/>`).join('')}
         </g>
@@ -163,11 +204,15 @@ export function initChart(element, send) {
   const origin = get('.departure');
   const offset = { x: 0, y: 0 };
   let zoom=1
+  const towns = get('.towns');
+  layoutTowns(towns, zoom);
+  document.fonts.ready.then(() => layoutTowns(towns, zoom));
   function resize(change,center={x:w/2,y:h/2}){
     const next=change===0?0.55:Math.max(.35,Math.min(4,zoom*1.5**change))
     offset.x=change===0?w*(1-next)/2:center.x-(center.x-offset.x)*next/zoom
     offset.y=change===0?130:center.y-(center.y-offset.y)*next/zoom
     zoom=next
+    layoutTowns(towns, zoom);
     get('.scale').textContent=+(2.75/zoom).toFixed(1)+' km'
     pan(0,0)
   }
@@ -270,7 +315,7 @@ export function initChart(element, send) {
     const last = plot.at(-1);
     const notes = [];
     if(state.waypoint)notes.push('Ground '+Math.round(terrainHeight(...state.waypoint))+' m')
-    if(!state.plot.length&&!state.waypoint)notes.push('Como · rust  /  Mandello · blue')
+    if(!state.plot.length&&!state.waypoint)notes.push('Destination · '+target.name)
 
     if (last && sights[last.i]) notes.push(sights[last.i].name + ' ' + bearing(last.b));
     if (state.fix) notes.push('Fix ' + clock(state.fix.at));

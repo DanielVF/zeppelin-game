@@ -1,0 +1,64 @@
+// This module also runs in the simulation worker. Keep rendering imports out.
+import como from './como.js'
+import resorts from './resorts.js'
+import west from './west.js'
+import east from './east.js'
+import tremezzo from './tremezzo.js'
+
+export function worldPoint(plan,x,z){
+  const c=Math.cos(plan.angle??0),s=Math.sin(plan.angle??0)
+  return {east:plan.east+c*x+s*z,north:plan.north+s*x-c*z}
+}
+
+export function localPoint(plan,east,north){
+  const c=Math.cos(plan.angle??0),s=Math.sin(plan.angle??0)
+  const dx=east-plan.east,dn=north-plan.north
+  return {x:c*dx+s*dn,z:s*dx-c*dn}
+}
+
+const registered=[como,...resorts,...west,...east,...tremezzo]
+export const plans=new Map(registered.map(p=>[p.name,p]))
+if(plans.size!==registered.length)throw Error('Duplicate town plan')
+
+// Index the small number of cells touched by each plan. Most terrain samples
+// need no local transforms, even when many lakeside towns have been added.
+const cells=new Map()
+const cell=(x,n)=>Math.floor(x/1000)*1000+Math.floor(n/1000)
+for(const plan of plans.values()){
+  if(!plan.footprint?.length||!Number.isFinite(plan.east)||!Number.isFinite(plan.north))
+    throw Error(plan.name+' needs a footprint and a finite origin')
+  for(const q of plan.quays??[]){
+    if(!(q.left<q.right&&plan.waterFront<q.front&&q.front<q.back&&q.height>0))
+      throw Error(plan.name+' has an invalid quay or waterFront')
+  }
+  const bounds=[...plan.footprint,...(plan.quays??[]).map(q=>[q.left,q.right,plan.waterFront,q.back])]
+  const radius=Math.ceil(Math.max(...bounds.map(([a,b,c,d])=>
+    Math.hypot(Math.max(Math.abs(a),Math.abs(b)),Math.max(Math.abs(c),Math.abs(d)))))/1000)
+  for(let i=-radius;i<=radius;i++)for(let j=-radius;j<=radius;j++){
+    const key=cell(plan.east+i*1000,plan.north+j*1000)
+    if(!cells.has(key))cells.set(key,[])
+    cells.get(key).push(plan)
+  }
+}
+
+export function townAt(east,north){
+  const nearby=cells.get(cell(east,north))
+  if(!nearby)return
+  for(const plan of nearby){
+    const {x,z}=localPoint(plan,east,north)
+    if(plan.footprint.some(([l,r,f,b])=>x>=l&&x<r&&z>=f&&z<b))return plan
+  }
+}
+
+export function quayAt(east,north){
+  const nearby=cells.get(cell(east,north))
+  if(!nearby)return
+  for(const plan of nearby){
+    if(!plan.quays)continue
+    const {x,z}=localPoint(plan,east,north)
+    if(z<plan.waterFront)continue
+    for(const q of plan.quays){
+      if(x>=q.left&&x<q.right&&z<=q.back)return {q,x,z}
+    }
+  }
+}

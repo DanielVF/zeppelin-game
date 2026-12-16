@@ -1,3 +1,11 @@
+import {Assembly} from './assembly.js'
+import {plans} from './towns/plans.js'
+import {buildTown} from './towns/build.js'
+import comoDetails from './towns/como-details.js'
+import resortDetails from './towns/resorts-details.js'
+import westDetails from './towns/west-details.js'
+import eastDetails from './towns/east-details.js'
+import tremezzoDetails from './towns/tremezzo-details.js'
 import {frontGondola} from './simulation.js'
 import {windAt,sailStep} from './wind.js'
 import * as T from 'three'
@@ -5,49 +13,7 @@ import { terrainHeight, waterLevel, mandello, landmarks, dock, havens, destinati
 
 const ink = '#283338', brass = '#dd9c54', ivory = '#ffefcd', red = '#bd3728', steel = '#4a6062'
 const vec = (...v) => new T.Vector3(...v)
-const unit = new T.BoxGeometry().toNonIndexed()
-const pole = new T.CylinderGeometry(1,1,1,7).toNonIndexed()
 const up = vec(0,1,0)
-const material = new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,flatShading:true})
-
-// Bake rigid parts together with per-face colors, one draw per village or assembly.
-class Assembly {
-  p = []
-  c = []
-  tint = new T.Color()
-  part(geometry, color, center, scale, rot) {
-    this.tint.set(color)
-    const m = new T.Matrix4().compose(vec(...center),rot,vec(...scale))
-    const p = vec()
-    const a = geometry.attributes.position
-    for(let i=0;i<a.count;i++){
-      p.fromBufferAttribute(a,i).applyMatrix4(m)
-      p.toArray(this.p,this.p.length)
-      this.tint.toArray(this.c,this.c.length)
-    }
-  }
-  box(color,x,y,z,w,h,d,angle=0){
-    this.part(unit,color,[x,y,z],[w,h,d],new T.Quaternion().setFromAxisAngle(up,angle))
-  }
-  rod(color,r,start,end){
-    const a = vec(...start), b = vec(...end), dir = b.clone().sub(a)
-    this.part(pole,color,a.lerp(b,.5).toArray(),[r,dir.length(),r],new T.Quaternion().setFromUnitVectors(up,dir.normalize()))
-  }
-  face(color,...vertices) {
-    this.tint.set(color)
-    for(let i=2;i<vertices.length;i++) {
-      this.p.push(...vertices[0],...vertices[i-1],...vertices[i])
-      for(let j=0;j<3;j++) this.tint.toArray(this.c,this.c.length)
-    }
-  }
-  mesh(){
-    const g = new T.BufferGeometry()
-    g.setAttribute('position',new T.Float32BufferAttribute(this.p,3))
-    g.setAttribute('color',new T.Float32BufferAttribute(this.c,3))
-    g.computeVertexNormals()
-    return new T.Mesh(g,material)
-  }
-}
 
 function linen(){
   const canvas = document.createElement('canvas')
@@ -461,13 +427,17 @@ function boat(steamer){
   return mesh
 }
 
+const details={Como:comoDetails,...resortDetails,...westDetails,...eastDetails,...tremezzoDetails}
 export function addVillages(scene){
   let seed=101
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
   const fleet=[]
   for(const h of [mandello,...havens])for(const dz of [-44,44])
     fleet.push(flag(scene,h.east+h.side*(h.halfWidth+3),h.north+dz,24,12))
-  landmarks.forEach((site,i)=>scene.add(village(site,i,rand)))
+  landmarks.forEach((site,i)=>{
+    const plan=plans.get(site.name)
+    scene.add(plan?buildTown(plan,details[site.name]):village(site,i,rand))
+  })
   // Short stretches of deep water, clear of the new piers.
   for(const center of [[-5800,-1700],[-5450,-6600],[-9700,-11400],[3270,7150],[5550,900],[6100,-2350]]){
     const [east,north]=center

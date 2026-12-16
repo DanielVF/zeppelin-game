@@ -1,0 +1,118 @@
+import {waterLevel,terrainHeight} from './terrain.js'
+import {quayAt,townAt} from './towns/plans.js'
+
+// Signed distance to the bank in metres, positive inland. Include enough
+// neighbours for both the 150 m shallows and the smoothing kernel so adjacent
+// tiles produce identical contours without sharing any mutable state.
+const pad=8, stride=81+2*pad
+function bankField(west,south){
+  const levels=[],d=new Float32Array(stride*stride)
+  let wet=false
+  for(let j=-pad;j<=80+pad;j++)for(let i=-pad;i<=80+pad;i++){
+    const x=west+25*i,n=south+25*j
+    const q=quayAt(x,n)
+    // Run the surface under the apron, behind the vertical masonry.
+    const level=q && (q.z<q.q.front+20||q.x<q.q.left+15||q.x>q.q.right-15)?0:waterLevel(x,n)
+    levels.push(level)
+    if(level!==null)wet=true
+  }
+  if(!wet)return
+  d.fill(150)
+  // Two passes of the chamfer distance transform. Start half a sample
+  // away from the boundary on either side of each change in the water mask.
+  for(const dir of [1,-1]){
+    for(let j=1;j<stride-1;j++)for(let i=1;i<stride-1;i++){
+      const k=dir===1?j*stride+i:d.length-1-j*stride-i
+      const a=k-dir,b=k-dir*stride
+      d[k]=Math.min(d[k],levels[k]!==levels[a]?12.5:d[a]+25,
+        levels[k]!==levels[b]?12.5:d[b]+25,d[b-dir]+35.355,d[b+dir]+35.355)
+    }
+  }
+  for(let k=0;k<d.length;k++)if(levels[k]!==null)d[k]*=-1
+  return (i,j)=>{
+    const k=(j+pad)*stride+i+pad
+    const distance=(4*d[k]+2*(d[k-1]+d[k+1]+d[k-stride]+d[k+stride])+
+      d[k-stride-1]+d[k-stride+1]+d[k+stride-1]+d[k+stride+1])/16
+    // Smoothing must not flip an isolated sample or collapse an edge.
+    return {distance:levels[k]===null?Math.max(4,distance):Math.min(-4,distance),level:levels[k]}
+  }
+}
+
+export function landscapeTile(west,south){
+  const field=bankField(west,south)
+  const land=[],bank=[],street=[],indices=[],water=[],depth=[]
+  const points=[]
+  function vertex(x,h,z,d,s){
+    land.push(x,h,z)
+    bank.push(d)
+    street.push(s)
+    return bank.length-1
+  }
+  function point(i,j){
+    const key=j*81+i
+    if(points[key])return points[key]
+    const x=west+25*i,z=-south-25*j
+    const sample=field?.(i,j)
+    const level=sample?.level??null
+    const h=level??terrainHeight(x,-z)
+    const town=townAt(x,-z)
+    const s=town&&h<(town.streetHeight??Infinity)?1:0
+    const d=sample?.distance??150
+    const p={x,z,h,s,d,k:level===null?vertex(x,h,z,d,s):-1}
+    points[key]=p
+    return p
+  }
+  function lake(p,h){
+    water.push(p.x,h,p.z)
+    depth.push(-p.d)
+  }
+  function cut(a,b,h){
+    const t=a.d/(a.d-b.d)
+    const x=a.x+(b.x-a.x)*t,z=a.z+(b.z-a.z)*t
+    return {x,z,d:0,k:vertex(x,h,z,0,a.s+(b.s-a.s)*t)}
+  }
+  // Rotate mixed triangles to put the isolated corner first. The bank
+  // vertices are shared geometrically by land and lake, even on steep slopes.
+  function triangle(a,b,c){
+    const dry=a.k>=0
+    if(dry===(b.k>=0)&&dry===(c.k>=0)){
+      if(dry)indices.push(a.k,b.k,c.k)
+      else {lake(a,a.h);lake(b,a.h);lake(c,a.h)}
+      return
+    }
+    if((b.k>=0)!==(c.k>=0))return triangle(b,c,a)
+    const h=dry?b.h:a.h
+    const u=cut(a,b,h),v=cut(a,c,h)
+    if(dry){
+      indices.push(a.k,u.k,v.k)
+      lake(u,h);lake(b,h);lake(c,h)
+      lake(u,h);lake(c,h);lake(v,h)
+    }else{
+      lake(a,h);lake(u,h);lake(v,h)
+      indices.push(u.k,b.k,c.k,u.k,c.k,v.k)
+    }
+  }
+  // Refine only the coastal strip. Shared edge midpoints depend solely
+  // on their two endpoints to avoid cracks at changes of resolution.
+  function side(a,b,i,j,center){
+    if(Math.min(Math.abs(a.d),Math.abs(b.d))<65){
+      const mid=point(i,j)
+      triangle(a,mid,center)
+      triangle(mid,b,center)
+    }else triangle(a,b,center)
+  }
+  for(let j=0;j<80;j+=2)for(let i=0;i<80;i+=2){
+    const a=point(i,j),b=point(i+2,j),c=point(i+2,j+2),d=point(i,j+2)
+    if(Math.min(Math.abs(a.d),Math.abs(b.d),Math.abs(c.d),Math.abs(d.d))<65){
+      const center=point(i+1,j+1)
+      side(a,b,i+1,j,center)
+      side(b,c,i+2,j+1,center)
+      side(c,d,i+1,j+2,center)
+      side(d,a,i,j+1,center)
+    }else{
+      triangle(a,b,c)
+      triangle(c,d,a)
+    }
+  }
+  return {land,bank,street,indices,water,depth}
+}

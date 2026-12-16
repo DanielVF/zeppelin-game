@@ -1,3 +1,4 @@
+import {quayAt} from './towns/plans.js'
 import {elevation} from './elevation.js'
 import lakes from './lakes.js'
 import towns from './settlements.js'
@@ -23,11 +24,15 @@ lakes.forEach((rings,i)=>{
   }
 })
 export function waterLevel(x,n){
+  const quay=quayAt(x,n)
+  if(quay)return quay.z<quay.q.front?0:null
   const row=rows[Math.round(n/25)+1600]
   if(row)for(let i=0;i<row.length;i+=3)if(x>=row[i]&&x<row[i+1])return row[i+2]
   return null
 }
 export function terrainHeight(x,n){
+  const quay=quayAt(x,n)
+  if(quay)return quay.z<quay.q.front?0:quay.q.height
   return waterLevel(x,n)??(elevation(x,n)-198)
 }
 

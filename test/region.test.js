@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {tracks,landmarks,region,waterLevel,terrainHeight,home,havens,destination} from '../src/terrain.js'
+import {tracks,landmarks,region,dock,waterLevel,terrainHeight,home,havens,destination} from '../src/terrain.js'
 import {start,operate,step} from '../src/simulation.js'
 import {checkpoint,restore} from '../src/checkpoint.js'
 
@@ -49,5 +49,18 @@ test('settlements stay on land inside the screenshot region',()=>{
   assert.equal(waterLevel(east,north),null,name)
   assert.ok(east>=region.west&&east<=region.east&&north>=region.south&&north<=region.north,name)
   assert.ok(population>0,name)
+ }
+})
+
+test('Como ferry landings meet dry quays with open water out to the mission pier',()=>{
+ for(const [east,north,height] of [
+  [-11102,-14436,7],[-10897,-14594,6],[-10776,-14594,6],[-10582,-14502,8]
+ ]){
+  assert.equal(waterLevel(east,north),null)
+  assert.equal(terrainHeight(east,north),height)
+  for(let i=1;i<=100;i++){
+   const t=i/100
+   assert.equal(waterLevel(east+t*(dock.east-east),north+t*(dock.north-north)),0)
+  }
  }
 })
