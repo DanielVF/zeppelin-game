@@ -1,0 +1,299 @@
+import {gondolaPosition,routes} from './simulation.js'
+import {checkpoint,restore} from './checkpoint.js'
+import {destination,departure,havens} from './terrain.js'
+import './ui.css'
+import {createWorld} from './world'
+import {createNetwork} from './network'
+import {initChart} from './chart'
+import {createElement,Clock3,Users,Pause,Play,CircleHelp,Flag,X,ShipWheel,MoveVertical,Cog,Map,Shield,Camera,ClipboardList,Gauge,Mountain,Navigation,Fuel,Eye,SlidersHorizontal} from 'lucide'
+const $=s=>document.querySelector(s)
+function icon(shape){return createElement(shape,{class:'lucide'}).outerHTML}
+document.querySelectorAll('i[data-icon]').forEach(i=>i.outerHTML=icon({Clock3,Users,Pause,CircleHelp,Flag,X}[i.dataset.icon]))
+const names=['Observer','Captain','Helm','Altitude','Engineering','Navigation']
+const canvas=$('#sky'),dialog=$('dialog'),controls=$('#controls')
+const view={station:1,external:true,yaw:0,pitch:0,zoom:1}
+const chart=initChart($('#chart'),send)
+let state,prev,stamp,worker,net,mode='solo',code='',status='',lastPanel='',lastRadio='',manual=0
+const me=()=>state?.crew[mode==='guest'?net.id:'host']
+const owns=()=>me()?.station===view.station
+const owner=k=>Object.values(state.crew).find(p=>p.station===k)
+const host=(id,c)=>worker?.postMessage({id,c})
+function send(c){
+ const cmd={value:0,...c,gen:me()?.gen}
+ if(mode==='guest')net.send(cmd)
+ else host('host',cmd)
+}
+const act=(type,value=0)=>send({type,value})
+function saveFlight(){
+ if(!state||mode==='guest')return
+ const hash=checkpoint(state,view)
+ if(hash!==location.hash)history.replaceState(history.state,'',hash)
+}
+function solo(saved){
+ if(saved)Object.assign(view,saved.view)
+ mode='solo';code='';status=''
+ worker=new Worker(new URL('./host.worker.js',import.meta.url),{type:'module'})
+ worker.onmessage=e=>{
+  const changed=!state||state.mission!==e.data.mission||state.paused!==e.data.paused||state.end!==e.data.end||
+    Math.floor(state.time)!==Math.floor(e.data.time)||state.time>e.data.time
+  receive(e.data)
+  if(changed||state.paused||state.end)saveFlight()
+  if(mode==='host')net.broadcast(e.data)
+ }
+ host('host',{type:'join',name:'Host',saved})
+}
+function connect(){
+ return createNetwork({
+   onState:s=>{if(mode==='guest')receive(s)},
+   onCommand:(id,c)=>{if(c&&typeof c.type==='string'&&!['join','leave'].includes(c.type))host(id,c)},
+   onJoin:(id,name)=>host(id,{type:'join',name}),onLeave:id=>host(id,{type:'leave'}),
+   onStatus:text=>{status=text;if(mode==='guest')update();if($('#status'))$('#status').textContent=text}
+ })
+}
+function receive(s){
+ prev=state;state=s;stamp=performance.now()
+ if(prev&&prev.mission!==s.mission){
+   dialog.close()
+   resetView()
+ }
+ if(!prev||prev.mission!==s.mission||prev.time>s.time||s.time-prev.time>.5)prev=s
+ update()
+}
+let draw
+function render(t){
+ if(state){
+  const a=Math.min(1,Math.max(0,(t-stamp)/100)),s={...state}
+  for(const k of ['east','north','alt','time','pitch','roll'])s[k]=prev[k]+a*(state[k]-prev[k])
+  s.heading=prev.heading+a*((state.heading-prev.heading+540)%360-180)
+  if(canvas.clientWidth){
+   if(!draw){
+     try { draw=createWorld(canvas) }
+     catch(error){
+       console.error(error)
+       modal('3D view unavailable','<p>Enable WebGL2 and hardware acceleration, then reload the page. Station controls remain available.</p>')
+       draw=()=>{}
+     }
+   }
+   draw(s,view)
+  }
+ }
+ requestAnimationFrame(render)
+}
+const pad=(n,w=2)=>String(Math.floor(n)).padStart(w,'0')
+const deg=x=>pad(Math.round(x)%360,3)+'°'
+const escape=t=>String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+function text(sel,v){const el=$(sel);if(el&&el.textContent!==String(v))el.textContent=v}
+function resetView(){Object.assign(view,{yaw:0,pitch:0,zoom:1})}
+function select(k){
+ manual=0;view.station=k;resetView()
+ if(state){
+   if(mode==='guest'&&!net.connected)return
+   if(!owner(k))act('claim',k)
+   else if(!owns()&&me()?.station)act('release')
+ }
+ lastPanel='';update()
+}
+$('nav').innerHTML=[Shield,ShipWheel,MoveVertical,Cog,Map].map((sym,i)=>`<button>${icon(sym)}${names[i+1]}<kbd>${i+1}</kbd></button>`).join('')
+document.querySelectorAll('nav button').forEach((b,i)=>b.onclick=()=>select(i+1))
+$('#stats').innerHTML=[['Airspeed','km/h',Gauge],['Altitude','m',Mountain],['Heading','',Navigation],['Fuel','%',Fuel]].map(([label,unit,sym],i)=>`<div class="stat"><small>${icon(sym)}${label}</small><b id="s${i}"></b><em>${unit}</em></div>`).join('')
+$('#compass').innerHTML=`<svg viewBox="0 0 144 144"><circle cx="72" cy="72" r="68" fill="#10212dda" stroke="#fff3ce" stroke-width="1.5"/><circle cx="72" cy="72" r="64" fill="none" stroke="#edc37b" stroke-width=".8"/>
+<g id="dial">${Array.from({length:72},(_,i)=>`<path transform="rotate(${i*5} 72 72)" d="M72 11v${i%3?4:9}" stroke="#ffe3ac" stroke-width="${i%3?1:1.7}"/>`).join('')}
+${[...'NESW'].map((d,i)=>`<text x="72" y="36" transform="rotate(${90*i} 72 72)" text-anchor="middle" fill="${i?'#fff6dd':'#ffc56c'}" font-family="Barlow Condensed" font-size="17" font-weight="700">${d}</text>`).join('')}</g>
+<path d="M72 39L82 77L72 71L62 77Z" fill="#f5bc62"/><path d="M72 39V71L62 77Z" fill="#ffefbe"/><path d="M64 80L72 75L80 80L72 105Z" fill="#e8eee8"/></svg><div id="wind"></div>`
+function panel(){
+ const k=view.station,disabled=!owns()
+ controls.hidden=![2,3,4].includes(k)
+ $('#chart').hidden=k!==5
+ $('#objective').hidden=k!==1
+ document.querySelectorAll('nav button').forEach((b,i)=>b.classList.toggle('active',i+1===k))
+ $('#camera').innerHTML=icon(Camera)+(view.external?'Exterior':'Gondola')
+ $('#primary').innerHTML=disabled?icon(Eye)+(owner(k)?'Request control':'Take control'):k===1?icon(ClipboardList)+'Orders':icon(SlidersHorizontal)+'Station'
+ if(controls.hidden)return
+ controls.innerHTML='<span class="eyebrow">'+(disabled?'Observing':'At controls')+'</span><h2>'+names[k]+'</h2>'+
+ (k===4?'<div class="row"><button id="astern">Back 25%</button><button id="stop">All stop</button><button id="ahead">Ahead 10%</button></div>'+['All engines' ,'Port 1','Port 2','Starboard 1','Starboard 2'].map((name,i)=>`<label class="row">${name}<span id="power${i}"></span></label><input type="range" aria-label="${name}" data-engine="${i-1}" min="-100" max="100">`).join(''):
+ `<p id="trend"></p><div class="row"><button id="minus">−${k===2?'5°':'20 m'}</button><b id="hold"></b><button id="plus">+${k===2?'5°':'20 m'}</button></div><p>${k===2?'Hold A / D to steer.':'Hold W / S to climb or descend.'}</p>`+
+ (k===3?'<p id="ballast"></p><button id="trim">Ballast & gas</button>':''))
+ controls.querySelectorAll('button,input').forEach(el=>el.disabled=disabled)
+ if(k===4)for(const [id,value] of [['astern',-25],['stop',0],['ahead',10]]){
+   $('#'+id).onclick=()=>send({type:'power',index:-1,value})
+ }
+ if(k===4)controls.querySelectorAll('input').forEach(el=>el.oninput=()=>send({type:'power',index:+el.dataset.engine,value:+el.value}))
+ else{
+   for(const sign of [-1,1])$(sign<0?'#minus':'#plus').onclick=()=>act(k===2?'target':'height',k===2?state.target+sign*5:state.height+sign*20)
+   if(k===3)$('#trim').onclick=trim
+ }
+}
+function update(){
+ if(!state)return
+ const s=state,k=view.station,p=me(),crew=Object.values(s.crew)
+ const panelKey=[k,owns(),owner(k)?.id,view.external].join()
+ if(lastPanel!==panelKey){lastPanel=panelKey;panel()}
+ text('#clock',[s.time/3600,s.time/60%60,s.time%60].map(x=>pad(x)).join(':'))
+ text('#count',crew.length+' / 6')
+ text('#s0',Math.round(s.speed*3.6));text('#s1',Math.round(s.alt));text('#s2',deg(s.heading));text('#s3',Math.ceil(s.fuel/18))
+ $('#dial').setAttribute('transform','rotate('+(-s.heading)+' 72 72)')
+ if(s.wind){
+   const {east,north}=s.wind
+   const from=deg(360+Math.atan2(-east,-north)*180/Math.PI)
+   text('#wind','Wind from '+from+'\n'+Math.hypot(east,north).toFixed(1)+' m/s')
+ }
+ const dock=destination(s)
+ const title=s.mission===2?'The Windward Shore':'Morning Dispatch'
+ if(document.title!=='Zeppelin · '+title)document.title='Zeppelin · '+title
+ text('#missionNumber','Mission 0'+s.mission)
+ text('#brief strong',title)
+ text('#brief .route',s.mission===1?'Deliver the dispatch to Porto Alto':s.divert?'Divert to '+dock.name+' with cargo':'Machine parts to Porto Alto')
+ text('#tasks',s.mission===1?(s.north<4100?'Three Sisters · Choose a channel':s.north<10000?'Rejoin at the Narrows':''):s.divert?'Partial recovery · '+dock.name:s.corrected?'Drift corrected · Recover at Porto Alto':s.drift?'Adjust heading or altitude':s.fix?'Take a second fix after 30 s':'Navigation · Take two fixes')
+ const remaining=Math.hypot(dock.north-s.estimate[1],dock.east-s.estimate[0])
+ const gondola=gondolaPosition(s)
+ const range=Math.hypot(dock.east-gondola.east,dock.north-gondola.north)
+ const bearing=deg(360+Math.atan2(dock.east-gondola.east,dock.north-gondola.north)*180/Math.PI)
+ const approach=s.inZone?'Over dock · '+(s.groundSpeed*3.6).toFixed(1)+' km/h':'Dock · '+Math.round(range)+' m · '+bearing
+ text('#distance',s.mooring!==null?'Moored at '+port(s):s.inZone?'Over dock · Open orders':range<2000?approach:(remaining/1000).toFixed(1)+' km remaining · est.')
+ $('#bar').style.width=Math.max(0,100-100*remaining/Math.hypot(dock.east,dock.north-departure(s)))+'%'
+ text('#trend',k===2?'Turn rate  '+s.rate.toFixed(1)+'°/s':'Vertical speed  '+s.vz.toFixed(1)+' m/s')
+ text('#hold',k===2?deg(s.target):Math.round(s.height)+' m')
+ text('#ballast','Ballast  '+s.ballast.join(' / ')+' kg')
+ controls.querySelectorAll('input').forEach((el,i)=>{
+   let value=i?s.throttle[i-1]:Math.round(s.throttle.reduce((a,b)=>a+b)/4)
+   if(el!==document.activeElement)el.value=value
+   text('#power'+i,(value<0?'Astern ':value>0?'Ahead ':'')+Math.abs(value)+'%'+(i?' · '+Math.round(s.temp[i-1])+'°C':''))
+ })
+ if(k===5)chart(s,owns())
+ const request=crew.find(a=>a.id===p?.request)
+ const order=s.order&&s.order.station===p?.station&&!s.order.accepted?s.order:null
+ const msg=request&&p.station?escape(request.name)+' requests '+names[p.station]+' <button data-action="give">Hand over</button><button data-action="decline">Decline</button>':
+ order?'Order · '+order.value+(k===2?'°':' m')+' <button data-action="accept">Accept</button>':
+ owner(k)?.request===p?.id&&p?'Awaiting handover':!owns()?'Observing · '+escape(owner(k)?.name||'Assistant'):range<2000&&k!==1?approach:s.proposal!=null&&k===1?'Course proposed · '+deg(s.proposal):''
+ if(msg!==lastRadio){$('#radio').innerHTML=msg;$('#radio').hidden=!msg;lastRadio=msg}
+ $('#pause').disabled=mode==='guest'
+ if($('#pause').dataset.paused!==String(s.paused)){
+  $('#pause').innerHTML=icon(s.paused?Play:Pause);$('#pause').dataset.paused=s.paused
+  $('#pause').title=s.paused?'Resume flight (P)':'Pause flight (P)'
+ }
+ $('#notice').classList.toggle('moored',s.mooring!==null)
+ const notice=mode==='guest'&&!net.connected?status:s.end|| (s.mooring!==null?'Lowering ropes…':s.paused?'Flight paused':s.alt<20?'Low altitude':'')
+ if($('#notice').dataset.msg!==notice){
+  $('#notice').dataset.msg=notice;$('#notice').hidden=!notice
+  $('#notice').innerHTML=escape(notice)
+  if(s.end){
+    if(s.mission===2)$('#notice').innerHTML+='<small>'+report(s)+'</small>'
+    if(mode!=='guest'){
+      if(s.mission===1&&s.mooring===1)$('#notice').innerHTML+='<button class="gold" data-action="brief2">Mission 02 →</button>'
+      $('#notice').innerHTML+='<button data-action="restart">Fly again</button>'
+      if(s.mission===2)$('#notice').innerHTML+='<button data-action="brief2">Choose route</button>'
+    }
+  }
+ }
+ if($('#roster'))$('#roster').innerHTML=crew.map(a=>'<p class="row">'+escape(a.name)+'<span>'+names[a.station]+'</span></p>').join('')
+ if($('#arrival')){
+   text('#arrival',!s.inZone?'Bring the front gondola over the striped pier · '+Math.round(range)+' m · '+bearing:s.alt<15||s.alt>45?'Hold 15–45 m over the dock':s.groundSpeed>=2.22?'Slow below 8 km/h over ground':Math.abs(s.vz)>=.5?'Steady vertical speed below 0.5 m/s':s.stable<3?'Hold steady for 3 seconds':'Ready to lower ropes')
+   $('#deliver').disabled=s.stable<3
+ }
+}
+function modal(title,html){
+ text('dialog h2',title);$('main').innerHTML=html;dialog.showModal();update()
+}
+$('#close').onclick=()=>dialog.close()
+dialog.onclose=()=>{$('main').innerHTML=''}
+document.onclick=e=>{
+ const actName=e.target.closest('button')?.dataset.action
+ if(actName==='brief2')return windwardBrief()
+ if(actName==='launch'){
+   const {mission,route}=e.target.closest('button').dataset
+   send({type:'mission',value:Number(mission),route:Number(route)})
+   dialog.close()
+   return
+ }
+ if(actName){act(actName,actName==='divert'?Number($('#haven')?.value??0):0);dialog.close()}
+}
+$('#primary').onclick=()=>{
+ if(!owns())return act('claim',view.station)
+ if(view.station!==1)return modal(names[view.station],'<p>You have manual control. Release the station to let an assistant hold your settings or another crew member take over.</p><button data-action="release">Release station</button>')
+ const o=state.order
+ modal('Captain’s orders',`<p>${o?names[o.station]+' · '+o.value+(o.station===2?'°':' m')+(o.accepted?' · Accepted':' · Pending'):'Assistants follow orders at unattended stations.'}</p>
+ <label>Heading · degrees</label><div class="row"><input type="number" id="hd" value="${state.proposal??Math.round(state.target)}"><button id="course" class="gold">Send</button></div>
+ <label>Altitude · metres</label><div class="row"><input type="number" id="al" value="${Math.round(state.height)}"><button id="height" class="gold">Send</button></div>
+ <h3>${port(state)}</h3><p id="arrival"></p><button id="deliver" data-action="deliver">${state.divert?'Moor with cargo':'Lower ropes & deliver'}</button>
+ ${state.mission===2?`<div class="row">${state.divert?'':`<select id="haven" aria-label="Diversion pier">${havens.map((h,i)=>'<option value="'+i+'">'+h.name+'</option>').join('')}</select>`}
+ <button data-action="divert">${state.divert?'Return to Porto Alto':'Divert with cargo'}</button></div>`:''} <button data-action="release">Release station</button>`)
+ $('#course').onclick=()=>{act('order',+$('#hd').value);dialog.close()}
+ $('#height').onclick=()=>{act('course',+$('#al').value);dialog.close()}
+}
+function trim(){
+ modal('Ballast & gas','<p>Releases are permanent for this flight. Dropping water increases lift. Venting gas reduces it.</p><button id="fore">Drop fore · 20 kg</button> <button id="aft">Drop aft · 20 kg</button><button data-action="vent">Vent gas · 1.2 kg</button>')
+ $('#fore').onclick=()=>{act('dump',0);dialog.close()};$('#aft').onclick=()=>{act('dump',1);dialog.close()}
+}
+$('#help').onclick=()=>{
+ modal('Flight handbook','<h3>Look around</h3><p>Drag the scene to look around, scroll to zoom and double-click to reset. V switches cameras.</p><h3>Fly the ship</h3><p>Use 1–5 to change stations. A / D steer at Helm. W / S climb and descend at Altitude. At Engineering, slide left of zero for reverse. All stop cuts power and lets the ship coast. Assistants hold the last settings.</p><h3>Share a flight</h3><p>Open Crew to host or join. Select an occupied station to observe and request control. P pauses on the host.</p>'+(mode==='guest'?'':'<p>The URL saves your flight every second. Reloading resumes solo and disconnects any crew.</p><button id="reload" class="gold">Save & reload</button> ')+'<button data-action="restart" '+(mode==='guest'?'disabled':'')+'>Restart mission</button>')
+ if($('#reload'))$('#reload').onclick=()=>{saveFlight();location.reload()}
+}
+const port=s=>destination(s).name
+function report(s){
+ const ballast=s.ballast[0]+s.ballast[1]
+ return [s.drift?'Wind logged':'No wind log',ballast+' kg ballast'+(ballast<2000?' · Below reserve':''),s.hot?'Above 90°C':'Engines cool'].join(' · ')
+}
+function windwardBrief(){
+ const flying=state.mission===2&&!state.end
+ modal('The Windward Shore',`
+ <span class="eyebrow">Mission 02 · 16.6 km north</span>
+ <p>Carry 60 kg of machine parts to the Porto Alto maintenance pier. The extra weight costs lift. Keep 2,000 kg of ballast in reserve and engines below 90°C.</p>
+ <h3>Wind forecast</h3>
+ <p>Turn at Three Sisters. The western arm offers shelter at low altitude. The eastern channel funnels the breeze. The 437 m saddle connects them. Follow the rust or blue tracks on the chart. Watch for lift on the eastern slopes and sink behind ridges. Above 580 m, a tailwind pushes north with slight westward drift.</p>
+ <h3>Log the drift</h3>
+ <p>Near San Luca, sight two different landmarks in Navigation. Repeat after at least 30 seconds. Check the drift estimate and change heading or altitude for full credit.</p>
+ <h3>Recovery</h3>
+ <p>From 600 m, start down to 30 m about 6 km out. Aim just west of the ring while braking. Let the wind carry the front gondola over the pier. Hold 15–45 m, below 8 km/h and ±0.5 m/s for 3 seconds. Lower ropes in Orders. For partial recovery, choose a blue diamond from the diversion list in Orders.</p>
+ ${flying?'<p>'+routes[state.route].name+' · '+report(state)+'</p>':''}
+ ${mode==='guest'?'<p>The host selects the route.</p>':`<h3>${flying?'Restart on a route':'Choose a starting route'}</h3>
+ <p>Starting a route replaces the current flight for everyone.</p>
+ ${routes.map((r,i)=>`<button class="plan" data-action="launch" data-mission="2" data-route="${i}">${r.name}<span>${r.height} m · ${deg(r.target)}</span></button>`).join('')}
+ ${state.mission===2?'<button data-action="launch" data-mission="1" data-route="0">Start Mission 01</button>':''}`}`)
+}
+$('#brief').onclick=()=>state.mission===2?windwardBrief():modal('Morning Dispatch','<span class="eyebrow">Lake Como · Mission 01</span><p>Deliver the sealed dispatch to Porto Alto, 14 km north. At the Three Sisters islands, turn west toward Punta Verde or east toward Bellagio. The ridge ahead rises to 1,182 m.</p><h3>Plan your route</h3><p>Open Navigation (5). Follow the rust line through the western arm or the blue line through the east. Both meet at the Narrows near Colico. Cross the 437 m saddle between the arms only with room to spare.</p><h3>Navigation exercise</h3><p>Take bearings on two different nearby landmarks within 30 seconds. Use a wide angle between them for a good fix.</p><h3>Arrival</h3><p>Center the front gondola over the white ring on the red and white pier on the west shore. Cut power about 280 m out at cruising speed. Use Back 25% to brake, then All stop. Hold 15–45 m over the dock, below 8 km/h over ground and within ±0.5 m/s vertically for three seconds. Open Captain’s orders to lower ropes and deliver.</p><button class="gold" data-action="brief2">Mission 02 · The Windward Shore →</button>')
+$('#crew').onclick=()=>{
+ modal('Flight crew',`<div id="roster"></div><h3>${mode==='host'?'Room '+code:mode==='guest'?'Connected · '+code:'Local network'}</h3>${mode==='solo'?'<button class="gold" id="host">Host this flight</button><label>Join another flight</label><input id="name" placeholder="Crew name" maxlength="20"><div class="row"><input id="code" placeholder="Room code" maxlength="8"><button id="join">Join</button></div>':'<p>Open the host’s LAN address on each computer and enter the room code under Crew.</p><button id="leave">'+(mode==='host'?'End LAN session':'Leave flight')+'</button>'}<p id="status"></p>`)
+ text('#status',status)
+ if(mode!=='solo'){
+  $('#leave').onclick=()=>{net.close();if(mode==='guest')solo();else{mode='solo';code='';status='';for(const id of Object.keys(state.crew))if(id!=='host')host(id,{type:'leave'})}dialog.close()}
+  return
+ }
+ async function open(guest){
+   const name=$('#name').value.trim()||'Crew',room=$('#code').value.trim().toUpperCase()
+   if(guest&&!room)return text('#status','Enter the room code.')
+   $('#host').disabled=$('#join').disabled=true
+   net=connect()
+   try{
+    if(guest){await net.join(room,name);worker.terminate();worker=null;mode='guest';code=room;dialog.close()}
+    else{code=await net.host();mode='host';$('#crew').click()}
+   }catch(e){net.close();text('#status',e.message);if($('#host'))$('#host').disabled=$('#join').disabled=false}
+ }
+ $('#host').onclick=()=>open(false);$('#join').onclick=()=>open(true)
+}
+$('#pause').onclick=()=>act('pause')
+$('#camera').onclick=()=>{view.external=!view.external;resetView();update()}
+canvas.onpointerdown=e=>canvas.setPointerCapture(e.pointerId)
+canvas.onpointermove=e=>{
+ if(!canvas.hasPointerCapture(e.pointerId))return
+ view.yaw-=e.movementX*.25;view.pitch=Math.max(-60,Math.min(48,view.pitch+e.movementY*.2))
+}
+canvas.ondblclick=resetView
+canvas.onwheel=e=>view.zoom=Math.max(.65,Math.min(3,view.zoom*Math.exp(-e.deltaY*.001)))
+onkeydown=e=>{
+ if(dialog.open||e.repeat||/INPUT|SELECT/.test(e.target.tagName))return
+ const key=e.key.toLowerCase()
+ if(/^[1-5]$/.test(key))select(+key)
+ if(key==='p')$('#pause').click()
+ if(key==='v')$('#camera').click()
+ if(owns()&&(view.station===2?['a','d']:view.station===3?['w','s']:[]).includes(key)){
+   manual=['a','s'].includes(key)?-1:1;axis()
+ }
+}
+function axis(){if(owns()&&[2,3].includes(view.station))act(view.station===2?'rudder':'elevator',manual)}
+setInterval(()=>{if(manual)axis()},80)
+onkeyup=onblur=()=>{if(manual){manual=0;axis()}}
+document.onvisibilitychange=()=>{if(document.hidden&&mode!=='guest'&&state&&!state.paused)act('pause')}
+const showWindward=location.hash==='#mission-2'
+solo(restore(location.hash))
+if(showWindward)worker.addEventListener('message',windwardBrief,{once:true})
+requestAnimationFrame(render)

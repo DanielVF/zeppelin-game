@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Zeppelin · Morning Dispatch</title></head>
+<body>
+<canvas id="sky" aria-label="Lake Como flight"></canvas>
+<header>
+<div class="brand"><svg viewBox="0 0 86 42" width="76" fill="currentColor"><path d="M4 22Q10 7 39 7Q70 7 82 20Q74 33 39 33Q10 33 4 22Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 22Q34 2 81 20Q45 7 5 22M5 22Q47 35 81 20Q48 39 5 22M6 21L81 19L81 21ZM12 16L5 4L15 4L25 11ZM12 27L6 36H16L25 31M46 33V37H61L64 31"/></svg>ZEPPELIN</div>
+<div class="name">Z-01 &nbsp; MERIDIAN</div>
+<div class="time"><i data-icon="Clock3"></i><span id="clock">00:00:00</span></div>
+<div class="actions"><button id="crew"><i data-icon="Users"></i> Crew <b id="count">1 / 6</b></button><button id="pause" title="Pause flight (P)"><i data-icon="Pause"></i></button><button id="help" title="Flight handbook"><i data-icon="CircleHelp"></i></button></div>
+</header>
+<section id="objective"><button id="brief"><span class="eyebrow"><i data-icon="Flag"></i> <span id="missionNumber">Mission 01</span></span><strong>Morning Dispatch</strong><span class="route">Deliver the dispatch to Porto Alto</span><span class="track"><span id="bar"></span></span><span class="distance" id="distance"></span><span id="tasks"></span></button></section>
+<div id="compass"></div>
+<div id="notice" hidden></div>
+<div id="radio" hidden></div>
+<div id="controls" hidden></div>
+<div id="chart" hidden></div>
+<div id="bottom">
+<div id="stats"></div>
+<div class="tools"><button id="camera" title="Change camera (V)"></button><button id="primary"></button></div>
+</div>
+<nav></nav>
+<dialog><div class="row"><h2></h2><button id="close" title="Close"><i data-icon="X"></i></button></div><main></main></dialog>
+<script type="module" src="/src/main.js"></script></body></html>

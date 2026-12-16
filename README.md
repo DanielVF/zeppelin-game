@@ -1,0 +1,86 @@
+# Zeppelin · The Lake Dispatches
+
+Two Lake Como flights for one to six desktop browsers with five crew stations. It uses a simplified flight model and procedural scenery.
+
+## Run a flight
+
+Extract **Zeppelin-LAN.zip**. The host needs Python 3.9 or newer. The Python WebSocket library is bundled in the vendor directory. No Node.js, pip or internet connection is required to play.
+
+From the extracted directory run:
+
+```sh
+python3 server.py
+```
+
+The Python server defaults to [http://localhost:9341/](http://localhost:9341/). Set the `PORT` environment variable before launching to use a different port.
+
+On Windows, double-click **Start Zeppelin.cmd** or use `py server.py`. Use Ctrl+C in the terminal to stop the server.
+
+For solo play only, `python3 -m http.server 9341 --directory dist` also works. Serve the contents of dist at the site root. The standard static server doesn't handle the /signal WebSocket used for room codes.
+
+1. Open the printed localhost address on the host in a desktop browser with WebGL2 enabled. A solo flight starts immediately. Press P to pause while everyone joins.
+2. Choose **Crew → Host this flight** and share the five-character room code and printed LAN address. Keep the server terminal running and this browser tab visible.
+3. Each of the other five computers opens that LAN address, selects **Crew**, enters a name and code, then selects **Join**. No software installation on the guests is needed.
+4. Close the crew panel. The host can resume with P. Select an unoccupied station to take control, or select an occupied one to observe and request a handover. Solo and co-op share the same controls.
+
+Use a trusted private LAN. Allow TCP 9341 on your home network if necessary. Direct WebRTC peer connections must be permitted between computers. Avoid guest Wi-Fi with client isolation. No external signaling, STUN or TURN service is configured. The Python process serves static files and connects peers. The host browser runs the simulation. Hiding the host tab pauses the flight. Refreshing or closing it ends the session.
+
+## Controls
+
+- Drag the world to look around. Scroll to zoom. Double-click to reset. V switches between exterior and gondola.
+- **1 Captain** sends heading and altitude orders. Click the mission card for arrival instructions.
+- **2 Helm** uses A/D to steer or the buttons to adjust heading hold.
+- **3 Altitude** uses W/S or altitude hold. Gas and ballast releases are irreversible during a flight.
+- **4 Engineering** controls all four engines individually or together. Slide left of zero for reverse. **Back 25%** brakes the ship and then moves it astern. **All stop** cuts power and lets you coast. **Ahead 10%** restores forward thrust. Negative speed means you are moving backwards.
+- **5 Navigation** sights nearby landmarks. Take two well-separated bearings within 30 seconds. Click the chart to set a waypoint, then share the course with the captain.
+
+### Finding your way around the lake
+
+The 28 km lake spans a 35 × 40 km flying area. At Navigation, use **Fit lake** for the southern arms and delta, scroll to zoom around the pointer, and drag to pan. Plotting a waypoint shows ground elevation there. Check the terrain between points too. A shared course is a straight bearing, without automatic obstacle avoidance.
+
+At the three striped island towers, choose the rust track west via Punta Verde and Santa Rosa, or the blue track east past Bellagio. The western arm offers shelter in low wind layers. The eastern channel carries a stronger valley breeze. The tracks meet at the Narrows near Colico. To switch sides midway, climb well above the 437 m saddle. Black Peak to its north reaches 1,182 m. Both are available as visual sights.
+
+For a longer exploratory flight, head south from San Luca toward Lenno and Cadenabbia. The peninsula between Como and Lecco has a second pass at 512 m.
+
+### Reading the wind
+
+The compass shows where the wind comes from at the Zeppelin’s altitude. Flags stream downwind, so a northerly breeze pushes them south. Watch for slack flags and smoother water behind headlands. The wind changes with height, along the shore and as gusts pass. Sailboats beat upwind on alternating tacks, sheet in the mainsail and jib when close-hauled, ease both on a beam reach and spread them wing-and-wing when running downwind.
+
+Zero airspeed still allows drift. Near the pier, watch your speed over the ground and use small power corrections to stay over the deck.
+
+### Terrain and weather
+
+Near the lake, expect a shifting valley breeze. Above 250 m it blends into a stronger wind from the west, reaching the upper layer at 1,700 m. Wind bends along slopes, accelerates over crests and becomes more turbulent behind ridges. Watch for lift on the windward face and sinking air on the far side.
+
+Sunlit land produces intermittent rising columns that broaden and drift downwind as they climb. Expect sinking air around the rising core. A thermal under the nose can pitch the ship up before lifting the tail. Uneven lift across the beam can roll the ship, and a crosswind that hits the nose first can yaw it. Heading and altitude hold take time to correct these disturbances.
+
+The simulation averages wind at the eight corners of a 150 × 22 × 22 m box aligned with the envelope. Differences between samples drive damped attitude changes. Terrain and thermal effects use a procedural approximation with fixed morning sunlight. All players share the same weather at a given place and flight time.
+
+### Arrival
+
+Fly north through either arm and follow the water through the Narrows. Start descending to about 25–30 m at least 2.5 km before Porto Alto. Follow the dock bearing shown within 2 km. Center the front gondola over the white ring on the red and white striped pier off the west shore. The red diamond on the chart marks the dock. At the initial cruising speed, cut power about 280 m before the ring. Use short bursts of reverse to brake. Hold the front gondola over the deck at 15–45 m, below 8 km/h over the ground with less than 0.5 m/s vertical speed for three seconds. Select Captain → Orders → Lower ropes & deliver. A successful delivery without a visual fix gives partial credit.
+
+## Mission 02 · The Windward Shore
+
+After delivery, choose **Mission 02**. You can also open the Captain’s mission card and choose **Mission 02** directly. The solo pilot or LAN host selects a route for everyone. Starting a route replaces the current flight.
+
+Fly 60 kg of machine parts 16.6 km north to Porto Alto. The lake passage starts at 180 m with an increasing eastward drift. Allow for drift when turning around the ridge. The upper crossing starts at 600 m in a tailwind. Begin descending to 30 m about 6 km out and adjust for the change in crosswind.
+
+Near San Luca, take a two-landmark fix in Navigation. Repeat at least 30 seconds later. The chart compares your fix with dead reckoning to estimate drift. Change your heading or altitude after the estimate appears for full credit. Aim slightly west of the ring as you coast to the pier. Keep at least 2,000 kg of ballast and avoid engine temperatures above 90°C.
+
+For a safe diversion with cargo intact, open **Captain → Orders**, select a blue diamond by name and choose **Divert with cargo**. Colico, Santa Rosa, Bellagio, Baia Serena, Como and Lecco all have receiving piers. Follow the same approach limits and choose **Moor with cargo**. This earns partial credit.
+
+## Refresh during a flight
+
+Solo pilots and hosts can refresh the page to load a new build. The address bar updates every second of flight with a Base64URL checkpoint after `#flight=`. Choose **Flight handbook (?) → Save & reload** to capture the latest state immediately. Pause before copying the URL to bookmark a specific moment and resume with P.
+
+The link includes mission progress, flight controls and resources, chart data, station and camera. Held keys are released. Reloading a host ends the LAN session and restores the flight in solo mode. Host again to invite the crew back. Guests can rejoin using the room code while the original host is still connected.
+
+## Source development and verification
+
+In a source checkout, use Node.js 22 with `npm ci` and `npm run build` to rebuild the front end. Start the Python launcher as above, or run the original Node helper with `node server.mjs`. Run `python3 checks/package.py` to package the built client with the offline Python launcher. The bundled websockets 15.0.1 pure Python wheel includes its own license. Set the PYTHON environment variable to your Python executable to run both browser tests against server.py.
+
+
+`npm test` runs the flight scenarios. For browser tests, run `npm run build`, install Chromium with `npx playwright install chromium` or set CHROMIUM to a Chromium executable, then run `npm run test:lan` and `npm run test:crew`. The crew test suppresses scene drawing and exercises station controls across six pages. Test real graphics performance and network reachability on your own household hardware.
+
+The broader campaign, full atmospheric and damage systems, complete six-degree-of-freedom physics, campaign saves and the last three stations are design targets in GAMESPEC.md and TECHSPEC.md.

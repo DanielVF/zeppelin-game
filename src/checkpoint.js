@@ -1,0 +1,55 @@
+import {start} from './simulation.js'
+import {sights,havens} from './terrain.js'
+
+const missions=['morning-dispatch','windward-shore']
+const defaults=start()
+const fields=[...Object.keys(defaults),'haven','proposal','wind','groundSpeed','inZone']
+const number=x=>Number.isFinite(x)&&Math.abs(x)<1e7
+const vector=(x,n)=>Array.isArray(x)&&x.length===n&&x.every(number)
+const point=x=>vector(x,2)
+
+export function checkpoint(state,view){
+  const flight=Object.fromEntries(fields.map(k=>[k,state[k]]))
+  const json=JSON.stringify({version:1,mission:missions[state.mission-1],flight,view})
+  return '#flight='+btoa(json).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
+}
+
+export function restore(hash){
+  if(!hash.startsWith('#flight=')||hash.length>8192)return null
+  try{
+    const json=atob(hash.slice(8).replaceAll('-','+').replaceAll('_','/'))
+    const {version,mission:id,flight:s,view:v}=JSON.parse(json)
+    if(version!==1||!s||!v)return null
+    if(id===missions[0]&&s.mission===undefined){
+      // Original Morning Dispatch links predate campaign fields.
+      Object.assign(s,{mission:1,route:0,divert:false,cargo:0,drift:null,corrected:false,hot:false})
+    }
+    if(![1,2].includes(s.mission)||id!==missions[s.mission-1]||![0,1].includes(s.route)||
+       ![s.divert,s.corrected,s.hot].every(x=>typeof x==='boolean')||
+       (s.haven!==undefined&&(!Number.isInteger(s.haven)||!havens[s.haven]))||(s.mission===1&&s.divert)||(s.drift!==null&&!point(s.drift)))return null
+    for(const [key,value] of Object.entries(defaults)){
+      if(typeof value==='number'&&!number(s[key]))return null
+      if(Array.isArray(value)&&key!=='plot'&&!vector(s[key],value.length))return null
+    }
+    // Scenery replays from time zero, so bound the work a link can request.
+    if(s.time<0||s.time>86400||typeof s.paused!=='boolean'||
+       !['','Ground contact','Outside the flight region','Dispatch delivered','Delivered without visual fix','Diverted safely with cargo','Machine parts delivered','Delivered without drift correction'].includes(s.end)||
+       (s.mooring!==null&&(!number(s.mooring)||s.mooring<0||s.mooring>1))||
+       (s.waypoint!==null&&!point(s.waypoint))||
+       (s.proposal!=null&&!number(s.proposal))||
+       (s.fix!==null&&(!number(s.fix.at)||!point(s.fix.point)))||
+       (s.order!==null&&(![2,3].includes(s.order.station)||!number(s.order.value)||typeof s.order.accepted!=='boolean'))||
+       !Array.isArray(s.plot)||s.plot.length>4||
+       !s.plot.every(a=>Number.isInteger(a.i)&&sights[a.i]&&number(a.b)&&number(a.time))||
+       (s.wind!==undefined&&![s.wind.east,s.wind.north,s.wind.up].every(number))||
+       (s.groundSpeed!==undefined&&!number(s.groundSpeed))||
+       (s.inZone!==undefined&&typeof s.inZone!=='boolean'))return null
+    const {station,external,yaw,pitch,zoom}=v
+    if(![1,2,3,4,5].includes(station)||typeof external!=='boolean'||
+       ![yaw,pitch,zoom].every(number)||zoom<.65||zoom>3)return null
+    const flight=Object.fromEntries(fields.filter(k=>Object.hasOwn(s,k)).map(k=>[k,s[k]]))
+    // Key presses don't survive a reload.
+    flight.rudder=flight.elevator=0
+    return {flight,view:{station,external,yaw,pitch,zoom}}
+  }catch{return null}
+}
