@@ -106,3 +106,18 @@ test('fine ground fog reaches across the lake while local banks retain their rad
  fog.radius=2300
  assert.equal(density(maps(s,'local')[0].far),0)
 })
+
+test('clear cells taper cumulus to zero thickness on both weather maps',()=>{
+ const [near]=weatherMaps()(state('spring'),'spring')
+ for(const map of [near,near.far]){
+  const {data}=map.texture.image
+  let clear=0,cloudy=0
+  for(let p=0;p<data.length;p+=4){
+   if(data[p+2]===0){
+    assert.equal(data[p+1],data[p])
+    clear++
+   }else if(data[p+1]>data[p])cloudy++
+  }
+  assert.ok(clear>0&&cloudy>0)
+ }
+})

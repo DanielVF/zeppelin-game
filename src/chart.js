@@ -1,5 +1,6 @@
+import {railways} from './railways.js'
 import {station,instruments} from './instruments.js'
-import { destination, dock, mandello, home, havens, sights, landmarks, lakes, terrainHeight, region } from './terrain.js';
+import { destination, dock, mandello, departure, home, havens, sights, landmarks, lakes, terrainHeight, region } from './terrain.js';
 
 const w = 420;
 const h = 350;
@@ -11,6 +12,15 @@ const coordinate = (east, north) => [
 ].join(' ');
 const bearing = (value) => String(Math.round(value) % 360).padStart(3, '0') + '°';
 const clock = (time = 0) => new Date(Math.floor(time) * 1000).toISOString().slice(11, 19);
+
+function drawRailways(){
+  return railways.map(({points,stops})=>{
+    const path=points.filter((p,i)=>i%12===0||i===points.length-1).map(p=>coordinate(p.x,p.n)).join('L')
+    return `<path d="M${path}" fill="none" stroke="#554941" stroke-width="1.45"/>
+      <path d="M${path}" fill="none" stroke="#f4ebd0" stroke-width=".75" stroke-dasharray="2 2"/>
+      ${stops.map(p=>`<rect transform="translate(${coordinate(p.x,p.n)})" x="-1.7" y="-1.7" width="3.4" height="3.4" fill="#fff1c8" stroke="#554941"><title>${p.name} · Railway station</title></rect>`).join('')}`
+  }).join('')
+}
 
 function drawLake() {
   return lakes.flat().map(ring=>'M'+ring.map(p=>coordinate(...p)).join('L')+'Z').join('')
@@ -141,6 +151,7 @@ export function initChart(element, send, view) {
         <path fill-rule="evenodd" d="${lake}" fill="url(#water-lines)"/>
 
         <g fill="none" stroke="#ac9061" stroke-width=".38">${drawContours()}</g>
+        ${drawRailways()}
         <g class="chart-bearings" fill="none" stroke="#a25135" stroke-width="1.2" stroke-dasharray="5 3"></g>
         <g class="towns" font-family="Barlow Condensed, sans-serif" font-weight="600" text-anchor="middle"
            fill="#304140" paint-order="stroke" stroke="#eee2c1" stroke-width="1.6" stroke-linejoin="round">
@@ -198,7 +209,7 @@ export function initChart(element, send, view) {
   let target=dock;
   const origin = get('.departure');
   const offset = { x: 0, y: 0 };
-  let zoom=1
+  let zoom=1,mission
   const towns = get('.towns');
   layoutTowns(towns, zoom);
   document.fonts.ready.then(() => layoutTowns(towns, zoom));
@@ -249,9 +260,10 @@ export function initChart(element, send, view) {
   }
   new ResizeObserver(fit).observe(map)
   function resize(change,center={x:w/2,y:h/2}){
-    const next=change===0?0.55:Math.max(.35,Math.min(4,zoom*1.5**change))
-    offset.x=change===0?w*(1-next)/2:center.x-(center.x-offset.x)*next/zoom
-    offset.y=change===0?130:center.y-(center.y-offset.y)*next/zoom
+    const race=mission===3
+    const next=change===0?(race?1:.55):Math.max(.35,Math.min(4,zoom*1.5**change))
+    offset.x=change===0?(race?150:w*(1-next)/2):center.x-(center.x-offset.x)*next/zoom
+    offset.y=change===0?(race?-185:130):center.y-(center.y-offset.y)*next/zoom
     zoom=next
     layoutTowns(towns, zoom);
     fit()
@@ -431,11 +443,17 @@ export function initChart(element, send, view) {
   clear.addEventListener('click', () => send({ type: 'clear', value: 0 }));
 
   function update(state, canControl) {
+    if(mission!==state.mission){
+      const refit=mission===3||state.mission===3
+      mission=state.mission
+      get('[data-zoom="0"]').textContent=mission===3?'Fit race':'Fit lake'
+      if(refit)resize(0)
+    }
     desk.update(state)
     diversion.style.display=state.mission===2?'':'none';
     target=destination(state)
     get('.arrival').setAttribute('transform','translate('+coordinate(target.east,target.north)+')')
-    origin.setAttribute('transform','translate('+coordinate(...home)+')');
+    origin.setAttribute('transform','translate('+coordinate(...departure(state.mission))+')');
     enabled = canControl && !state.paused && !state.end;
     landmark.disabled = !enabled;
     sight.disabled = !enabled;

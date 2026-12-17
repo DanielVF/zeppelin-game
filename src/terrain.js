@@ -1,3 +1,4 @@
+import {railTerrain,raceStation} from './railways.js'
 import {quayAt} from './towns/plans.js'
 import {elevation} from './elevation.js'
 import lakes from './lakes.js'
@@ -33,10 +34,12 @@ export function waterLevel(x,n){
 export function terrainHeight(x,n){
   const quay=quayAt(x,n)
   if(quay)return quay.z<quay.q.front?0:quay.q.height
-  return waterLevel(x,n)??(elevation(x,n)-198)
+  return waterLevel(x,n)??railTerrain(x,n,elevation(x,n)-198)
 }
 
 export const home=[-6250,-260]
+const raceStart=[raceStation.x-140,raceStation.n]
+export const departure=mission=>mission===3?raceStart:home
 const pier=(name,east,north,side)=>{
   let reach=40
   while(reach<400&&waterLevel(east+reach*side,north)===0)reach+=5

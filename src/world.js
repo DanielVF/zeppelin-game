@@ -1,3 +1,6 @@
+import {bridgeEye,createBridge} from './gondola.js'
+import {addRailways} from './trains.js'
+import {nearbyRail} from './railways.js'
 import {scattering} from './optics.js'
 import {createClouds} from './clouds.js'
 import {weatherMaps} from './weatherMaps.js'
@@ -130,7 +133,8 @@ function hills(scene,water,light) {
     for(let i=0;i<2300;i++){
       const e=x+random()*2000-1000,y=n+random()*2000-1000
       const h=terrainHeight(e,y)
-      if(h>1430||townAt(e,y)||waterLevel(e,y)!==null||towns.some(l=>abs(e-l.east)<150&&abs(y-l.north)<150))continue
+      const track=nearbyRail(e,y,48)
+      if(h>1430||track&&(track.station||track.distance<15)||townAt(e,y)||waterLevel(e,y)!==null||towns.some(l=>abs(e-l.east)<150&&abs(y-l.north)<150))continue
       if(tile.lake && (waterLevel(e+25,y)!==null||waterLevel(e-25,y)!==null||
         waterLevel(e,y+25)!==null||waterLevel(e,y-25)!==null))continue
       const density=noise(e/142,y/135)*.65+noise(e/47,y/47)*.35
@@ -396,7 +400,9 @@ function lake(scene,light){
   return {water,reflect}
 }
 
-export function createWorld(canvas,{preview=false}={}) {
+export function createWorld(canvas,{preview=false,placeGlasses}={}) {
+  let bridge
+  const stepOffset=new T.Vector3()
   const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false})
   const scene=new T.Scene(), camera=new T.PerspectiveCamera(49,1,1,49000)
   scene.fog=new T.FogExp2(0xbdd9e8,0.000173)
@@ -411,6 +417,7 @@ export function createWorld(canvas,{preview=false}={}) {
   const {water,reflect}=lake(scene,light)
   const terrain=hills(scene,water,light)
   const villages=addVillages(scene)
+  const trains=addRailways(scene)
   const ship=preview?new T.Group():createShip()
   const moor=addMooring(scene)
   scene.add(ship)
@@ -421,11 +428,12 @@ export function createWorld(canvas,{preview=false}={}) {
     if(!w||!h)return
     const pixelRatio=min(devicePixelRatio,1.6,Math.sqrt(2400000/(w*h)))
     const width=Math.round(w*pixelRatio), height=Math.round(h*pixelRatio)
+    const captain=view.station===1&&!preview&&!view.sky
     const port=view.station===3
     const air=conditions(state.worldTime??Date.UTC(2026,5,15,7))
     const weatherKey=JSON.stringify(state.weather)
     const fields=maps(state,weatherKey)
-    const frame=[fields,weatherKey,air.second,port,port&&state.elevator,port&&state.freePitch,port&&state.ballast.join(),port&&state.gas.join(),width,height,east,north,alt,heading,pitch,roll,time,speed,state.mission,state.mooring,view.external,view.yaw,view.pitch,view.zoom,view.side]
+    const frame=[fields,weatherKey,air.second,captain,view.bridgeX,view.bridgeZ,view.binoculars,port,port&&state.elevator,port&&state.freePitch,port&&state.ballast.join(),port&&state.gas.join(),width,height,east,north,alt,heading,pitch,roll,time,speed,state.mission,state.mooring,view.external,view.yaw,view.pitch,view.zoom,view.side]
     if(!preview&&previousFrame&&frame.every((v,i)=>v===previousFrame[i]))return
     previousFrame=frame
     if(width!==canvas.width||height!==canvas.height)renderer.setSize(width,height,false)
@@ -440,6 +448,7 @@ export function createWorld(canvas,{preview=false}={}) {
     light.hazeScale.value=state.weather?.haze??1
     scene.fog.density=.000173*light.hazeScale.value
     villages(time,north,state.mission,air)
+    trains(time,air.darkness,state.mission)
     const yaw=(heading+(view.yaw||0))*rad,tilt=(view.pitch||0)*rad
     ship.visible=!port&&(view.external||!!view.side)
     camera.near=view.side ? .12 : 1
@@ -459,6 +468,13 @@ export function createWorld(canvas,{preview=false}={}) {
       camera.position.set(view.side*3.1,-down+.65,-forward+length/2-1.8).applyQuaternion(ship.quaternion).add(ship.position)
       camera.rotation.set(tilt,-yaw,0,"YXZ")
       camera.fov=68
+    }else if(captain){
+      const {forward,down,length}=frontGondola
+      bridgeEye(stepOffset,view)
+      camera.position.set(0,-down+.78,-forward-length/2+1.35).add(stepOffset).applyQuaternion(ship.quaternion).add(ship.position)
+      camera.rotation.set(max(-PI/2+.001,tilt+pitch*rad-.105),-yaw,-roll*rad,'YXZ')
+      camera.fov=72
+      if(view.binoculars)camera.zoom*=5
     }else if(view.external){
       const bearing=yaw+81*rad
       const elevation=0.085-tilt
@@ -481,6 +497,10 @@ export function createWorld(canvas,{preview=false}={}) {
     reflect(renderer,camera,time,state.mission,air,fields)
     for(const t of tiles.values())for(const tree of t.trees??[])tree.visible=Math.hypot(t.x-east,t.n-north)<3700
     clouds(renderer,scene,camera,fields,time)
+    if(captain&&!view.binoculars){
+      bridge??=createBridge()
+      bridge(renderer,camera,ship,ambient,placeGlasses,stepOffset)
+    }
     if(port){
       altitude??=createAltitude()
       altitude(renderer,state,w,h,camera,sun,ambient)

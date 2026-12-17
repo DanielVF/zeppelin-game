@@ -1,6 +1,6 @@
 # Zeppelin · The Lake Dispatches
 
-Two Lake Como flights for one to six desktop browsers with five crew stations. It uses a simplified flight model and modern elevation data with stylized scenery.
+Three Lake Como flights for one to six desktop browsers with six positions. It uses a simplified flight model and modern elevation data with stylized scenery.
 
 [Lake Como town checklist](data/town-coverage.md) tracks layouts, custom landmarks and photo studies within 10 km of the lake.
 
@@ -23,7 +23,7 @@ For solo play only, `python3 -m http.server 9341 --directory dist` also works. S
 1. Open the printed localhost address on the host in a desktop browser with WebGL2 enabled. A solo flight starts immediately. Press P to pause while everyone joins.
 2. Choose **Crew → Host this flight** and share the five-character room code and printed LAN address. Keep the server terminal running and this browser tab visible.
 3. Each of the other five computers opens that LAN address, selects **Crew**, enters a name and code, then selects **Join**. No software installation on the guests is needed.
-4. Close the crew panel. The host can resume with P. Select an unoccupied station to take control, or select an occupied one to observe and request a handover. Solo and co-op share the same controls.
+4. Close the crew panel. The host can resume with P. Select any position, including one already occupied. Players share the controls and each has an independent view. Solo and co-op share the same controls.
 
 Use a trusted private LAN. Allow TCP 9341 on your home network if necessary. Direct WebRTC peer connections must be permitted between computers. Avoid guest Wi-Fi with client isolation. No external signaling, STUN or TURN service is configured. The Python process serves static files and connects peers. The host browser runs the simulation. Hiding the host tab pauses the flight. Refreshing or closing it ends the session.
 
@@ -51,20 +51,25 @@ Browse the [Building index](http://localhost:9341/buildings.html) to find existi
 
 Open [Town survey](http://localhost:9341/towns.html) to inspect a settlement without starting a flight. Choose a town, switch viewpoints and adjust zoom. Press **H** to hide the controls for a screenshot. The [town building guide](TOWN-BUILDING.md) covers the reusable scenery tools and the source checkout.
 
+Steam trains serve 16 stations on Lecco–Bellano–Colico, Varese–Porto Ceresio and Saronno–Como. The navigation chart marks the tracks and stations. Select **Station** or **Night train** in the town survey to see a scheduled stop. Try the [Varenna viaduct](http://localhost:9341/towns.html?town=Varenna&view=viaduct) for the mountain railway. See the [historical and photographic references](data/README.md#railways).
+
+
 ## Controls
 
 - Drag the world to look around. Scroll to zoom. Double-click to reset. V switches between exterior and gondola.
-- **1 Captain** sends heading and altitude orders. Click the mission card for arrival instructions.
+- **1 Captain** stands at the front gondola windows. Click Speed, Direction or Altitude to edit an order. Enter or the check mark sends it. Escape cancels. The white pointer shows the current value and the gold triangle marks the target. Speed hold adjusts engine power until Engineering changes a throttle. An occupied Helm must accept heading orders.
+  - Use **WASD** to walk around the bridge and drag to look in any direction. Walk up to a window and drag upward to look down. Click the binoculars on the wooden rail for 5× magnification and the bearing you’re looking along. Click the mission card for arrival instructions.
 - **2 Helm** uses A/D to steer or the buttons to adjust heading hold.
 - **3 Altitude** looks out the port windows of the front gondola. Drag the wheel vertically or click the scale to set the elevator between −26° and +26°. W/S adjust it by one degree per step. The wheel holds its setting when released. **0°** centres it. The pointer tracks actual elevator movement. Moving the wheel turns **Kapitän** off. Toggle it on to follow the captain’s last altitude, or off to keep the present angle. Switching stations preserves the setting. A new altitude order immediately turns **Kapitän** on, even with a crew member at the wheel. Heading orders leave the elevator alone.
   - Releases happen immediately and are permanent. A numbered valve vents 1.2 kg from that cell. **Alle Zellen** vents 0.1 kg from each of the 12 cells.
   - **Heck** drops 20 kg of aft ballast and **Bug** drops 20 kg forward. **Beide** drops 10 kg from each tank.
 - **4 Engineering** controls all four engines individually or together. Slide left of zero for reverse. **Back 25%** brakes the ship and then moves it astern. **All stop** cuts power and lets you coast. **Ahead 10%** restores forward thrust. Negative speed means you are moving backwards.
 - **5 Navigation** sights nearby landmarks. Take two well-separated bearings within 30 seconds. Click the chart to set a waypoint, then share the course with the captain.
+- **6 Exterior** orbits the ship. Press V to return to Captain.
 
 ### Finding your way around the lake
 
-Both missions depart over the water at **Argegno**. The 80 × 80 km map uses a 50 m elevation grid. The altimeter and chart use Lake Como as zero. Town sizes reflect selected 1910–1911 population figures. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) via OpenFreeMap. See the bundled map data and credits for sources.
+Missions 01 and 02 depart over the water at **Argegno**. Mission 03 begins beside **Lomazzo** station. The 80 × 80 km map uses a 50 m elevation grid. The altimeter and chart use Lake Como as zero. Town sizes reflect selected 1910–1911 population figures. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) via OpenFreeMap. See the bundled map data and credits for sources.
 
 At Navigation, use **Fit lake** to see Lake Como, scroll to zoom around the pointer and drag to pan. Plot a waypoint to check the terrain there. A shared course gives a straight bearing. Check for intervening ridges. The mission card shows direct distance, which can be substantially shorter than the path over water.
 
@@ -137,6 +142,12 @@ Fly 60 kg of machine parts about 22 km to Mandello del Lario. Round Bellagio to 
 Near Argegno, take a two-landmark fix in Navigation. Repeat at least 30 seconds later. The chart compares your fix with dead reckoning to estimate drift. Change your heading or altitude after the estimate appears for full credit. Aim slightly west of the ring as you coast to the pier. Keep at least 2,000 kg of ballast and avoid engine temperatures above 90°C.
 
 For a safe diversion with cargo intact, open **Captain → Orders**, select a blue diamond by name and choose **Divert with cargo**. Bellagio, Menaggio, Lierna, Abbadia Lariana and Como all have receiving piers. Follow the same approach limits and choose **Moor with cargo**. This earns partial credit.
+
+## Mission 03 · Race the Train
+
+At the Captain station, open the mission dropdown, choose **Race the Train** and select **Start race**. You start airborne beside Lomazzo on a sunny May afternoon with scattered cumulus. The train left Lomazzo two minutes earlier and is already 1.4 km ahead.
+
+Fly about 13.7 km north to Como pier. Check your drift, clear the final ridge and slow down for the descent into the bay. Lower ropes before the train reaches Como station, about 15 minutes after you start. You can still finish the landing if the train wins.
 
 ## Refresh during a flight
 

@@ -1,17 +1,21 @@
 import {validWeather} from './weather.js'
 import {validTime} from './conditions.js'
 import {start,step,operate,hullWind} from './simulation'
-let sequence=0,s=start(),crew={},generation=0
+function newFlight(mission,route){
+ const flight=start(mission,route)
+ flight.speedTarget=Math.round(flight.speed*3.6)
+ return flight
+}
+let sequence=0,s=newFlight(),crew={},generation=0
+let steering
 function release(p){
  if(!p)return
- if(p.station===2)s.rudder=0
+ if(steering===p){s.rudder=0;steering=null}
  p.station=0;p.gen=++generation
 }
 function claim(p,k){
- if(!Number.isInteger(k)||k<1||k>5)return
- const owner=Object.values(crew).find(a=>a.station===k)
- if(owner&&owner!==p){owner.request=p.id;return}
- release(p);p.station=k;p.request=null
+ if(!Number.isInteger(k)||k<1||k>6||p.station===k)return
+ release(p);p.station=k
 }
 function syncClock(){
  s.worldTime=s.worldStart===null?Date.now():s.worldStart+Math.round(s.time*1000)
@@ -19,9 +23,12 @@ function syncClock(){
 function restart(mission,route){
  const anchor=s.worldStart===null?null:s.worldTime
  const weather=s.weather
- s=start(mission,route)
- s.weather=weather
- s.worldStart=anchor
+ const keepConditions=mission!==3&&s.mission!==3
+ s=newFlight(mission,route)
+ if(keepConditions){
+   s.weather=weather
+   s.worldStart=anchor
+ }
 }
 function publish(){syncClock();postMessage({...s,crew,tick:++sequence,generation})}
 onmessage=({data:{id,c}})=>{
@@ -37,9 +44,6 @@ onmessage=({data:{id,c}})=>{
  if(c.type==='leave'){release(p);delete crew[id]}
  else if(c.type==='claim')claim(p,c.value)
  else if(c.type==='release')release(p)
- else if(c.type==='give'&&crew[p.request]&&p.station){
-   let to=crew[p.request],k=p.station;p.request=null;release(p);claim(to,k)
- }else if(c.type==='decline')p.request=null
  else if(c.type==='pause'&&id==='host'){s.paused=!s.paused;s.rudder=0}
  else if(c.type==='weather'&&id==='host'&&validWeather(c.value)){
    s.weather=c.value
@@ -51,14 +55,20 @@ onmessage=({data:{id,c}})=>{
    s.wind=hullWind(s).wind
  }
  else if(c.type==='restart'&&id==='host'){restart(s.mission,s.route);for(let a of Object.values(crew))a.gen=++generation}
- else if(c.type==='mission'&&id==='host'&&[1,2].includes(c.value)&&[0,1].includes(c.route)){
+ else if(c.type==='mission'&&id==='host'&&[1,2,3].includes(c.value)&&[0,1].includes(c.route)){
    restart(c.value,c.route)
    for(const a of Object.values(crew))a.gen=++generation
  }
  else if(p.station&&p.gen===c.gen){
+   if(c.type==='rudder'&&!c.value&&steering!==p)return
    operate(s,p.station,c)
-   if(c.type==='rudder')p.last=performance.now()
-   if(s.order&&!s.order.accepted&&!Object.values(crew).some(a=>a.station===s.order.station))operate(s,s.order.station,{type:'accept',value:0})
+   if(c.type==='rudder'&&p.station===2&&Number.isFinite(c.value)){
+     steering=c.value?p:null
+     p.last=performance.now()
+   }
+ }
+ if(s.pendingHeading!=null&&!Object.values(crew).some(a=>a.station===2)){
+   operate(s,2,{type:'accept',value:0})
  }
  publish()
 }
@@ -67,9 +77,7 @@ setInterval(()=>{
  const now=performance.now(),dt=(now-last)/1000;last=now
  if(dt>1){s.paused=true;acc=0}
  else acc+=dt
- for(const p of Object.values(crew))if(now-p.last>300){
-   if(p.station===2)s.rudder=0
- }
+ if(steering&&now-steering.last>300){s.rudder=0;steering=null}
  for(let n=0;n<5&&acc>=1/30;n++){
    syncClock()
    step(s,1/30);acc-=1/30

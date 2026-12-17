@@ -26,6 +26,9 @@ export const layer=(settings={})=>({...defaults(parameters),kind:'deck',keys:[],
 export const presets={
  clear:['Clear air',[]],
  golden,alpine,squall,
+ spring:['Spring cumulus',[
+  {kind:'cumulus',base:1050,top:1860,variation:140,coverage:.46,scale:1300,visibility:140}],
+  {haze:.45,temperature:19,dew:13,lake:14,stability:.12,inversion:2200}],
  deck:['Broken ceiling',[{coverage:.64}]],
  white:['Above the White Sea',[
   {base:520,top:1200,coverage:1,variation:125,scale:1800},
@@ -179,7 +182,9 @@ export function column(l,e,n){
    const sun=clamp((air.elevation-air.east*dx+air.south*dy)/Math.hypot(1,dx,dy))
    const cycle=.5+.5*Math.sin(t/125+noise(a/1800,b/1800)*12)
    const heat=air.heat*w.solar*(.5+.7*sun)
-   const source=smooth((ground-90)/640)*heat*(1-.7*w.stability)
+   // Strongly unstable air can also form fair-weather cumulus over the plains.
+   const plains=Math.max(0,.5-w.stability)
+   const source=Math.max(plains,smooth((ground-90)/640))*heat*(1-.7*w.stability)
    const buoyancy=clamp(source*moisture*(1.6+cycle)*l.growth)
    base=Math.max(base,Math.min(l.top,ground*.65+125*spread))
    const dome=smooth((mass+.68*l.coverage-.73)/.47)

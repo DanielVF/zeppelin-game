@@ -1,8 +1,9 @@
-import {weatherAt,transmission,sunlight} from './weather.js'
+import {raceDuration,raceStation} from './railways.js'
+import {scenario,weatherAt,transmission,sunlight} from './weather.js'
 import {conditions} from './conditions.js'
 import {flightState,advance} from './flight.js'
 import {windAt} from './wind.js'
-import {terrainHeight,sights,havens,destination,home,region} from './terrain.js'
+import {terrainHeight,sights,havens,destination,departure,region} from './terrain.js'
 const rad=Math.PI/180
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
 const wrap=x=>(x%360+360)%360
@@ -60,12 +61,14 @@ export const routes=[
  {name:'Upper crossing',height:600,target:73}
 ]
 export function start(mission=1,route=0) {
- const [east,north]=home
- const plan=mission===2?routes[route]:{target:171,height:200}
- return {mission,route,weather:null,worldStart:null,divert:false,cargo:mission===2?60:0,drift:null,corrected:false,hot:false,
-   east,north,alt:plan.height,heading:plan.target,pitch:0,roll:0,time:0,speed:21,vz:0,rate:0,
-   target:plan.target,height:plan.height,throttle:[70,70,70,70],temp:[75,75,75,75],fuel:1800,
-   ballast:[1100,1100],...flightState(plan.height,east,north),rudder:0,elevator:0,
+ const [east,north]=departure(mission)
+ const plan=mission===2?routes[route]:mission===3?{target:13,height:400}:{target:171,height:200}
+ const alt=mission===3?raceStation.h+90:plan.height
+ return {mission,route,weather:mission===3?scenario('spring'):null,
+   worldStart:mission===3?Date.UTC(2026,4,15,11):null,divert:false,cargo:mission===2?60:0,drift:null,corrected:false,hot:false,
+   east,north,alt,heading:plan.target,pitch:0,roll:0,time:0,speed:21,vz:0,rate:0,
+   pendingHeading:null,speedTarget:null,speedTrim:0,target:plan.target,height:plan.height,throttle:[70,70,70,70],temp:[75,75,75,75],fuel:1800,
+   ballast:[1100,1100],...flightState(alt,east,north),rudder:0,elevator:0,
    plot:[],waypoint:null,fix:null,estimate:[east,north],order:null,paused:false,end:'',stable:0,mooring:null}
 }
 export function step(s,dt,sample=windAt) {
@@ -75,10 +78,19 @@ export function step(s,dt,sample=windAt) {
    if(s.mooring===1 && s.mission===2){
      s.end=s.divert?'Diverted safely with cargo':s.corrected?'Machine parts delivered':'Delivered without drift correction'
      if(!s.divert)s.cargo=0
+   }else if(s.mooring===1&&s.mission===3){
+     s.end=s.time<raceDuration?'You beat the train':'The train arrived first'
    }else if(s.mooring===1)s.end=s.fix?'Dispatch delivered':'Delivered without visual fix'
    return
  }
  s.time+=dt
+ // Match nominal hull drag, then trim for air density, pitch and tail drag.
+ if(s.speedTarget!=null&&s.fuel>0){
+   const u=s.speedTarget/3.6,error=u-s.speed
+   const power=1.15*u*(1430+11*u)/696+11*error+s.speedTrim
+   if(Math.abs(power)<100||power*error<0)s.speedTrim=clamp(s.speedTrim+.55*error*dt,-30,30)
+   s.throttle.fill(clamp(power,-100,100))
+ }
  const engines=s.fuel>0?s.throttle:[0,0,0,0]
  // Opposing engines still burn fuel.
  const load=engines.reduce((a,b)=>a+Math.abs(b),0)/400
@@ -105,20 +117,27 @@ export function operate(s,k,c) {
      s.inZone=false;s.stable=0;s.waypoint=null;s.proposal=null
    }
    if(c.type==='deliver'&&s.stable>=3){s.mooring=0;s.speed=s.slip=s.groundSpeed=s.vz=0;s.throttle.fill(0)}
+   if(c.type==='speed'){
+     s.speedTarget=clamp(v,0,120)
+     s.speedTrim=0
+   }
    if(c.type==='order'||c.type==='course'){
      const station=c.type==='order'?2:3
-     s.order={station,value:station===2?wrap(v):clamp(v,20,3000),accepted:station===3}
+     const order={station,value:station===2?wrap(v):clamp(v,20,3000),accepted:station===3}
+     s.order=order
+     if(station===2)s.pendingHeading=order.value
      if(station===3){
-       s.height=s.order.value
+       s.height=order.value
        s.freePitch=false
        s.elevator=0
      }
    }
  }
- if(s.order?.station===k&&!s.order.accepted&&c.type==='accept'){
-   s.order.accepted=true
-   if(k===2){s.freeHelm=false;s.target=s.order.value}
-   else if(!s.freePitch)s.height=s.order.value
+ if(k===2&&c.type==='accept'&&s.pendingHeading!=null){
+   s.target=s.pendingHeading
+   s.freeHelm=false
+   s.order={station:2,value:s.target,accepted:true}
+   s.pendingHeading=null
  }
  if(k===2){
    if(c.type==='free')s.freeHelm=!!v
@@ -143,7 +162,10 @@ export function operate(s,k,c) {
    if(c.type==='vent')s.gas=s.gas.map(m=>Math.max(0,m-.1))
  }
  if(s.drift&&(oldTarget!==s.target||oldHeight!==s.height))s.corrected=true
- if(k===4&&c.type==='power')s.throttle=s.throttle.map((p,i)=>c.index===i||c.index===-1?clamp(v,-100,100):p)
+ if(k===4&&c.type==='power'&&Number.isInteger(c.index)&&c.index>=-1&&c.index<4){
+   s.speedTarget=null
+   s.throttle=s.throttle.map((p,i)=>c.index===i||c.index===-1?clamp(v,-100,100):p)
+ }
  if(k===5){
    if(c.type==='waypoint'&&Number.isFinite(c.north))s.waypoint=[clamp(v,region.west,region.east),clamp(c.north,region.south,region.north)]
    if(c.type==='share'&&s.waypoint)s.proposal=wrap(Math.round(Math.atan2(s.waypoint[0]-s.estimate[0],s.waypoint[1]-s.estimate[1])/rad))

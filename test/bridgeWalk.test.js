@@ -1,0 +1,43 @@
+import {Vector3} from 'three'
+import {bridgeEye} from '../src/gondola.js'
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {bridgePosition,walkBridge} from '../src/bridgeWalk.js'
+import {checkpoint,restore} from '../src/checkpoint.js'
+import {start} from '../src/simulation.js'
+
+test('walking follows the view around a full turn and normalizes diagonal speed',()=>{
+ const view={...bridgePosition(0,0),yaw:540}
+ walkBridge(view,new Set('wd'),1)
+ assert.ok(view.bridgeX<0&&view.bridgeZ>0)
+ assert.ok(Math.abs(Math.hypot(view.bridgeX,view.bridgeZ)-1.6)<1e-9)
+ walkBridge(view,new Set('as'),1)
+ assert.ok(Math.hypot(view.bridgeX,view.bridgeZ)<1e-9)
+})
+
+test('the captain can reach the glass and slide along it without crossing the walls',()=>{
+ const view={...bridgePosition(0,0),yaw:0}
+ walkBridge(view,new Set('w'),5)
+ assert.equal(view.bridgeZ,-1.23)
+ walkBridge(view,new Set('wd'),5)
+ assert.deepEqual(view,{yaw:0,bridgeX:2.14,bridgeZ:-1.23})
+ walkBridge(view,new Set('as'),6)
+ assert.deepEqual(view,{yaw:0,bridgeX:-2.14,bridgeZ:4.34})
+})
+
+test('flight links preserve the captain’s position and aft view within the bridge',()=>{
+ const view={station:1,external:false,zoom:1,yaw:-185,pitch:-80,bridgeX:2,bridgeZ:3}
+ assert.deepEqual(restore(checkpoint(start(),view)).view,view)
+ assert.equal(restore(checkpoint(start(),{...view,bridgeX:20})).view.bridgeX,2.14)
+})
+
+test('looking down leans close to the glass between posts only',()=>{
+ const eye=(x,z,pitch=-80)=>bridgeEye(new Vector3(),{...bridgePosition(x,z),pitch})
+ assert.equal(eye(0,-2,0).z,-1.23)
+ assert.ok(Math.abs(eye(0,-2).z+1.33)<1e-9)
+ assert.equal(eye(.86,-2).z,-1.23)
+ for(const side of [-1,1]){
+   assert.ok(Math.abs(eye(3*side,1).x-2.24*side)<1e-9)
+   assert.equal(eye(3*side,2.65).x,2.14*side)
+ }
+})

@@ -1,3 +1,4 @@
+import {nearbyRail,railTile} from './railways.js'
 import {waterLevel,terrainHeight} from './terrain.js'
 import {quayAt,townAt} from './towns/plans.js'
 
@@ -71,12 +72,42 @@ export function landscapeTile(west,south){
     const x=a.x+(b.x-a.x)*t,z=a.z+(b.z-a.z)*t
     return {x,z,d:0,k:vertex(x,h,z,0,a.s+(b.s-a.s)*t)}
   }
+  // Bisect dry edges near the track, down to ~3 m on the shelf.
+  // Decide from shared endpoints so neighbouring tiles agree.
+  const tracks=railTile(west,south)
+  const midpoints=new Map()
+  function refine(a,b,c){
+    if(!tracks)return indices.push(a.k,b.k,c.k)
+    const edges=[[a,b,c],[b,c,a],[c,a,b]]
+    let longest=0,split
+    for(const edge of edges){
+      const [u,v]=edge
+      if(!u.d||!v.d)continue
+      const len=Math.hypot(u.x-v.x,u.z-v.z)
+      if(len<=4||len<=longest)continue
+      const x=(u.x+v.x)/2,z=(u.z+v.z)/2
+      if(!nearbyRail(x,-z,Math.min(50,16+len*.7)))continue
+      longest=len
+      split=edge
+    }
+    if(!split)return indices.push(a.k,b.k,c.k)
+    const [u,v,w]=split,x=(u.x+v.x)/2,z=(u.z+v.z)/2
+    const d=(u.d+v.d)/2,s=(u.s+v.s)/2
+    const key=Math.min(u.k,v.k)*1000000+Math.max(u.k,v.k)
+    let mid=midpoints.get(key)
+    if(!mid){
+      mid={x,z,d,s,k:vertex(x,terrainHeight(x,-z),z,d,s)}
+      midpoints.set(key,mid)
+    }
+    refine(u,mid,w)
+    refine(mid,v,w)
+  }
   // Rotate mixed triangles to put the isolated corner first. The bank
   // vertices are shared geometrically by land and lake, even on steep slopes.
   function triangle(a,b,c){
     const dry=a.k>=0
     if(dry===(b.k>=0)&&dry===(c.k>=0)){
-      if(dry)indices.push(a.k,b.k,c.k)
+      if(dry)refine(a,b,c)
       else {lake(a,a.h);lake(b,a.h);lake(c,a.h)}
       return
     }
@@ -89,7 +120,8 @@ export function landscapeTile(west,south){
       lake(u,h);lake(c,h);lake(v,h)
     }else{
       lake(a,h);lake(u,h);lake(v,h)
-      indices.push(u.k,b.k,c.k,u.k,c.k,v.k)
+      refine(u,b,c)
+      indices.push(u.k,c.k,v.k)
     }
   }
   // Refine only the coastal strip. Shared edge midpoints depend solely

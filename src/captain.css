@@ -1,0 +1,31 @@
+#bridge,.captain #stats,.captain #camera,.captain #compass,.exterior #camera,.exterior #primary{display:none}
+.captain #bridge{display:block;position:absolute;inset:var(--h) 0 var(--n);z-index:2;pointer-events:none;--size:clamp(104px,16vh,124px)}
+.captain #bottom{justify-content:flex-end}
+#bridge button,#bridge form{pointer-events:auto}
+#gauges{position:absolute;left:2.3vw;bottom:14px;display:flex;align-items:end;gap:10px}
+#binoculars{position:absolute;background:none;padding:0}
+#binoculars span{position:absolute;bottom:100%;white-space:nowrap;opacity:0;pointer-events:none}
+#binoculars:is(:hover,:focus-visible) span{opacity:1}
+#lower,#binoculars span{background:var(--glass);padding:7px 12px;color:var(--cream);border:1px solid #edcc8e77;border-radius:5px}
+#lower{position:absolute;right:2.3vw;bottom:86px}
+.instrument,#gauges form{width:var(--size);height:var(--size);border-radius:50%;padding:0;background:radial-gradient(ellipse at 42% 18%,#31414a,#0c181f 70%) padding-box,linear-gradient(135deg,#755436,#fce0a3 24%,#94612e 52%,#ebbb6f 79%,#48331e) border-box;border:3px solid transparent;box-shadow:0 0 0 3px #10181a,0 6px 12px #0009,inset 0 0 0 2px #090f15,inset 0 0 12px #000}
+.instrument:hover{filter:brightness(1.24)}
+.instrument svg{width:100%;height:100%;text-anchor:middle;fill:#f4eacf;font:600 18px 'Barlow Condensed';text-transform:uppercase;letter-spacing:1.4px}
+.instrument .reading{font:bold 30px 'Barlow Condensed';letter-spacing:0;text-transform:none}
+.instrument .target{font:500 17px 'IBM Plex Mono';letter-spacing:0;text-transform:none;fill:var(--gold)}
+#gauges form{display:grid;min-height:104px;align-content:center;text-align:center;border-radius:16px;padding:4px}
+#gauges label{color:var(--gold);font-size:clamp(11px,1.2vw,16px);letter-spacing:1px}
+#gauges input{display:block;text-align:center;font:500 clamp(16px,2vw,20px) 'IBM Plex Mono';padding:1px;margin:5px auto;width:85%}
+#gauges form button{padding:3px 8px}
+#gauges form button:first-child{background:var(--gold);color:var(--night)}
+#lenses{display:none;position:absolute;inset:0;background:#020609;mask:radial-gradient(circle at 39% 50%,transparent 36vh,black 37vh),radial-gradient(circle at 61% 50%,transparent 36vh,black 37vh);mask-composite:intersect}
+#bearing{display:none;position:absolute;top:16px;right:2.3vw;padding:4px 12px;border:1px solid #edcc8e77;border-radius:5px;background:#081319e6;color:var(--gold);font:500 20px 'IBM Plex Mono'}
+.magnified #lenses,.magnified #bearing{display:block}
+.captain:has(.magnified) #objective{display:none}
+@media(max-width:580px){
+ .captain #bridge{--size:min(24vw,104px)}
+ #gauges{gap:6px}
+ .captain #primary{padding:4px;font-size:10px;letter-spacing:0}
+ #gauges form button{padding:1px 4px}
+ #gauges form .lucide{width:15px;height:15px}
+}

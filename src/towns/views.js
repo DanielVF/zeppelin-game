@@ -1,3 +1,4 @@
+import {railways,previewTime} from '../railways.js'
 import {waterLevel,terrainHeight} from '../terrain.js'
 import {plans,worldPoint} from './plans.js'
 
@@ -33,5 +34,20 @@ export function townViews(site){
     const point=worldPoint(plan,tx,tz)
     views[key]={...worldPoint(plan,x,z),alt:y,target:[point.east,ty,-point.north],zoom}
   }
+  railways.forEach(line=>{
+    const index=line.stops.findIndex(stop=>stop.name===site.name)
+    if(index<0)return
+    const p=line.stops[index]
+    const c=Math.cos(p.angle),s=Math.sin(p.angle)
+    const time=previewTime(line,index)
+    const eye={east:p.x+39*c-34*s,north:p.n+39*s+34*c}
+    const alt=Math.max(p.h+14,terrainHeight(eye.east,eye.north)+6)
+    const view={...eye,alt,target:[p.x,p.h+3,-p.n],time,zoom:1.1}
+    if(site.name==='Varenna'){
+      views.viaduct={east:5130,north:7960,alt:46,target:[5330,30,-7950],time:time+62,zoom:1.45}
+    }
+    views.rail=view
+    views.night={...view,worldTime:Date.UTC(2026,5,29,22)}
+  })
   return views
 }

@@ -14,7 +14,7 @@ try{
    document.querySelector('#sky').style.display='none'
  }))
  await p.goto(url)
- await p.waitForSelector('#s0:not(:empty)')
+ await p.waitForSelector('#s0:not(:empty)',{state:'attached'})
  await p.keyboard.press('5')
  await p.waitForSelector('#chart select:enabled')
  const tool=name=>p.click('button[data-tool="'+name+'"]')

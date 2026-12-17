@@ -15,7 +15,7 @@ try{
    window.requestAnimationFrame=callback=>String(callback).includes("requestAnimationFrame")?0:frame(callback)
  })
  await p.goto(url)
- await p.waitForSelector('#s0:not(:empty)')
+ await p.waitForSelector('#s0:not(:empty)',{state:'attached'})
  await p.keyboard.press('3')
  await p.waitForSelector('#plus:enabled')
  assert.equal(await p.isVisible('#camera'),false)

@@ -32,12 +32,16 @@ header{height:var(--h);border-bottom:1px solid #b89b62}
 #crew{padding:8px 14px}
 #count{color:var(--gold);font:500 14px 'IBM Plex Mono'}
 #objective,#controls{left:2.3vw;top:calc(var(--h) + 26px)}
-#brief,#controls,#radio,#notice,#chart{background:var(--glass);backdrop-filter:blur(10px);box-shadow:0 5px 20px #001a2826;border:1px solid #fff5cb5c;border-radius:7px}
-#brief{display:block;text-align:left;padding:16px 20px 15px;width:280px}
+#objective,#controls,#radio,#notice,#chart{background:var(--glass);backdrop-filter:blur(10px);box-shadow:0 5px 20px #001a2826;border:1px solid #fff5cb5c;border-radius:7px}
+#objective{width:280px;padding:16px 20px 15px}
+#brief{display:block;text-align:left;padding:0;width:100%}
 #brief:hover{background:#132b39}
 .eyebrow{gap:8px;color:var(--gold);font-size:14px;letter-spacing:2.3px}
 .eyebrow svg{width:15px;height:15px}
-#brief strong{display:block;font:600 27px 'Barlow Condensed';margin:4px 0}
+#mission{font:600 25px 'Barlow Condensed';margin:4px 0;padding:0;background:transparent;border:0;cursor:pointer}
+#mission option{background:var(--ink);font-size:18px}
+#mission:hover:enabled{color:var(--gold)}
+#mission:disabled{cursor:default}
 .route{font:500 15px Barlow;color:#e2e9e8}
 .track{display:block;background:#ffffff42;height:3px;margin:16px 0 8px}
 #bar{display:block;min-width:3px;height:100%;background:var(--gold)}
@@ -87,7 +91,7 @@ main button{margin:4px 0}
 button svg{pointer-events:none}
 [hidden]{display:none!important}
 @media(max-width:1060px){nav button{gap:7px;font-size:15px}.name{display:none}.tools button{padding:0 10px}#stats small{font-size:12px}.stat b{font-size:29px}}
-@media(max-width:820px){:root{--h:54px;--n:60px}.time,nav kbd,#stats .stat:nth-child(4),.brand svg{display:none}nav button{font-size:12px;letter-spacing:1px;padding:3px;flex-direction:column}#compass svg{width:90px}#brief{width:245px;padding:12px}.tools{gap:4px;flex-direction:column}.tools button{height:32px;font-size:12px}#camera svg,#primary svg{display:none}#crew{padding:6px}.actions{gap:0}.brand{font-size:20px}.stat em{font-size:12px}#stats small{letter-spacing:0}.stat b{font-size:24px}#chart{width:min(440px,95vw)}#controls{width:min(320px,90vw)}}
+@media(max-width:820px){:root{--h:54px;--n:60px}.time,nav kbd,#stats .stat:nth-child(4),.brand svg{display:none}nav button{font-size:12px;letter-spacing:1px;padding:3px;flex-direction:column}#compass svg{width:90px}#objective{width:245px;padding:12px}.tools{gap:4px;flex-direction:column}.tools button{height:32px;font-size:12px}#camera svg,#primary svg{display:none}#crew{padding:6px}.actions{gap:0}.brand{font-size:20px}.stat em{font-size:12px}#stats small{letter-spacing:0}.stat b{font-size:24px}#chart{width:min(440px,95vw)}#controls{width:min(320px,90vw)}}
 #wind{white-space:pre;text-align:center;font:500 12px/1.5 'IBM Plex Mono';color:#ffedc9;border-radius:5px;background:#10212ddd;padding:5px 8px;margin-top:5px}
 #compass svg{display:block;margin:auto}
 #wind:empty{display:none}

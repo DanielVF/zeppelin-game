@@ -1,10 +1,11 @@
+import {bridgePosition} from './bridgeWalk.js'
 import {validWeather} from './weather.js'
 import {validTime} from './conditions.js'
 import {flightState} from './flight.js'
 import {start} from './simulation.js'
 import {sights,havens} from './terrain.js'
 
-const missions=['morning-dispatch','windward-shore']
+const missions=['morning-dispatch','windward-shore','race-the-train']
 const defaults=start()
 const fields=[...Object.keys(defaults),'haven','proposal','wind','groundSpeed','inZone']
 const number=x=>Number.isFinite(x)&&Math.abs(x)<1e7
@@ -23,6 +24,11 @@ export function restore(hash){
     const json=atob(hash.slice(8).replaceAll('-','+').replaceAll('_','/'))
     const {version,mission:id,flight:s,view:v}=JSON.parse(json)
     if(![2,3].includes(version)||!s||!v)return null
+    s.pendingHeading??=s.order?.station===2&&!s.order.accepted?s.order.value:null
+    if(s.pendingHeading!==null&&!number(s.pendingHeading))return null
+    s.speedTarget??=null
+    s.speedTrim??=0
+    if(s.speedTarget!==null&&(!number(s.speedTarget)||s.speedTarget<0||s.speedTarget>120))return null
     s.weather??=null
     if(s.weather!==null&&!validWeather(s.weather))return null
     s.worldStart??=null
@@ -34,9 +40,9 @@ export function restore(hash){
       initial.gas=initial.gas.map((kg,i)=>kg*s.gas[i]/150)
       Object.assign(s,initial,{yawRate:s.rate})
     }
-    if(![1,2].includes(s.mission)||id!==missions[s.mission-1]||![0,1].includes(s.route)||
+    if(![1,2,3].includes(s.mission)||id!==missions[s.mission-1]||![0,1].includes(s.route)||
        ![s.divert,s.corrected,s.hot].every(x=>typeof x==='boolean')||
-       (s.haven!==undefined&&(!Number.isInteger(s.haven)||!havens[s.haven]))||(s.mission===1&&s.divert)||(s.drift!==null&&!point(s.drift)))return null
+       (s.haven!==undefined&&(!Number.isInteger(s.haven)||!havens[s.haven]))||(s.mission!==2&&s.divert)||(s.drift!==null&&!point(s.drift)))return null
     for(const [key,value] of Object.entries(defaults)){
       if(typeof value==='boolean'&&typeof s[key]!=='boolean')return null
       if(typeof value==='number'&&!number(s[key]))return null
@@ -44,7 +50,7 @@ export function restore(hash){
     }
     // Scenery replays from time zero, so bound the work a link can request.
     if(s.gas.some(x=>x<0)||s.gasTemp.some(t=>t<150||t>400)||s.time<0||s.time>86400||typeof s.paused!=='boolean'||
-       !['','Ground contact','Outside the flight region','Dispatch delivered','Delivered without visual fix','Diverted safely with cargo','Machine parts delivered','Delivered without drift correction'].includes(s.end)||
+       !['','Ground contact','Outside the flight region','Dispatch delivered','Delivered without visual fix','Diverted safely with cargo','Machine parts delivered','Delivered without drift correction','You beat the train','The train arrived first'].includes(s.end)||
        (s.mooring!==null&&(!number(s.mooring)||s.mooring<0||s.mooring>1))||
        (s.waypoint!==null&&!point(s.waypoint))||
        (s.proposal!=null&&!number(s.proposal))||
@@ -56,12 +62,14 @@ export function restore(hash){
        (s.groundSpeed!==undefined&&!number(s.groundSpeed))||
        (s.inZone!==undefined&&typeof s.inZone!=='boolean'))return null
     const {station,external,yaw,pitch,zoom}=v
-    if(![1,2,3,4,5].includes(station)||typeof external!=='boolean'||
+    if(![1,2,3,4,5,6].includes(station)||typeof external!=='boolean'||
        ![yaw,pitch,zoom].every(number)||zoom<.65||zoom>3)return null
     const flight=Object.fromEntries(fields.filter(k=>Object.hasOwn(s,k)).map(k=>[k,s[k]]))
     // Key presses don't survive a reload.
     flight.rudder=0
     flight.elevator=flight.freePitch?Math.max(-1,Math.min(1,flight.elevator)):0
-    return {flight,view:{station,external,yaw,pitch,zoom}}
+    const view={station,external,yaw,pitch,zoom}
+    if(station===1&&number(v.bridgeX)&&number(v.bridgeZ))Object.assign(view,bridgePosition(v.bridgeX,v.bridgeZ))
+    return {flight,view}
   }catch{return null}
 }
