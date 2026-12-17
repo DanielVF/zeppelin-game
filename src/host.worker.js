@@ -1,3 +1,4 @@
+import {validWeather} from './weather.js'
 import {validTime} from './conditions.js'
 import {start,step,operate,hullWind} from './simulation'
 let sequence=0,s=start(),crew={},generation=0
@@ -17,7 +18,9 @@ function syncClock(){
 }
 function restart(mission,route){
  const anchor=s.worldStart===null?null:s.worldTime
+ const weather=s.weather
  s=start(mission,route)
+ s.weather=weather
  s.worldStart=anchor
 }
 function publish(){syncClock();postMessage({...s,crew,tick:++sequence,generation})}
@@ -38,6 +41,10 @@ onmessage=({data:{id,c}})=>{
    let to=crew[p.request],k=p.station;p.request=null;release(p);claim(to,k)
  }else if(c.type==='decline')p.request=null
  else if(c.type==='pause'&&id==='host'){s.paused=!s.paused;s.rudder=0}
+ else if(c.type==='weather'&&id==='host'&&validWeather(c.value)){
+   s.weather=c.value
+   s.sightIssue=''
+ }
  else if(c.type==='clock'&&id==='host'&&(c.value===null||validTime(c.value))){
    s.worldStart=c.value===null?null:c.value-Math.round(s.time*1000)
    syncClock()

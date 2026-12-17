@@ -1,3 +1,4 @@
+import {weatherAt,transmission,sunlight} from './weather.js'
 import {conditions} from './conditions.js'
 import {flightState,advance} from './flight.js'
 import {windAt} from './wind.js'
@@ -25,7 +26,14 @@ export function gondolaPosition(s){
 
 export function hullWind(s,sample=windAt){
  const {forward,right,down}=bodyAxes(s)
- const air=s.worldTime?conditions(s.worldTime):undefined
+ const sky=s.worldTime?conditions(s.worldTime):undefined
+ let air=sky,solarGain=0
+ if(sky&&s.weather){
+   const clouds=weatherAt(s)
+   const beam=(e,n,h)=>sunlight(clouds,sky,e,n,h)*s.weather.solar
+   air={...sky,beam,profile:s.weather}
+   solarGain=1.8*sky.heat*beam(s.east,s.north,s.alt)
+ }
  const length=75,width=11,height=11
  let east=0,north=0,up=0,pitch=0,roll=0,yaw=0
  for(const x of [-length,length])for(const y of [-width,width])for(const z of [-height,height]){
@@ -41,7 +49,7 @@ export function hullWind(s,sample=windAt){
  }
  // Divide by the second moment of the eight corners to fit the rigid
  // rotation of the flow (degrees/s). Flight controls damp this response.
- return {wind:{east:east/8,north:north/8,up:up/8},
+ return {solarGain,wind:{east:east/8,north:north/8,up:up/8},
    roll:roll/(8*rad*(width**2+height**2)),
    pitch:pitch/(8*rad*(length**2+height**2)),
    yaw:yaw/(8*rad*(length**2+width**2))}
@@ -54,7 +62,7 @@ export const routes=[
 export function start(mission=1,route=0) {
  const [east,north]=home
  const plan=mission===2?routes[route]:{target:171,height:200}
- return {mission,route,worldStart:null,divert:false,cargo:mission===2?60:0,drift:null,corrected:false,hot:false,
+ return {mission,route,weather:null,worldStart:null,divert:false,cargo:mission===2?60:0,drift:null,corrected:false,hot:false,
    east,north,alt:plan.height,heading:plan.target,pitch:0,roll:0,time:0,speed:21,vz:0,rate:0,
    target:plan.target,height:plan.height,throttle:[70,70,70,70],temp:[75,75,75,75],fuel:1800,
    ballast:[1100,1100],...flightState(plan.height,east,north),rudder:0,elevator:0,
@@ -142,7 +150,11 @@ export function operate(s,k,c) {
    if(c.type==='clear'){s.plot=[];s.waypoint=null;s.proposal=null}
    if(c.type==='sight'&&Number.isInteger(v)&&sights[v]){
      const l=sights[v],x=l.east-s.east,y=l.north-s.north
-     if(Math.hypot(x,y)>4500)return
+     s.sightIssue=''
+     if(Math.hypot(x,y)>4500){s.sightIssue='Outside sighting range';return}
+     const from=[s.east,s.north,s.alt-13],to=[l.east,l.north,terrainHeight(l.east,l.north)+25]
+     if(!transmission([],from,to,true)){s.sightIssue='Hidden by terrain';return}
+     if(transmission(weatherAt(s),from,to)<.05){s.sightIssue='Obscured by weather';return}
      const a={i:v,b:wrap(Math.round(Math.atan2(x,y)/rad+Math.sin(s.time)*.45)),time:s.time}
      const b=s.plot.at(-1)
      s.plot=[...s.plot.slice(-3),a]

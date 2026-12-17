@@ -1,3 +1,4 @@
+import {validWeather} from './weather.js'
 import {validTime} from './conditions.js'
 import {flightState} from './flight.js'
 import {start} from './simulation.js'
@@ -22,6 +23,8 @@ export function restore(hash){
     const json=atob(hash.slice(8).replaceAll('-','+').replaceAll('_','/'))
     const {version,mission:id,flight:s,view:v}=JSON.parse(json)
     if(![2,3].includes(version)||!s||!v)return null
+    s.weather??=null
+    if(s.weather!==null&&!validWeather(s.weather))return null
     s.worldStart??=null
     if(s.worldStart!==null&&!validTime(s.worldStart))return null
     if(version===2){

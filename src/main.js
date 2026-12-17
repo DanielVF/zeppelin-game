@@ -1,3 +1,5 @@
+import {interpolate} from './weather.js'
+import {openWeather} from './weatherPanel.js'
 import {moonAt,observer} from './astronomy.js'
 import {conditions,preset,seasons,periods} from './conditions.js'
 import {altitudeControls,bindAltitude,panelSize,wheelAngle} from './altitude.js'
@@ -37,7 +39,7 @@ function solo(saved){
  mode='solo';code='';status=''
  worker=new Worker(new URL('./host.worker.js',import.meta.url),{type:'module'})
  worker.onmessage=e=>{
-  const changed=!state||state.worldStart!==e.data.worldStart||state.mission!==e.data.mission||state.paused!==e.data.paused||state.end!==e.data.end||
+  const changed=!state||JSON.stringify(state.weather)!==JSON.stringify(e.data.weather)||state.worldStart!==e.data.worldStart||state.mission!==e.data.mission||state.paused!==e.data.paused||state.end!==e.data.end||
     Math.floor(state.time)!==Math.floor(e.data.time)||state.time>e.data.time
   receive(e.data)
   if(changed||state.paused||state.end)saveFlight()
@@ -146,6 +148,10 @@ function update(){
  if(lastPanel!==panelKey){lastPanel=panelKey;panel()}
  const air=conditions(s.worldTime)
  text('#clock',air.clock)
+ if($('#skyReport'))text('#skyReport',s.weather?.layers.length?s.weather.layers.map(layer=>{
+  const l=interpolate(layer,s.time)
+  return l.kind+' · '+Math.round(l.base)+'–'+Math.round(l.top)+' m'
+ }).join(' / '):'Clear air')
  text('#season','Como · '+seasons[air.season])
  text('#localDate',air.date+' · '+air.clock+' · '+(s.worldStart===null?'Live':'Custom'))
  text('#elapsed',[s.time/3600,s.time/60%60,s.time%60].map(x=>pad(x)).join(':'))
@@ -331,8 +337,12 @@ $('#conditions').onclick=()=>{
  <p id="phasePreview"></p>
  <p>Custom time pauses with the flight. Live time follows the host’s clock in Italy.</p>
  <div class="row"><button class="gold" id="applyTime">Apply to flight</button><button id="liveTime">Use live time</button></div>`}
+ <h3>Weather</h3>
+ <p id="skyReport"></p>
+ ${mode==='guest'?'':'<button id="editWeather" class="gold">Design weather</button>'}
  <h3>Lake breezes</h3>
  <p>Expect the Tivano from the northeast in the morning and the Breva from the south in the afternoon. The Breva is strongest in the warmer months. Watch for air descending from the slopes at dusk.</p>`)
+ update()
  const current=lunarView(state.worldTime)
  text('#moon',current.label)
  if($('#lookMoon')){
@@ -356,6 +366,7 @@ $('#conditions').onclick=()=>{
    }
  }
  if(mode==='guest')return
+ $('#editWeather').onclick=()=>{dialog.close(); openWeather(state,w=>{if(mode!=='guest')act('weather',w)})}
  const date=$('#skyDate'),season=$('#yearSeason'),period=$('#period')
  const chosen=()=>preset(state.worldTime,'',period.value,date.value)
  function preview(){

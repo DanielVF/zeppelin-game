@@ -28,7 +28,7 @@ const patches=new Map()
 function source(i,j,air){
   const key=i*65536+j
   const cached=patches.get(key)
-  if(cached===null||cached&&cached.second===air?.second)return cached
+  if(cached===null||cached&&cached.second===air?.second&&cached.profile===air?.profile)return cached
   const e=600*(i+.1+.8*noise(i,j)),n=600*(j+.1+.8*noise(i+13,j-37))
   const base=terrainHeight(e,n)
   let p=null
@@ -43,8 +43,8 @@ function source(i,j,air){
       const clearance=base+elevation*d-ground(e+east*d,n-south*d)
       exposure=min(exposure,fade(clearance/(.15*d)))
     }
-    const heat=sun*exposure*(.6+.4*noise(i-41,j+2))
-    p={second:air?.second,e,n,base,heat,depth:650+850*heat,period:360+300*noise(j,i+17),
+    const heat=sun*exposure*(air?.beam?.(e,n,base)??1)*(.6+.4*noise(i-41,j+2))
+    p={profile:air?.profile,second:air?.second,e,n,base,heat,depth:650+850*heat,period:360+300*noise(j,i+17),
       phase:noise(i+8,j+9)}
   }
   patches.set(key,p)

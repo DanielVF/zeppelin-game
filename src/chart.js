@@ -461,6 +461,7 @@ export function initChart(element, send, view) {
     if (state.fix) notes.push('Fix ' + clock(state.fix.at));
     if(state.mission===2)notes.push(state.drift ? 'Drift '+Math.hypot(...state.drift).toFixed(1)+' m/s toward '+bearing((360+Math.atan2(...state.drift)*180/Math.PI)%360)+(state.corrected?' · Corrected':' · Adjust heading or altitude') : state.fix?'Next fix in '+Math.max(0,Math.ceil(30-state.time+state.fix.at))+' s':'Take two fixes 30 s apart');
     if (Number.isFinite(state.proposal)) notes.push('Shared course ' + bearing(state.proposal));
+    if(state.sightIssue)notes.unshift(state.sightIssue)
     reading.textContent = notes.join(' · ') || 'Sight two landmarks to plot a fix.';
   };
   return Object.assign(update,{show,leave:desk.leave,sight:desk.sight})

@@ -1,0 +1,25 @@
+import {weatherAt,column} from './weather.js'
+
+// Keep small wisps near the ship while covering the full 26 km ray range
+// independently of patch size. Snap each grid to its own world-space cells.
+function grid(state,l,size,cell){
+ const span=cell*size
+ const east=Math.round(state.east/cell)*cell,north=Math.round(state.north/cell)*cell
+ const data=new Uint8Array(size*size*4),range=255/(l.high-l.low)
+ for(let j=0;j<size;j++)for(let k=0;k<size;k++){
+  const p=(j*size+k)*4
+  const c=column(l,east+(k+.5-size/2)*cell,north+(j+.5-size/2)*cell)
+  data[p]=Math.round(((c?.base??l.base)-l.low)*range)
+  data[p+1]=Math.min(255,Math.round(((c?.top??l.top)-l.low)*range))
+  data[p+2]=Math.round((c?.density??0)*255)
+  data[p+3]=255
+ }
+ return {data,size,east,north,span}
+}
+
+export function sampleMaps(state){
+ return weatherAt(state).map(l=>{
+  const cell=Math.max(18,Math.min(145,Math.round(l.scale/10)))
+  return {...l,...grid(state,l,192,cell),far:grid(state,l,224,250)}
+ })
+}

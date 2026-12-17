@@ -1,4 +1,6 @@
+import {weatherSampling} from './weatherSampling.js'
 import * as T from 'three'
+import {elevation} from './elevation.js'
 
 // Filter the small marks into a wash at long range. World coordinates
 // keep the brushwork continuous over tile boundaries and in the mirror.
@@ -17,7 +19,44 @@ function pigment(){
   return tex
 }
 const grain=pigment()
+// The 80 km elevation map runs south to north, opposite the scene z axis.
+// One byte per 100 m cell keeps the sun visibility lookup under 650 kB.
+function reliefMap(){
+  const data=new Uint8Array(801*801)
+  for(let j=0;j<=800;j++)for(let i=0;i<=800;i++){
+    const metres=elevation(i*100-40000,j*100-45100)
+    data[j*801+i]=Math.min(255,Math.round(metres/14))
+  }
+  const tex=new T.DataTexture(data,801,801,T.RedFormat)
+  tex.magFilter=tex.minFilter=T.LinearFilter
+  tex.needsUpdate=true
+  return tex
+}
+const relief=reliefMap()
+const terrainLight=`
+  uniform sampler2D relief;
+  uniform vec3 sunDir;
+  varying float sunlight;
+  // March towards the sun at each mesh vertex. Widen the penumbra at
+  // distant ridges where the ray skips over smaller terrain features.
+  float directSun(vec3 point){
+    float exposure=smoothstep(-.025,.025,sunDir.y);
+    float d=140.;
+    for(int i=0;i<16;i++){
+      vec3 ray=point+sunDir*d;
+      if(exposure<=0. || ray.y>3400.)break;
+      vec2 uv=(vec2(ray.x,-ray.z)+vec2(40050.,45150.))/80100.;
+      float hill=texture2D(relief,uv).r*3570.-198.;
+      float width=14.+d*.012;
+      exposure=min(exposure,smoothstep(-width,width,ray.y+15.-hill));
+      d=d*1.29+40.;
+    }
+    return exposure;
+  }
+`
 const paint=`
+  varying float sunlight;
+  uniform float hazeScale;
   uniform sampler2D grain;
   uniform vec3 sunDir,hazeColor,tint,seasonTint;
   uniform float snowline,daylight,twilight,moonlight,winter;
@@ -27,23 +66,33 @@ const paint=`
     float w=.025+fwidth(x)*.55;
     return smoothstep(edge-w,edge+w,x);
   }
-  vec3 haze(vec3 c,float dist){
-    vec3 air=mix(hazeColor*vec3(.54,.66,.94),hazeColor,smoothstep(1800.,8700.,dist));
-    float extinction=dist*(.000041+dist*.000000024);
-    return mix(c,air,1.-exp(-extinction*(1.-winter*.28)));
+  vec3 haze(vec3 c,vec3 point,float dist){
+    // Sample the denser air near the water at both ends of the sight line.
+    vec2 density=exp(-max(vec2(cameraPosition.y,point.y),vec2(0.))/940.);
+    float column=.5*(density.x+density.y);
+    float optical=dist*(.000037+.000073*column+dist*.000000009)*hazeScale;
+    // Keep the outer edge of the streamed terrain hidden even on clear days.
+    float veil=1.-exp(-optical*(1.-winter*.28));
+    float horizon=smoothstep(6800.,11700.,dist);
+    vec3 air=hazeColor*mix(vec3(.48,.63,.94),vec3(1.),smoothstep(900.,9000.,dist));
+    float forwardGlow=pow(max(0.,dot((point-cameraPosition)/max(dist,.01),sunDir)),6.);
+    air+=tint*vec3(.26,.19,.09)*forwardGlow*daylight*(1.-horizon);
+    return mix(c,air,mix(veil,1.,horizon));
   }
 `
 
 export function hillsideMaterial(light){
   return new T.ShaderMaterial({
-    uniforms:{...light,grain:{value:grain}},side:T.DoubleSide,
+    uniforms:{hazeScale:{value:1},...light,grain:{value:grain},relief:{value:relief}},side:T.DoubleSide,
     vertexShader:`
+      ${terrainLight}
       #include <clipping_planes_pars_vertex>
       attribute float bank,street;
       attribute vec2 gradient;
       varying vec3 p,N;
       varying vec2 zone;
       void main(){
+        sunlight=directSun(position);
         p=position;
         N=normalize(vec3(-gradient.x,1.,-gradient.y));
         zone=vec2(bank,street);
@@ -130,8 +179,10 @@ export function hillsideMaterial(light){
         shade=mix(shade,c*vec3(.38,.44,.53)+vec3(.009,.019,.031),autumn);
         vec3 shadow=mix(c*vec3(.34,.405,.49)+vec3(.009,.016,.029),vec3(.41,.535,.73)*(.91+.18*brush),snow);
         shade=mix(shade,shadow,winter);
-        c=mix(shade,c*vec3(1.15,1.04,.91),light);
-        gl_FragColor=vec4(haze(c*tint,dist),1.);
+        float beam=mix(1.,sunlight,smoothstep(.0,.35,daylight));
+        vec3 warm=vec3(1.15,1.04,.91)+twilight*vec3(.41,.13,.01);
+        c=mix(shade,c*warm,light*beam);
+        gl_FragColor=vec4(haze(c*tint,p,dist),1.);
         #include <colorspace_fragment>
       }`
   })
@@ -139,8 +190,9 @@ export function hillsideMaterial(light){
 
 export function lakeMaterial(uniforms){
   return new T.ShaderMaterial({
-    uniforms:{...uniforms,grain:{value:grain}},
+    uniforms:{hazeScale:{value:1},...uniforms,grain:{value:grain},relief:{value:relief}},
     vertexShader:`
+      ${terrainLight}
       attribute float shore;
       varying float offshore;
       varying vec3 wp;
@@ -148,6 +200,7 @@ export function lakeMaterial(uniforms){
       uniform vec2 center;
       varying vec2 wind;
       void main(){
+        sunlight=directSun(position);
         offshore=shore;
         wind=(texture2D(breeze,(position.xz-center)/12800.+.5).rg*255.-128.)/16.;
         wp=position;
@@ -159,7 +212,9 @@ export function lakeMaterial(uniforms){
       varying vec2 wind;
       uniform vec2 size;
       uniform float time;
-      uniform sampler2D reflection;
+      ${weatherSampling}
+      uniform sampler2D reflection,shower,farShower;
+      uniform vec3 rainArea,farRainArea;
       ${paint}
       float wave(vec2 p){
         return mix(wash(p*vec2(.11,.62)),wash(p*vec2(.58,.13)),
@@ -188,20 +243,25 @@ export function lakeMaterial(uniforms){
         vec3 deep=mix(vec3(.009,.033,.094),vec3(.035,.116,.217),bloom);
         c=mix(c,mix(vec3(.083,.185,.202),deep,smoothstep(0.,92.,d)),winter);
         float fresnel=pow(clamp(1.-eye.y,0.,1.),3.);
-        c*=tint;
+        c*=tint*mix(vec3(1.),vec3(.46,.62,.79),daylight*(1.-sunlight));
         c=mix(c,ref,(.16+.48*fresnel+.09*winter)*smoothstep(0.,28.,d));
         c+=tint*vec3(.009,.044,.055)*(chop+.64*band(.19,chop));
         // Broken lines of reflected sunlight and little wavelets at the bank.
         float sun=pow(max(0.,dot(eye,sunDir*vec3(-1.,1.,-1.))),14.);
         float sparkle=band(.42-.21*sun,chop);
-        c+=tint*(daylight+twilight)*vec3(1.,.93,.67)*sparkle*(.63+sun)*(1.-.4*winter);
+        c+=tint*sunlight*(daylight+twilight)*vec3(1.,.93,.67)*sparkle*(.63+sun)*(1.-.4*winter);
         float path=pow(max(0.,dot(eye,moonDir*vec3(-1.,1.,-1.))),90.);
         c+=vec3(.52,.69,1.)*moonlight*path*(.05+.9*band(.17,chop));
+        if(rainArea.z>0.){
+          float rain=weatherColumn(shower,farShower,rainArea,farRainArea,vec2(p.x,-p.y)).b;
+          float speck=wash(p*1.3+time*vec2(6.,4.));
+          c=mix(c,c*.52+tint*(vec3(.035,.062,.086)+.28*band(.73,speck)),rain);
+        }
         float lap=offshore+1.3*swell+.48*sin(time*1.6+p.x*.13+p.y*.17);
         float lace=1.-smoothstep(.3,1.7+fwidth(lap),abs(lap-1.25));
         lace+=.64*(1.-smoothstep(.0,1.3+fwidth(lap),abs(lap-5.)))*band(.09,chop);
         c=mix(c,tint*vec3(.88,1.,.9),lace*(.25+.65*wash(p*.072)));
-        gl_FragColor=vec4(haze(c,dist),1.);
+        gl_FragColor=vec4(haze(c,wp,dist),1.);
         #include <colorspace_fragment>
       }`
   })

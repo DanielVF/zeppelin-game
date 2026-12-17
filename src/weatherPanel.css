@@ -1,0 +1,23 @@
+#weatherPanel{
+ position:fixed;z-index:6;top:calc(var(--h) + 10px);right:10px;
+ width:min(350px,calc(100vw - 20px));padding:9px 12px;
+ border:1px solid #f2cb8870;border-radius:8px;background:#102431f7;
+ color:var(--cream);box-shadow:0 6px 24px #03121e66;font:500 15px Barlow,sans-serif
+}
+#weatherPanel .wx-line{display:flex;align-items:center;gap:6px}
+#weatherPanel strong{margin-right:auto;letter-spacing:1.4px}
+#weatherPanel button{white-space:nowrap;border:1px solid var(--line);padding:6px 9px;font-size:14px}
+#weatherPanel button:hover:not(:disabled){background:#284658}
+#weatherPanel :is(input,select){padding:6px;background:#193647}
+#weatherPanel #wx-save,#weatherPanel #wx-add{color:var(--gold)}
+#wx-body{max-height:calc(100dvh - var(--n) - var(--h) - 80px);overflow:auto;overscroll-behavior:contain;padding-right:4px;scrollbar-color:#75878a transparent}
+#wx-body>* ,#wx-editor>* ,#wx-body details>*{margin-top:7px}
+#wx-body details{border-block:1px solid var(--line);padding-bottom:7px}
+#wx-body summary{cursor:pointer;color:var(--gold);font-weight:600;padding:3px 0}
+#wx-body small{display:block;color:#b8ced3;font-size:13px}
+#wx-body .wx-control{display:grid;align-items:center;grid-template-columns:96px 1fr 78px;gap:7px}
+#wx-body label{font:500 14px Barlow;letter-spacing:0;text-transform:none}
+#wx-body input[type=number]{font:500 13px 'IBM Plex Mono';padding:4px}
+#wx-body input[type=range]{padding:0;margin:0;cursor:pointer}
+#wx-body canvas{display:block;width:100%;background:#253c3d;border-radius:6px;cursor:crosshair;touch-action:none}
+#wx-body .wx-control[hidden]{display:none}

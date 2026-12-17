@@ -82,7 +82,28 @@ Set **Local date** to explore lunar phases. Compare 3 January 2026 and 18 Januar
 
 The 200 brightest stellar entries (excluding the Sun) are selected and rounded from [HYG v4.1 by David Nash / Astronexus](https://github.com/astronexus/HYG-Database). The derived catalogue in `src/stars.js` is distributed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Magnitudes and B−V colour indices control brightness and tint.
 
-These are fair-weather patterns, with no live weather feed, storms or rain. The [local wind guide](https://lagodicomo.com/it/i-venti/) describes the morning **Tivano** from the northeast and afternoon **Breva** from the south. [Unione Sportiva Derviese](https://www.usderviese.it/usd/webcam.htm) describes stronger warm-season breezes, shelter on the Como arm and evening downslope winds. The [local climate guide](https://www.discovercomo.com/plan-your-visit/lake-como-weather/) describes mountain snow above the mild lake. Wind speeds, the snowline and household lighting schedules are gameplay approximations. Mission 02 retains its training crosswind near the surface and northward current aloft.
+The [local wind guide](https://lagodicomo.com/it/i-venti/) describes the morning **Tivano** from the northeast and afternoon **Breva** from the south. [Unione Sportiva Derviese](https://www.usderviese.it/usd/webcam.htm) describes stronger warm-season breezes, shelter on the Como arm and evening downslope winds. The [local climate guide](https://www.discovercomo.com/plan-your-visit/lake-como-weather/) describes mountain snow above the mild lake. Wind speeds, the snowline and household lighting schedules are gameplay approximations. Mission 02 retains its training crosswind near the surface and northward current aloft.
+
+### Design weather
+
+Open the clock and choose **Design weather**. The host can change the weather for everyone during flight or while paused. Start with **Broken ceiling** and fly below 320 m, inside the bank around 440 m and above it at 700 m. Heights refer to Lake Como. **Fold** keeps the panel nearby while you fly. **Clear air** removes all layers.
+
+| Preset | What to look for |
+|---|---|
+| Lake-wide fog | Look south from 1,000 m over Argegno. The shallow bank follows the lake into the distance. Set radius to zero for regional coverage on any layer. |
+| Autumn departure | Try October at dawn. Look down from Argegno for a shallow bank and gaps on the Brienno approach. The first bank lifts and thins over 30 minutes. |
+| Above the White Sea | Climb above the 1,200 m deck to see peaks and a second layer. |
+| Disappearing shoreline | Near Bellagio, the ceiling lowers to 160 m by minute six and opens by minute fourteen. |
+| Summer over the Grigne | Try July afternoon. Look east near Mandello for mountain caps, growing cumulus and moving shade. |
+| Passing shower | Follow a rain curtain down the Como arm. Rain fades out over 15 minutes. |
+
+**Build a scenario.** Combine up to three layers. Pick the layer, set its type and adjust base, top, coverage and sight range. Under **Geographic extent**, drag from the centre of a bank to its edge on the map. Enter zero radius for regional cover. Under **Shape & motion**, set patch size, edge softness, top relief, turbulent detail and response to the wind. Use rain intensity on rain curtains. Raising the base lets rain end above the water.
+
+**Time the changes.** Enter elapsed seconds from departure, click **+ Keyframe**, then edit the selected key. Up to six keys per layer can change the shape, location and intensity. Changes blend between keys. Restarting the mission retains the weather and starts its timeline again. Presets leave season and time of day under the clock's control. Give a design a name and press **Save** to keep it in this browser. The flight URL includes the active design.
+
+**Read the atmosphere.** Seed sets the pattern. Temperature, dew point, water temperature and ground wetness affect condensation. The inversion limits fog and cumulus growth. Stability, heating, growth and decay control how much cloud survives. The weather model uses procedural approximations. It does not download forecasts or simulate a complete water cycle. Cloud shadows affect thermals and gradual envelope warming. The gas model retains its existing atmospheric temperature profile.
+
+**Take a sight.** A bearing needs a clear path to the landmark within 4.5 km. The navigator may see a boat directly below while a long slant path through the same bank hides the shore. The simulation uses the broad cloud density for sights. Small curls and individual drops add visual detail. Check that a mission still has a viable route and enough visible landmarks before sharing a dense scenario.
 
 ### Reading the wind
 

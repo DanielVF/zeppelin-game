@@ -26,7 +26,7 @@ export function flightState(height,east=0,north=0,time=0){
 
 // Positions in metres from the envelope centre. Keep the centre of gravity
 // below the lift line so that a displacement starts a damped pendulum swing.
-function balance(s,dt){
+function balance(s,dt,solarGain){
  let mass=0,mx=0,mz=0,lift=0,lx=0
  function weight(kg,x,z){
    mass+=kg;mx+=kg*x;mz+=kg*z
@@ -40,7 +40,7 @@ function balance(s,dt){
  for(let i=0;i<12;i++){
    const x=55-10*i,h=s.alt+x*sin(s.pitch*rad)
    const temp=s.temperature-.0065*(h-s.alt),pressure=s.pressure*(temp/s.temperature)**5.256
-   s.gasTemp[i]+=(temp-s.gasTemp[i])*(1-exp(-dt/65))
+   s.gasTemp[i]+=(temp+solarGain-s.gasTemp[i])*(1-exp(-dt/65))
    const specific=hydrogenR*s.gasTemp[i]/pressure
    s.gas[i]=min(s.gas[i],capacity/specific)
    const volume=s.gasVolume[i]=s.gas[i]*specific
@@ -56,7 +56,7 @@ function balance(s,dt){
 export function advance(s,dt,axes,air,engines){
  const {forward:F,right:R,down:D}=axes
  Object.assign(s,atmosphere(s.east,s.north,s.alt,s.time))
- const {mass,cx,cz,lift,bx}=balance(s,dt)
+ const {mass,cx,cz,lift,bx}=balance(s,dt,air.solarGain??0)
  const rho=s.density
  const h=s.heading*rad
  // Carry inertial momentum through changes in wind and heading. Store the

@@ -1,3 +1,5 @@
+import {createClouds} from './clouds.js'
+import {weatherMaps} from './weatherMaps.js'
 import {starfield} from './starfield.js'
 import {moonAt,observer} from './astronomy.js'
 import {conditions} from './conditions.js'
@@ -194,7 +196,7 @@ function hills(scene,water,light) {
 function lighting(scene,sun,ambient){
   const moonLamp=new T.DirectionalLight(0xc4d7ff,0)
   scene.add(moonLamp)
-  const light={moonDir:{value:new T.Vector3()},moonlight:{value:0},moonRadius:{value:0},sunDir:{value:new T.Vector3()},daylight:{value:1},twilight:{value:0},
+  const light={hazeScale:{value:1},moonDir:{value:new T.Vector3()},moonlight:{value:0},moonRadius:{value:0},sunDir:{value:new T.Vector3()},daylight:{value:1},twilight:{value:0},
     hazeColor:{value:scene.fog.color},tint:{value:new T.Color()},seasonTint:{value:new T.Color()},autumn:{value:0},winter:{value:0},snowline:{value:0}}
   const mix=(out,night,day,dusk,a)=>out.set(night).lerp(new T.Color(day),a.daylight).lerp(new T.Color(dusk),a.twilight*.72)
   function update(a,site){
@@ -237,7 +239,7 @@ const skyUniforms=`
 `
 function atmosphere(scene,light) {
   const stars=starfield(scene,light)
-  const random=randomSource(300)
+
   const sky=new T.Mesh(new T.SphereGeometry(33000,32,16),new T.ShaderMaterial({
     uniforms:light,side:T.BackSide,depthWrite:false,
     vertexShader:`
@@ -282,46 +284,15 @@ function atmosphere(scene,light) {
   }))
   sky.renderOrder=100
   scene.add(sky)
-  const clouds=new T.Group()
-  const cloudMaterial=new T.ShaderMaterial({uniforms:light,
-    vertexShader:`varying vec3 wp;
-    void main(){
-      vec4 p=modelMatrix*instanceMatrix*vec4(position,1.);
-      wp=p.xyz;
-      gl_Position=projectionMatrix*viewMatrix*p;
-    }`,
-    fragmentShader:`${skyUniforms} varying vec3 wp;
-    void main(){
-      vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));
-      float l=dot(n,sunDir);
-      vec3 c=l<-.4?vec3(.57,.70,.81):l<.06?vec3(.8,.84,.85):vec3(1.,.98,.89);
-      gl_FragColor=vec4(mix(c*tint,hazeColor,smoothstep(4500.,29500.,length(wp-cameraPosition))),1.);
-      #include <colorspace_fragment>
-    }`
-  })
-  const puff=new T.SphereGeometry(1,10,7)
-  for(let i=0;i<72;i++){
-    const cloud=new T.InstancedMesh(puff,cloudMaterial,13)
-    const scale=150+random()*360
-    cloud.position.set(random()*26000-13000,960+random()*1420,random()*40000-27000)
-    for(let j=0;j<13;j++){
-      const offset=(random()-0.5)*4
-      const h=(0.32+random()*0.93)*(1-abs(offset)*0.38)
-      cloud.setMatrixAt(j,new T.Matrix4().makeScale(scale*(0.7+random()),scale*h,scale)
-        .setPosition(offset*scale,scale*h*0.6,random()*scale*1.4))
-    }
-    clouds.add(cloud)
-  }
-  scene.add(clouds)
   return (camera,time,site)=>{
     stars(camera,site)
     sky.position.copy(camera.position)
-    clouds.position.x=sin(time/500)*920
   }
 }
 
 function lake(scene,light){
   const mirror=new T.WebGLRenderTarget(480,270)
+  let reflectedClouds,previousFields
   const last=new T.PerspectiveCamera()
   let lastTime=-Infinity
   const uniforms={...light,reflection:{value:mirror.texture},time:{value:0},size:{value:new T.Vector2()}}
@@ -330,13 +301,24 @@ function lake(scene,light){
   const field=new T.DataTexture(new Uint8Array(64*64*4),64,64)
   field.magFilter=field.minFilter=T.LinearFilter
   uniforms.breeze={value:field}
+  uniforms.shower={value:null}
+  uniforms.farShower={value:null}
+  uniforms.farRainArea={value:new T.Vector3()}
+  uniforms.rainArea={value:new T.Vector3()}
   uniforms.center={value:new T.Vector2()}
   let sampled=-Infinity,sampledSecond=-Infinity
   water.material=lakeMaterial(uniforms)
   scene.add(water)
   // Keep the inverted lake bed from blocking the reflected shoreline.
   const belowSurface=[new T.Plane(new T.Vector3(0,-1,0),0)]
-  const reflect=(renderer,camera,time,mission,air)=>{
+  const reflect=(renderer,camera,time,mission,air,fields)=>{
+    if(fields!==previousFields)lastTime=-Infinity
+    previousFields=fields
+    const rain=fields.find(f=>f.kind==='rain'&&f.base<5&&f.rain>0)
+    uniforms.shower.value=rain?.texture??null
+    uniforms.farShower.value=rain?.far.texture??null
+    if(rain)uniforms.farRainArea.value.set(rain.far.east,rain.far.north,rain.far.span)
+    uniforms.rainArea.value.set(rain?.east??0,rain?.north??0,rain?.span??0)
     if(abs(time-sampled)>.45||abs(air.second-sampledSecond)>2){
       sampledSecond=air.second
       lastTime=-Infinity
@@ -361,8 +343,13 @@ function lake(scene,light){
     scene.scale.y=-1
     const planes=renderer.clippingPlanes
     renderer.clippingPlanes=belowSurface
-    renderer.setRenderTarget(mirror)
-    renderer.render(scene,camera)
+    if(fields.length){
+      reflectedClouds??=createClouds(light)
+      reflectedClouds(renderer,scene,camera,fields,time,mirror)
+    }else{
+      renderer.setRenderTarget(mirror)
+      renderer.render(scene,camera)
+    }
     renderer.clippingPlanes=planes
     renderer.setRenderTarget(null)
     scene.scale.y=1
@@ -382,6 +369,7 @@ export function createWorld(canvas,{preview=false}={}) {
   let altitude
   const {light,update}=lighting(scene,sun,ambient)
   const sky=atmosphere(scene,light)
+  const clouds=createClouds(light),maps=weatherMaps(!preview)
   const {water,reflect}=lake(scene,light)
   const terrain=hills(scene,water,light)
   const villages=addVillages(scene)
@@ -397,7 +385,9 @@ export function createWorld(canvas,{preview=false}={}) {
     const width=Math.round(w*pixelRatio), height=Math.round(h*pixelRatio)
     const port=view.station===3
     const air=conditions(state.worldTime??Date.UTC(2026,5,15,7))
-    const frame=[air.second,port,port&&state.elevator,port&&state.freePitch,port&&state.ballast.join(),port&&state.gas.join(),width,height,east,north,alt,heading,pitch,roll,time,speed,state.mission,state.mooring,view.external,view.yaw,view.pitch,view.zoom,view.side]
+    const weatherKey=JSON.stringify(state.weather)
+    const fields=maps(state,weatherKey)
+    const frame=[fields,weatherKey,air.second,port,port&&state.elevator,port&&state.freePitch,port&&state.ballast.join(),port&&state.gas.join(),width,height,east,north,alt,heading,pitch,roll,time,speed,state.mission,state.mooring,view.external,view.yaw,view.pitch,view.zoom,view.side]
     if(!preview&&previousFrame&&frame.every((v,i)=>v===previousFrame[i]))return
     previousFrame=frame
     if(width!==canvas.width||height!==canvas.height)renderer.setSize(width,height,false)
@@ -409,6 +399,8 @@ export function createWorld(canvas,{preview=false}={}) {
     moor(ship,state)
     const site=observer(air.second*1000,east,north)
     update(air,site)
+    light.hazeScale.value=state.weather?.haze??1
+    scene.fog.density=.000173*light.hazeScale.value
     villages(time,north,state.mission,air)
     const yaw=(heading+(view.yaw||0))*rad,tilt=(view.pitch||0)*rad
     ship.visible=!port&&(view.external||!!view.side)
@@ -448,9 +440,10 @@ export function createWorld(canvas,{preview=false}={}) {
     sky(camera,time,site)
     const tiles=terrain(east,north)
     for(const t of tiles.values())for(const tree of t.trees??[])tree.visible=false
-    reflect(renderer,camera,time,state.mission,air)
+    reflect(renderer,camera,time,state.mission,air,fields)
     for(const t of tiles.values())for(const tree of t.trees??[])tree.visible=Math.hypot(t.x-east,t.n-north)<3700
-    renderer.render(scene,camera)
+    if(fields.length)clouds(renderer,scene,camera,fields,time)
+    else renderer.render(scene,camera)
     if(port){
       altitude??=createAltitude()
       altitude(renderer,state,w,h,camera,sun,ambient)
