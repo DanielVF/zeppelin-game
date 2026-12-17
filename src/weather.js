@@ -1,3 +1,6 @@
+import squall from './weatherScenes/squall.js'
+import alpine from './weatherScenes/alpine.js'
+import golden from './weatherScenes/golden.js'
 // All positions and heights use the flight chart's metre grid. Weather time
 // counts seconds since departure, independent of the host's wall clock.
 import {noise,terrainHeight} from './terrain.js'
@@ -22,6 +25,7 @@ const defaults=ranges=>Object.fromEntries(Object.entries(ranges).map(([k,r])=>[k
 export const layer=(settings={})=>({...defaults(parameters),kind:'deck',keys:[],...settings})
 export const presets={
  clear:['Clear air',[]],
+ golden,alpine,squall,
  deck:['Broken ceiling',[{coverage:.64}]],
  white:['Above the White Sea',[
   {base:520,top:1200,coverage:1,variation:125,scale:1800},

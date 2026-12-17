@@ -1,3 +1,4 @@
+import {scattering} from './optics.js'
 import {weatherSampling} from './weatherSampling.js'
 import * as T from 'three'
 import {elevation} from './elevation.js'
@@ -32,7 +33,7 @@ function reliefMap(){
   tex.needsUpdate=true
   return tex
 }
-const relief=reliefMap()
+export const relief=reliefMap()
 const terrainLight=`
   uniform sampler2D relief;
   uniform vec3 sunDir;
@@ -61,29 +62,34 @@ const paint=`
   uniform vec3 sunDir,hazeColor,tint,seasonTint;
   uniform float snowline,daylight,twilight,moonlight,winter;
   uniform vec3 moonDir;
+  ${scattering}
   float wash(vec2 p){return texture2D(grain,p/256.).r;}
   float band(float edge,float x){
     float w=.025+fwidth(x)*.55;
     return smoothstep(edge-w,edge+w,x);
   }
   vec3 haze(vec3 c,vec3 point,float dist){
-    // Sample the denser air near the water at both ends of the sight line.
-    vec2 density=exp(-max(vec2(cameraPosition.y,point.y),vec2(0.))/940.);
-    float column=.5*(density.x+density.y);
-    float optical=dist*(.000037+.000073*column+dist*.000000009)*hazeScale;
-    // Keep the outer edge of the streamed terrain hidden even on clear days.
-    float veil=1.-exp(-optical*(1.-winter*.28));
-    float horizon=smoothstep(6800.,11700.,dist);
-    vec3 air=hazeColor*mix(vec3(.48,.63,.94),vec3(1.),smoothstep(900.,9000.,dist));
-    float forwardGlow=pow(max(0.,dot((point-cameraPosition)/max(dist,.01),sunDir)),6.);
-    air+=tint*vec3(.26,.19,.09)*forwardGlow*daylight*(1.-horizon);
-    return mix(c,air,mix(veil,1.,horizon));
+    vec3 ray=(point-cameraPosition)/max(dist,.01);
+    // Integrate an exponential lake aerosol layer between both heights.
+    vec2 h=max(vec2(cameraPosition.y,point.y),vec2(0.))/810.;
+    vec2 rho=exp(-h);
+    float column=abs(h.x-h.y)<.01?rho.x:(rho.x-rho.y)/(h.y-h.x);
+    vec3 extinction=vec3(.038,.059,.089)+column*vec3(.078,.084,.091);
+    vec3 trans=exp(-extinction*dist*.001*hazeScale*(1.-.22*winter));
+    float horizon=smoothstep(8000.,11800.,dist);
+    vec3 air=horizonColor(ray);
+    float glare=pow(max(0.,dot(ray,sunDir)),5.);
+    vec3 cool=mix(vec3(.12,.22,.39),vec3(.038,.073,.128),twilight);
+    vec3 nearAir=mix(hazeColor,cool,daylight);
+    nearAir+=directColor()*glare*(.095+.21*twilight)*daylight;
+    vec3 veil=mix(nearAir,air,smoothstep(2100.,12200.,dist));
+    return mix(mix(veil,c,trans),skyRadiance(ray),horizon);
   }
 `
 
 export function hillsideMaterial(light){
   return new T.ShaderMaterial({
-    uniforms:{hazeScale:{value:1},...light,grain:{value:grain},relief:{value:relief}},side:T.DoubleSide,
+    uniforms:{canopy:{value:null},tileCentre:{value:new T.Vector2()},hazeScale:{value:1},...light,grain:{value:grain},relief:{value:relief}},side:T.DoubleSide,
     vertexShader:`
       ${terrainLight}
       #include <clipping_planes_pars_vertex>
@@ -105,6 +111,12 @@ export function hillsideMaterial(light){
       varying vec3 p,N;
       varying vec2 zone;
       uniform float autumn;
+      uniform sampler2D canopy;
+      uniform vec2 tileCentre;
+      float treesAt(vec2 at){
+        if(max(abs(at.x),abs(at.y))>996.)return 0.;
+        return texture2D(canopy,at/2000.+.5).r*36.43;
+      }
       ${paint}
       void main(){
         #include <clipping_planes_fragment>
@@ -119,11 +131,13 @@ export function hillsideMaterial(light){
         float field=wash(q*.0046+grove*.32);
         float patchwork=.52*field+.31*grove+.12*brush+.05*fleck;
         float sun=dot(n,mix(moonDir,sunDir,smoothstep(.0,.35,daylight)))+.14*(grove-.5);
-        float light=.58*smoothstep(-.22,.98,sun)+.24*band(.32,sun)+.18*band(.7,sun);
+        float light=pow(max(0.,sun),.82);
+        float fold=wash(q*vec2(.009,.018)+grove*.24)-.5;
+        light*=.94+.29*fold+.18*(brush-.5);
 
         // Citrus meadows, olive groves and cool cypress woods.
-        vec3 grass=mix(vec3(.30,.49,.085),vec3(.82,.73,.19),band(.64,1.-field));
-        vec3 woods=mix(vec3(.115,.32,.071),vec3(.012,.145,.092),band(.55,patchwork));
+        vec3 grass=mix(vec3(.22,.36,.067),vec3(.65,.60,.165),band(.64,1.-field));
+        vec3 woods=mix(vec3(.095,.246,.058),vec3(.008,.089,.055),band(.55,patchwork));
         vec3 c=mix(grass,woods,band(.43,patchwork+.14*(1.-n.y)));
         c*=seasonTint;
         // Project across the contours to avoid streaks on steep slopes.
@@ -167,7 +181,13 @@ export function hillsideMaterial(light){
         float drift=height+38.-155.*n.z+320.*(grove-.5)+265.*(brush-.5);
         float cover=smoothstep(-145.,145.,drift)*(1.-smoothstep(.31,.61,slope+.13*(grove-.5)));
         float snow=mix(band(0.,height*.001),cover,winter);
-        c=mix(c,vec3(.94,.97,1.),snow);
+        // Tilt fractured strata along the cliff. Snow catches on ledges
+        // and breaks away on exposed steeper faces.
+        float seam=wash(vec2(q.x*.018,p.y*.042+q.x*.011+q.y*.017)+grove*.63+field*1.27);
+        float fracture=smoothstep(.11,.38,slope+.19*fold+.12*(seam-.5));
+        snow*=1.-fracture*smoothstep(.29,.75,seam);
+        c*=1.-fracture*(.64-.41*brush);
+        c=mix(c,vec3(.93,.975,1.)*(.87+.21*grove),snow);
         c=mix(c,vec3(.74,.49,.275),smoothstep(.2,.77,zone.y));
         // Measure along the slope so a steep headland gets a narrow ledge.
         float rim=zone.x/max(.22,n.y)+11.*(brush-.5)+5.*(fleck-.5);
@@ -175,14 +195,34 @@ export function hillsideMaterial(light){
         stone=mix(stone,vec3(.29,.24,.22),.6*band(.64,ledge));
         c=mix(stone*vec3(1.22,1.09,.91),c,smoothstep(1.,7.+17.*grove,rim));
         c*=.80+.24*brush+.16*fleck;
-        vec3 shade=c*vec3(.24,.46,.62)+vec3(.013,.038,.072);
-        shade=mix(shade,c*vec3(.38,.44,.53)+vec3(.009,.019,.031),autumn);
-        vec3 shadow=mix(c*vec3(.34,.405,.49)+vec3(.009,.016,.029),vec3(.41,.535,.73)*(.91+.18*brush),snow);
-        shade=mix(shade,shadow,winter);
-        float beam=mix(1.,sunlight,smoothstep(.0,.35,daylight));
-        vec3 warm=vec3(1.15,1.04,.91)+twilight*vec3(.41,.13,.01);
-        c=mix(shade,c*warm,light*beam);
-        gl_FragColor=vec4(haze(c*tint,p,dist),1.);
+        vec3 skyFill=mix(vec3(.19,.28,.42),vec3(.05,.10,.23),twilight);
+        float exposure=.52+.48*max(n.y,0.);
+        vec3 shade=c*skyFill*exposure+vec3(.003,.007,.015)*n.y;
+        vec3 beam=directColor()*light*sunlight;
+        // Grazing alpine light warms exposed snow much more than the
+        // diffuse sky warming the lee side of the same mountain.
+        // Low grazing light exposes furrows across broad slopes.
+        beam*=mix(1.,clamp(.48+1.32*sun+fold*.53,0.,1.25),twilight);
+        if(dist<3700.){
+          vec2 at=vec2(p.x,-p.z)-tileCentre;
+          float crown=treesAt(at);
+          float local=smoothstep(0.,12.,crown);
+          float block=local;
+          // Sample along the tangent plane of the lit slope.
+          float rise=clamp(dot(n,sunDir)/max(.24,n.y),.17,1.4);
+          for(int k=1;k<=6;k++){
+            float d=float(k)*5.;
+            float foliage=treesAt(at+sunDir.xz*vec2(1.,-1.)*d);
+            block=max(block,smoothstep(0.,8.,foliage-d*rise));
+          }
+          float fade=1.-smoothstep(2350.,3700.,dist);
+          beam*=1.-.81*block*fade;
+          shade*=1.-.52*local*fade;
+        }
+        vec3 alpine=c*beam*(1.31+.57*twilight);
+        vec3 night=c*tint*(.25+.7*light);
+        c=mix(night,shade+alpine,daylight);
+        gl_FragColor=vec4(haze(c,p,dist),1.);
         #include <colorspace_fragment>
       }`
   })
@@ -232,24 +272,36 @@ export function lakeMaterial(uniforms){
         vec2 r=mat2(.86,.51,-.51,.86)*p;
         float swell=wash(r*vec2(.031,.123)-time*.104)-.5;
         float chop=(.47+.65*strength)*rip+.55*swell;
-        vec2 uv=gl_FragCoord.xy/size+vec2(.016,.083)*chop;
+        // Capillary ripples and longer cross-swell tilt the reflected view
+        // independently. Fade subpixel waves to a rough specular lobe.
+        float crossChop=wave(r*1.4-time*.34)-.5;
+        vec2 slope=vec2(chop+.35*crossChop,crossChop-.38*swell)*(.07+.18*strength);
+        vec2 uv=gl_FragCoord.xy/size+slope*vec2(.115,.49);
         vec3 ref=texture2D(reflection,uv).rgb;
         float bloom=wash(p*.0027+swell*.16);
-        vec3 c=mix(vec3(.004,.084,.26),vec3(.002,.395,.46),bloom);
+        vec3 c=mix(vec3(.004,.039,.105),vec3(.005,.205,.216),bloom);
         float shoal=wash(p*.017);
         float d=offshore*(.72+.56*shoal)+3.*chop;
-        c=mix(vec3(.013,.55+.13*shoal,.51),c,smoothstep(9.,122.,d));
-        c=mix(vec3(.17+.18*shoal,.79,.61),c,smoothstep(0.,30.,d));
+        c=mix(vec3(.014,.30+.08*shoal,.32),c,smoothstep(9.,122.,d));
+        c=mix(vec3(.08+.06*shoal,.29,.245),c,smoothstep(0.,30.,d));
         vec3 deep=mix(vec3(.009,.033,.094),vec3(.035,.116,.217),bloom);
         c=mix(c,mix(vec3(.083,.185,.202),deep,smoothstep(0.,92.,d)),winter);
-        float fresnel=pow(clamp(1.-eye.y,0.,1.),3.);
-        c*=tint*mix(vec3(1.),vec3(.46,.62,.79),daylight*(1.-sunlight));
-        c=mix(c,ref,(.16+.48*fresnel+.09*winter)*smoothstep(0.,28.,d));
-        c+=tint*vec3(.009,.044,.055)*(chop+.64*band(.19,chop));
-        // Broken lines of reflected sunlight and little wavelets at the bank.
-        float sun=pow(max(0.,dot(eye,sunDir*vec3(-1.,1.,-1.))),14.);
-        float sparkle=band(.42-.21*sun,chop);
-        c+=tint*sunlight*(daylight+twilight)*vec3(1.,.93,.67)*sparkle*(.63+sun)*(1.-.4*winter);
+        vec3 normal=normalize(vec3(slope.x,1.,slope.y));
+        float fresnel=.045+.88*pow(1.-clamp(dot(eye,normal),0.,1.),4.);
+        c*=mix(tint,vec3(.25,.35,.46)+.65*sunlight,daylight);
+        ref*=mix(vec3(.68,.79,.93),vec3(1.),sunlight);
+        c=mix(c,ref,(.22+.76*fresnel)*smoothstep(0.,26.,d));
+        // A long glancing path breaks into individual facets in the wind.
+        vec3 halfway=normalize(eye+sunDir);
+        float rough=.026+.045*strength+.045*smoothstep(500.,4000.,dist);
+        float variance=rough*rough;
+        float nh=clamp(dot(normal,halfway),0.,1.);
+        float slopeError=(1.-nh*nh)/variance;
+        float glitter=1./((1.+slopeError)*(1.+slopeError));
+        float streak=pow(max(0.,dot(normalize(eye.xz),-normalize(sunDir.xz))),60.);
+        glitter+=streak*twilight*(.022+.34*band(.16,chop+.36*crossChop));
+        float trail=pow(max(0.,dot(eye,sunDir*vec3(-1.,1.,-1.))),42.);
+        c+=directColor()*sunlight*daylight*(glitter*(2.3+7.*fresnel)+trail*(.12+.92*band(.17,chop)));
         float path=pow(max(0.,dot(eye,moonDir*vec3(-1.,1.,-1.))),90.);
         c+=vec3(.52,.69,1.)*moonlight*path*(.05+.9*band(.17,chop));
         if(rainArea.z>0.){

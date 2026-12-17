@@ -90,12 +90,17 @@ Open the clock and choose **Design weather**. The host can change the weather fo
 
 | Preset | What to look for |
 |---|---|
+| First light at Bellagio | Look east across the junction from 440 m. The early sun lights the upper cloud while mist clings to the shaded lake. |
+| Winter islands | At 1,780 m look northeast toward Monte Legnone. The inversion rises over 12 minutes and then breaks up. |
+| Sunbreak at Bellagio | Look southwest from just north of the point. The shower retreats up the lake over 22 minutes. |
 | Lake-wide fog | Look south from 1,000 m over Argegno. The shallow bank follows the lake into the distance. Set radius to zero for regional coverage on any layer. |
 | Autumn departure | Try October at dawn. Look down from Argegno for a shallow bank and gaps on the Brienno approach. The first bank lifts and thins over 30 minutes. |
 | Above the White Sea | Climb above the 1,200 m deck to see peaks and a second layer. |
 | Disappearing shoreline | Near Bellagio, the ceiling lowers to 160 m by minute six and opens by minute fourteen. |
 | Summer over the Grigne | Try July afternoon. Look east near Mandello for mountain caps, growing cumulus and moving shade. |
 | Passing shower | Follow a rain curtain down the Como arm. Rain fades out over 15 minutes. |
+
+Each of the first three named scenes above includes a photo from the simulator. Select **Match clock** to use that photo's date and time across the crew. This leaves position, altitude, camera and elapsed weather time unchanged. [Compare the original and revised rendering](scenery-previews/lighting.html) with a draggable divider.
 
 **Build a scenario.** Combine up to three layers. Pick the layer, set its type and adjust base, top, coverage and sight range. Under **Geographic extent**, drag from the centre of a bank to its edge on the map. Enter zero radius for regional cover. Under **Shape & motion**, set patch size, edge softness, top relief, turbulent detail and response to the wind. Use rain intensity on rain curtains. Raising the base lets rain end above the water.
 

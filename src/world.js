@@ -1,3 +1,4 @@
+import {scattering} from './optics.js'
 import {createClouds} from './clouds.js'
 import {weatherMaps} from './weatherMaps.js'
 import {starfield} from './starfield.js'
@@ -100,6 +101,27 @@ function hills(scene,water,light) {
   const limestone=['#aa9984','#e0c297','#867f77','#c4b092'].map(c=>new T.Color(c))
   const matrix=new T.Matrix4()
   const tiles=new Map()
+  // Store the local canopy height in a tile-aligned texture. Tree bases
+  // stay anchored as the sun turns and when the lake mirrors the slope.
+  function canopy(tile,trees){
+    const size=384,scale=size/2000
+    const heights=new Uint8Array(size*size)
+    for(const group of trees)for(const [e,n,,h] of group){
+      const x=(e-tile.x+1000)*scale-.5,y=(n-tile.n+1000)*scale-.5
+      const r=h*.38*scale
+      for(let j=Math.max(0,Math.ceil(y-r));j<=Math.min(size-1,y+r);j++){
+        for(let i=Math.max(0,Math.ceil(x-r));i<=Math.min(size-1,x+r);i++){
+          const weight=1-((i-x)**2+(j-y)**2)/(r*r)
+          const k=j*size+i
+          heights[k]=Math.max(heights[k],Math.round(weight*h*7))
+        }
+      }
+    }
+    const map=new T.DataTexture(heights,size,size,T.RedFormat)
+    map.minFilter=map.magFilter=T.LinearFilter
+    map.needsUpdate=true
+    return map
+  }
   function scatter(tile){
     const {x,n}=tile
     const random=randomSource(x*913+n+42)
@@ -116,6 +138,7 @@ function hills(scene,water,light) {
       const type=h<340&&random()>.36?1:0
       trees[type].push([e,y,h,12+random()*21,green[Math.floor(random()*green.length)]])
     }
+    tile.canopy=canopy(tile,trees)
     // Small groups of limestone outcrops at natural banks, clear of quays.
     const rocks=[]
     const {position,bank}=tile.mesh.geometry.attributes
@@ -170,7 +193,13 @@ function hills(scene,water,light) {
       lake=new T.Mesh(g,water.material)
       water.add(lake)
     }
-    return {mesh,lake,x,n}
+    const tile={mesh,lake,x,n}
+    mesh.onBeforeRender=()=>{
+      ground.uniforms.canopy.value=tile.canopy??null
+      ground.uniforms.tileCentre.value.set(x,n)
+      ground.uniformsNeedUpdate=true
+    }
+    return tile
   }
   return (east,north)=>{
     // Skip the branch vertices entirely while the summer canopy is full.
@@ -178,6 +207,7 @@ function hills(scene,water,light) {
     for(const [key,t] of tiles)if(Math.hypot(east-t.x,north-t.n)>14500){
       for(const m of [t.mesh,t.lake])if(m){m.removeFromParent();m.geometry.dispose()}
       for(const m of t.trees??[]){m.removeFromParent();m.dispose()}
+      t.canopy?.dispose()
       tiles.delete(key)
     }
     const i=Math.floor(east/2000),j=Math.floor(north/2000)
@@ -217,7 +247,7 @@ function lighting(scene,sun,ambient){
     light.winter.value=winter
     light.seasonTint.value.setRGB(1+spring*.19,1+spring*.18,1)
     mix(light.tint.value,0x080c18,0xffffff,0xff9868,a)
-    mix(scene.fog.color,0x0a101e,0xbdd9e8,0xf49a82,a)
+    mix(scene.fog.color,0x0a101e,0xbdd9e8,0x8591ab,a)
     // Low winter sun warms the peaks while most of the valley stays cool.
     light.tint.value.lerp(new T.Color(0xffdfcd),winter*twilight*.61)
     scene.fog.color.lerp(new T.Color(0xb6c6dd),winter*daylight*.68)
@@ -246,19 +276,11 @@ function atmosphere(scene,light) {
     varying vec3 look;
     void main(){look=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader:`${skyUniforms}
+    ${scattering}
     varying vec3 look;
     void main(){
       vec3 d=normalize(look);
-      float h=smoothstep(-0.05,0.37,pow(max(0.,d.y),0.67));
-      vec3 blue=mix(vec3(1.0,0.84,0.68),vec3(0.068,0.38,0.78),h);
-      float sun=max(0.,dot(d,sunDir));
-      blue=mix(blue,vec3(0.035,0.23,0.58),smoothstep(.25,.94,d.y));
-      blue=mix(blue,mix(vec3(.83,.85,.92),vec3(.107,.275,.545),smoothstep(0.,.42,d.y)),winter*.8);
-      vec3 night=mix(hazeColor,vec3(.0009,.0016,.0048)+moonlight*vec3(.005,.011,.031),h);
-      blue=mix(night,blue,daylight);
-      blue=mix(blue,hazeColor,(1.-h)*.87);
-      blue+=vec3(1.,.25,.06)*twilight*pow(sun,5.)*(1.-.9*h);
-      blue+=mix(vec3(1.,.39,.08),vec3(1.,.85,.54),daylight)*(.55*pow(sun,9.)+3.*pow(sun,240.)+smoothstep(.9998,.99995,sun))*min(1.,daylight+twilight);
+      vec3 blue=skyRadiance(d);
       // Intersect the apparent disk with a unit sphere. The true solar
       // direction sets the tilt and curvature of the illuminated limb.
       vec3 offset=(d-moonDir)/moonRadius;
@@ -442,8 +464,7 @@ export function createWorld(canvas,{preview=false}={}) {
     for(const t of tiles.values())for(const tree of t.trees??[])tree.visible=false
     reflect(renderer,camera,time,state.mission,air,fields)
     for(const t of tiles.values())for(const tree of t.trees??[])tree.visible=Math.hypot(t.x-east,t.n-north)<3700
-    if(fields.length)clouds(renderer,scene,camera,fields,time)
-    else renderer.render(scene,camera)
+    clouds(renderer,scene,camera,fields,time)
     if(port){
       altitude??=createAltitude()
       altitude(renderer,state,w,h,camera,sun,ambient)

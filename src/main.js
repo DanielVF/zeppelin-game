@@ -366,7 +366,10 @@ $('#conditions').onclick=()=>{
    }
  }
  if(mode==='guest')return
- $('#editWeather').onclick=()=>{dialog.close(); openWeather(state,w=>{if(mode!=='guest')act('weather',w)})}
+ $('#editWeather').onclick=()=>{
+   dialog.close()
+   openWeather(state,w=>{if(mode!=='guest')act('weather',w)},t=>{if(mode!=='guest')act('clock',t)})
+ }
  const date=$('#skyDate'),season=$('#yearSeason'),period=$('#period')
  const chosen=()=>preset(state.worldTime,'',period.value,date.value)
  function preview(){

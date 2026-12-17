@@ -1,3 +1,5 @@
+import {createFilm,scattering} from './optics.js'
+import {relief} from './landscape.js'
 import {weatherSampling} from './weatherSampling.js'
 import * as T from 'three'
 import {landmarks,terrainHeight} from './terrain.js'
@@ -69,9 +71,38 @@ const fieldUniforms=`
   uniform float elapsed,daylight,twilight,moonlight;
   uniform vec3 sunDir,moonDir,hazeColor,tint,origin;
   uniform mat4 unproject;`
+// Height of the shadow cast by the surrounding skyline. Cache it in
+// world coordinates so every sample along a ray can test the same ridges.
+const skyline=`
+ varying vec2 coord;
+ uniform vec3 sunDir;
+ uniform sampler2D relief;
+ uniform vec2 centre;
+ void main(){
+   vec2 p=centre+(coord-.5)*24000.;
+   float shade=-300.;
+   float d=60.;
+   for(int i=0;i<30;i++){
+     vec2 q=p+sunDir.xz*d;
+     float hill=texture2D(relief,(vec2(q.x,-q.y)+vec2(40050.,45150.))/80100.).r*3570.-198.;
+     shade=max(shade,hill-d*sunDir.y);
+     d=d*1.135+50.;
+   }
+   gl_FragColor=vec4((shade+300.)/3800.,0.,0.,1.);
+ }`
 const march=`
   ${depth}
   ${fieldUniforms}
+  uniform float winter;
+  ${scattering}
+  uniform sampler2D ridge;
+  uniform vec2 centre;
+  float mountainSun(vec3 p){
+    vec2 offset=(p.xz-centre)/24000.;
+    float shadow=texture2D(ridge,offset+.5).r*3800.-300.;
+    float inside=1.-smoothstep(.42,.5,max(abs(offset.x),abs(offset.y)));
+    return mix(1.,smoothstep(-38.,54.,p.y-shadow),inside);
+  }
   uniform highp sampler3D grain3;
   uniform vec2 drift[3],wind[3];
   uniform sampler2D lamps;
@@ -107,11 +138,12 @@ const march=`
     float steps=clamp(ceil((end-start)/max(5.,scale*.22)),10.,48.);
     float ds=(end-start)/steps;
     vec3 lamp=mix(moonDir,sunDir,smoothstep(.02,.35,daylight));
-    float glow=pow(max(0.,dot(ray,lamp)),9.);
-    vec3 beam=mix(vec3(.11,.16,.26)*moonlight,vec3(1.,.96,.88),daylight);
-    beam=mix(beam,vec3(1.,.42,.12),twilight*.81);
+    float mu=max(0.,dot(ray,lamp));
+    float glow=.055/(1.065-mu)+.006/(1.006-mu);
+    vec3 beam=mix(vec3(.09,.14,.24)*moonlight,directColor(),daylight);
     vec3 ambient=mix(vec3(.001,.002,.005)+vec3(.014,.023,.043)*moonlight,
-                     vec3(.27,.345,.45),daylight);
+                     mix(vec3(.235,.32,.47),vec3(.067,.126,.263),twilight),daylight);
+    vec3 distant=horizonColor(ray);
     bool raining=region[i].w>0.;
     if(raining&&start<14.){
       vec2 local=(origin.xz*vec2(1.,-1.)-source)/span+.5;
@@ -129,54 +161,76 @@ const march=`
       if(float(k)>=steps||result.a<.008)break;
       // Quadratic spacing near the eye resolves ropes inside a deep bank.
       float fraction=(float(k)+jitter)/steps;
-      float dist=start+(end-start)*fraction*fraction;
-      float segment=ds*(2.*float(k)+1.)/steps;
+      float curve=1.-smoothstep(0.,450.,start);
+      float dist=start+(end-start)*mix(fraction,fraction*fraction,curve);
+      float segment=ds*mix(1.,(2.*float(k)+1.)/steps,curve);
       vec3 p=origin+ray*dist;
       vec2 point=p.xz*vec2(1.,-1.);
       vec3 profile=weatherColumn(field,wide,region[i].xyz,farRegion[i],point);
       float height=(profile.g-profile.r)*thickness;
       if(profile.b<.001||height<=0.)continue;
       float h=(p.y-slab[i].x-profile.r*thickness)/height;
-      if(h<=0.||h>=1.)continue;
+      if(h<-.13||h>1.13)continue;
 
       vec3 q=(p-vec3(drift[i].x,0.,-drift[i].y))/scale;
       q.y*=1.6;
       float billow=grain(q);
       float curl=grain(q.zxy*2.8+vec3(.008,-.013,.021)*elapsed);
       float wisp=grain(q.yzx*8.3+vec3(-.016,.042,-.026)*elapsed);
-      float turbulence=detail*(billow+.48*curl+.24*wisp);
-      float edge=smoothstep(0.,.10,min(h,1.-h)+turbulence*.16);
+      float turbulence=detail*(billow+.53*curl+.29*wisp);
+      float ridges=grain(q*1.68+vec3(curl,billow,wisp)*.85);
+      turbulence+=detail*(.52*ridges+.22*grain(q*4.6+ridges));
+      float edge=smoothstep(0.,.10,min(h,1.-h)+turbulence*.21);
       if(raining){
         // Long wind-slanted bands under the ceiling. The shared field
         // already contains the authored precipitation strength.
         vec2 slant=p.xz+wind[i]*(p.y/7.)-drift[i]*vec2(1.,-1.);
         vec3 shaft=vec3(slant/(scale*.38),(p.y+7.*elapsed)/420.);
-        turbulence=detail*(.7*grain(shaft)+.34*grain(shaft*vec3(4.,4.,1.)));
+        turbulence=detail*(1.25*grain(shaft)+.62*grain(shaft*vec3(4.,4.,1.))
+                      +.65*grain(shaft*vec3(.26,.26,.15)));
         edge=smoothstep(0.,.10,min(h,1.-h));
       }
       float density=clamp(profile.b*(1.+turbulence),0.,1.)*edge;
       float optical=density*slab[i].z*segment;
       if(optical<.0001)continue;
 
-      // Short look towards the light for silver edges and shaded troughs.
-      float reach=min(height*.53,scale);
-      vec2 towards=point+lamp.xz*vec2(1.,-1.)*reach;
-      vec3 neighbour=weatherColumn(field,wide,region[i].xyz,farRegion[i],towards);
-      float overhead=max(0.,slab[i].x+neighbour.g*thickness-p.y-lamp.y*reach);
-      float depthSun=overhead*neighbour.b*slab[i].z;
-      float relief=detail*(billow-grain(q+lamp*.7));
-      float lit=clamp(exp(-depthSun*.78)*.76+relief*.76+turbulence*.28,0.,1.);
-      vec3 light=ambient*(.66+.42*h)+beam*(.065+.49*lit+.26*glow*(.25+lit));
+      // Two probes along the light path. The first resolves the side
+      // of a billow, the second looks for larger banks blocking the sun.
+      float reach=min(height*.34,scale*.74);
+      vec2 along=lamp.xz*vec2(1.,-1.);
+      vec3 neighbour=weatherColumn(field,wide,region[i].xyz,farRegion[i],point+along*reach);
+      vec3 bank=weatherColumn(field,wide,region[i].xyz,farRegion[i],point+along*reach*3.8);
+      vec3 delta=lamp*vec3(1.,1.6,1.)*(reach/scale);
+      float next=grain(q+delta)+.44*grain((q+delta).zxy*2.8+vec3(.008,-.013,.021)*elapsed);
+      float overhead=slab[i].x+neighbour.g*thickness-p.y-lamp.y*reach;
+      float nearDepth=max(0.,overhead+height*.18*next*detail)*neighbour.b;
+      float farDepth=max(0.,slab[i].x+bank.g*thickness-p.y-lamp.y*reach*3.8)*bank.b;
+      float opticalSun=(nearDepth*.78+farDepth*.34)*slab[i].z;
+      float slopeLight=clamp(.58+detail*(turbulence-next)*.83,.08,1.);
+      float direct=exp(-opticalSun*1.18)*(.15+1.06*slopeLight);
+      float bounce=.105*exp(-opticalSun*.25);
+      float sunlit=mix(1.,mountainSun(p),smoothstep(0.,.06,sunDir.y));
+      float rim=pow(1.-density,2.)*glow;
+      vec3 light=ambient*(.34+.68*h+.27*turbulence);
+      light+=beam*sunlit*(bounce+direct*(.49+glow*.58)+rim*.57);
+      // Sky bounce in sheltered low fog is strongest on the upper
+      // surface facing the bright edge of the sky.
+      float lowMist=1.-smoothstep(170.,700.,slab[i].y);
+      light+=lowMist*twilight*daylight*(.42+.58*h)*
+        (vec3(.084,.072,.052)+vec3(.62,.32,.105)*glow*(.36+.64*slopeLight));
       if(raining){
-        light=ambient*vec3(.58,.64,.70)*(.98-.37*h+turbulence*.33)
-             +beam*(.018+.14*glow+.08*lit);
+        float curtains=grain(vec3((p.xz+wind[i]*p.y/7.)/225.,elapsed*.005))+.5;
+        float shaft=grain(vec3((p.xz+wind[i]*p.y/7.)/85.,elapsed*.009));
+        light=ambient*vec3(.48,.60,.74)*max(.08,.38-.19*h+turbulence*.48+.81*curtains+.43*shaft)
+             +beam*(.012+.06*glow+.16*direct)*sunlit;
       }
       if(occupancy>0.){
         vec2 city=texture2D(lamps,(p.xz*vec2(1.,-1.)+vec2(40000.,45100.))/80000.).rg;
         float rise=abs(p.y-city.g*2040.);
         light+=vec3(.052,.022,.007)*city.r*occupancy*exp(-rise/180.);
       }
-      light=mix(light,hazeColor,.68*smoothstep(1600.,11200.,dist));
+      light=mix(light,distant,.64*smoothstep(2400.,14700.,dist));
+      light=mix(light,skyRadiance(ray),smoothstep(14000.,24700.,dist));
       float absorbed=1.-exp(-optical);
       result.rgb+=result.a*absorbed*light;
       result.a*=1.-absorbed;
@@ -197,8 +251,21 @@ const march=`
       if(count>1)layer(bank1,far1,1,ray,limit,jitter,c);
       layer(bank0,far0,0,ray,limit,jitter,c);
     }
+    // Shafts of sunlight in the intervening aerosol layer. Estimate the
+    // lit fraction along the view ray, terminating at the actual surface.
+    float alignment=max(dot(sunDir,ray),0.);
+    if(sunDir.y>.005&&alignment>.25&&origin.y>0.&&limit>80.){
+      float path=min(limit,7800.);
+      float scatter=0.;
+      for(int j=0;j<8;j++){
+        vec3 x=origin+ray*(path*(float(j)+jitter)/8.);
+        scatter+=mountainSun(x)*exp(-max(x.y,0.)*.00079);
+      }
+      float phase=.019/(1.066-alignment);
+      c.rgb+=directColor()*phase*scatter*(path/30000.)*daylight*c.a;
+    }
     // Preserve dark moonlit gradients in an 8-bit target.
-    gl_FragColor=vec4(sqrt(c.rgb),c.a);
+    gl_FragColor=vec4(sqrt(max(c.rgb,vec3(0.))*.25),c.a);
   }`
 
 const composite=`
@@ -235,7 +302,7 @@ const composite=`
     if(count>2)tau+=shade(bank2,far2,2,point,lamp);
     float diffuse=1.-smoothstep(1800.,11000.,length(offset));
     float dim=strength*diffuse*(1.-exp(-tau));
-    return color*mix(vec3(1.),vec3(.44,.54,.69),dim);
+    return color*mix(vec3(1.),vec3(.265,.37,.52),dim);
   }
   void main(){
     vec2 cell=coord*grid-.5;
@@ -249,7 +316,7 @@ const composite=`
       float dz=abs(eyeDepth(uv)-z)/max(2.,z*.08);
       float weight=f.x*f.y/(1.+dz*dz);
       vec4 sampleCloud=texture2D(volume,uv);
-      sampleCloud.rgb*=sampleCloud.rgb;
+      sampleCloud.rgb*=4.*sampleCloud.rgb;
       sum+=weight*sampleCloud;
       total+=weight;
     }
@@ -260,6 +327,8 @@ const composite=`
   }`
 
 export function createClouds(light){
+  const horizon=new T.WebGLRenderTarget(320,320,{format:T.RedFormat,depthBuffer:false})
+  let lastSun
   const opaque=new T.WebGLRenderTarget(1,1,{
     colorSpace:T.SRGBColorSpace,depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType)
   })
@@ -268,6 +337,7 @@ export function createClouds(light){
   })
   const vectors=Type=>({value:Array.from({length:3},()=>new Type())})
   const u={
+    centre:{value:new T.Vector2()},relief:{value:relief},ridge:{value:horizon.texture},
     ...light,sceneDepth:{value:opaque.depthTexture},planes:{value:new T.Vector2()},
     sceneColor:{value:opaque.texture},volume:{value:volume.texture},grid:{value:new T.Vector2()},
     origin:{value:new T.Vector3()},unproject:{value:new T.Matrix4()},grain3:{value:cloudNoise()},
@@ -285,13 +355,34 @@ export function createClouds(light){
     mesh.frustumCulled=false
     return mesh
   }
-  const clouds=pass(march),resolve=pass(composite)
+  const clouds=pass(march),resolve=pass(composite),bake=pass(skyline)
+  let film
   const flat=new T.OrthographicCamera()
   const size=new T.Vector2()
   return (renderer,scene,camera,fields,time,mirror=null)=>{
     if(mirror)size.set(mirror.width,mirror.height)
     else renderer.getDrawingBufferSize(size)
     const scale=mirror?.5:Math.min(1,Math.sqrt(420000/(size.x*size.y)))
+    const hdr=renderer.extensions.has('EXT_color_buffer_float')
+    if(hdr){
+      opaque.texture.type=T.HalfFloatType
+      opaque.texture.colorSpace=T.LinearSRGBColorSpace
+    }
+    if(!mirror)film??=createFilm(light,quad)
+    if(!fields.length){
+      film.begin(renderer,size.x,size.y,opaque.texture.type)
+      renderer.render(scene,camera)
+      film.finish(renderer)
+      return
+    }
+    const x=Math.round(camera.position.x/375)*375,z=Math.round(camera.position.z/375)*375
+    const stamp=[x,z,Math.floor(fields[0].air.second/10)].join()
+    if(stamp!==lastSun){
+      u.centre.value.set(x,z)
+      renderer.setRenderTarget(horizon)
+      renderer.render(bake,flat)
+      lastSun=stamp
+    }
     opaque.setSize(size.x,size.y)
     volume.setSize(Math.max(1,Math.floor(size.x*scale)),Math.max(1,Math.floor(size.y*scale)))
     u.grid.value.set(volume.width,volume.height)
@@ -323,7 +414,9 @@ export function createClouds(light){
     }
     renderer.setRenderTarget(volume)
     renderer.render(clouds,flat)
-    renderer.setRenderTarget(mirror)
+    if(mirror)renderer.setRenderTarget(mirror)
+    else film.begin(renderer,size.x,size.y,opaque.texture.type)
     renderer.render(resolve,flat)
+    if(!mirror)film.finish(renderer)
   }
 }

@@ -21,3 +21,6 @@
 #wx-body input[type=range]{padding:0;margin:0;cursor:pointer}
 #wx-body canvas{display:block;width:100%;background:#253c3d;border-radius:6px;cursor:crosshair;touch-action:none}
 #wx-body .wx-control[hidden]{display:none}
+#wx-photo img{display:block;width:100%;border-radius:5px}
+#wx-photo .wx-line{justify-content:space-between;margin-top:6px}
+#wx-photo button{color:var(--gold)}

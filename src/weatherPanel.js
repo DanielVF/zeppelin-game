@@ -1,3 +1,9 @@
+import {views} from './weatherScenes/views.js'
+import {conditions} from './conditions.js'
+import golden from '../scenery-previews/golden-after.jpg'
+import alpine from '../scenery-previews/alpine-after.jpg'
+import squall from '../scenery-previews/squall-after.jpg'
+const photos={golden,alpine,squall}
 import './weatherPanel.css'
 import {kinds,parameters,environment,presets,layer,scenario,validWeather,interpolate} from './weather.js'
 import {lakes,tracks} from './terrain.js'
@@ -49,7 +55,7 @@ function map(canvas,l){
  ctx.fillRect(316+l.east/100,306-l.north/100,8,8)
 }
 
-export function openWeather(state,apply){
+export function openWeather(state,apply,setClock){
  document.getElementById('weatherPanel')?.remove()
  const box=document.createElement('aside')
  box.id='weatherPanel'
@@ -59,6 +65,9 @@ export function openWeather(state,apply){
  <button id="wx-fold" aria-expanded="true">Fold</button><button id="wx-close">Close</button></div>
  <div id="wx-body">
  <select id="wx-presets" aria-label="Weather preset"><option value="" disabled>Current weather</option></select>
+ <section id="wx-photo" hidden>
+ <img alt=""><div class="wx-line"><small></small><button id="wx-match">Match clock</button></div>
+ </section>
  <div class="wx-line"><input id="wx-name" placeholder="Local preset name" aria-label="Local preset name" maxlength="40"><button id="wx-save">Save</button><button id="wx-delete">Delete</button></div>
  <small id="wx-message" role="status">Edits apply live for the whole crew.</small>
  <details id="wx-air"><summary>Atmosphere</summary>${rows(Object.keys(environment),environment)}</details>
@@ -87,13 +96,29 @@ export function openWeather(state,apply){
    if(typeof name==='string'&&validWeather(value))saves.set(name,value)
  }catch{note('Local presets unavailable.')}
  const menu=get('presets')
+ function photo(id){
+  const section=get('photo')
+  section.hidden=!Object.hasOwn(views,id)
+  if(section.hidden)return
+  const {time,eye}=views[id],{date,clock}=conditions(time)
+  section.querySelector('img').src=photos[id]
+  section.querySelector('img').alt=presets[id][0]
+  section.querySelector('small').textContent=date+' · '+clock.slice(0,5)+' · '+eye[2]+' m'
+  get('match').onclick=()=>{
+   setClock(time)
+   note('Crew clock set to the photo. Flight position and elapsed time are unchanged.')
+  }
+ }
  function options(){
+  photo(null)
   menu.length=1
   for(const [id,[title]] of Object.entries(presets))menu.add(new Option(title,id))
   for(const name of saves.keys())menu.add(new Option('Saved · '+name,'@'+name))
   menu.value=''
  }
  options()
+ const matching=Object.keys(views).find(id=>JSON.stringify(scenario(id))===JSON.stringify(weather))
+ if(matching){menu.value=matching;photo(matching)}
  for(const kind of kinds)get('kind').add(new Option(titles[kind],kind))
  const current=()=>weather.layers[index]
  const values=()=>frame?interpolate(current(),current().keys[frame-1].at):current()
@@ -140,6 +165,7 @@ export function openWeather(state,apply){
    note('Check key times and keep tops at least 10 m above bases.')
   }else{
    menu.value=''
+   photo(null)
    note('Applied to the whole crew.')
    apply(structuredClone(weather))
   }
@@ -148,6 +174,7 @@ export function openWeather(state,apply){
  }
  menu.onchange=()=>{
   const id=menu.value
+  photo(id)
   const custom=id.startsWith('@')
   weather=custom?structuredClone(saves.get(id.slice(1))):scenario(id)
   index=frame=0

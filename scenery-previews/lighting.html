@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Light over Lake Como · Meridian</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;padding:36px 4vw 55px;max-width:1100px;background:#0d1b24;color:#fdf3de;font:16px/1.5 system-ui,sans-serif}
+header,nav,footer{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+header{justify-content:space-between;border-bottom:1px solid #32414b;padding-bottom:16px}
+small,header{letter-spacing:.16em;text-transform:uppercase;color:#d5b782;font-size:12px}
+h1,h2{margin:0;font:normal clamp(28px,4vw,49px)/1.2 Georgia,serif}
+h2{font-size:26px}
+p{color:#c0cdd4;margin:8px 0 12px}
+nav{margin:18px 0 12px;gap:6px}
+button{cursor:pointer;background:#182d39;border:1px solid #364d59;border-radius:4px;font:inherit;color:inherit;padding:7px 14px}
+button[aria-pressed=true]{background:#f5d49d;color:#0d1b24}
+figure{position:relative;margin:0;aspect-ratio:16/9;--cut:29%;overflow:hidden;border-radius:5px}
+figure img{position:absolute;inset:0;width:100%;height:100%}
+#before{clip-path:inset(0 calc(100% - var(--cut)) 0 0)}
+#bar{position:absolute;top:0;bottom:0;left:var(--cut);width:2px;background:white;box-shadow:0 0 4px #0008}
+#bar:after{content:'↔';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:#fff;border-radius:50%;color:#162637;width:34px;line-height:34px;text-align:center}
+input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:ew-resize;touch-action:none}
+figure:focus-within{outline:2px solid #ebc47d}
+b{position:absolute;top:12px;left:12px;background:#0c1726bd;border-radius:3px;padding:4px 10px;font-size:12px;pointer-events:none}
+b+b{left:auto;right:12px}
+article{display:grid;grid-template-columns:1fr 1.45fr;gap:24px;margin-top:20px}
+footer{border-top:1px solid #32414b;margin-top:16px;padding-top:12px}
+a{color:#eccb94}
+@media(max-width:680px){article{display:block}button{font-size:14px;padding:5px 10px}body{padding-top:18px}}
+</style>
+<header>Meridian · Flight studies <span>Lake Como / 2026</span></header>
+<section>
+<nav aria-label="Scene"><button>First light</button><button>Winter islands</button><button>Sunbreak</button></nav>
+<figure>
+<img id="after" alt="Revised rendering"><img id="before" alt="Original rendering">
+<div id="bar"></div><b>Before</b><b>After</b>
+<input type="range" min="0" max="100" value="29" aria-label="Reveal original rendering">
+</figure>
+<p>Drag across the image to compare. Both captures use the same camera, time, weather and terrain.</p>
+<article>
+<div><h2></h2><p id="location"></p><a id="original">Original JPEG</a> · <a id="revised">Revised JPEG</a></div>
+<div><small>What changed</small><p id="analysis"></p><small>Look closely</small><p id="detail"></p></div>
+</article>
+</section>
+<footer><a href="clear-after.jpg">Clear morning</a><a href="night-after.jpg">Moonlit lake</a></footer>
+<script>
+const scenes=[
+ ['golden','First light at Bellagio','21 June · 06:16 CEST · 440 m',
+ 'The old sunrise washed the shaded shore and the distant ridges in the same pink. Tracking which parts of the valley lie in mountain shadow lets the low mist stay cool while the upper cloud catches amber light.',
+ 'Follow the broken reflection below the sun, then trace the separate ridges to the right. The bright sky remains the focus.'],
+ ['alpine','Winter islands','15 January · 16:20 CET · 1,780 m',
+ 'The pale snow and the cloud sea used to merge. Slope lighting and exposed rock give the peak a harder contour. Shadows within the cloud layer soften the transition to the foreground.',
+ 'Compare the folds beneath the summit with the hollow behind the first ridge. The same low sun reveals two different surfaces.'],
+ ['squall','Sunbreak at Bellagio','20 August · 19:18 CEST · 210 m',
+ 'The shower used to read as a grey surface. Vertical bands of falling water now filter a darker sky. Wind breaks up reflections while sunlit openings remain visible on the opposite shore.',
+ 'Follow the far shore as it fades behind rain. The next improvement would be greater separation of the individual shafts in the darkest part of the curtain.']
+]
+const el=id=>document.getElementById(id)
+const buttons=document.querySelectorAll('button')
+function choose(i){
+ const [key,name,place,change,detail]=scenes[i]
+ buttons.forEach((b,j)=>b.setAttribute('aria-pressed',j===i))
+ document.querySelector('h2').textContent=name
+ el('location').textContent=place
+ el('analysis').textContent=change
+ el('detail').textContent=detail
+ el('original').href=el('before').src=key+'-before.jpg'
+ el('revised').href=el('after').src=key+'-after.jpg'
+}
+buttons.forEach((button,i)=>button.onclick=()=>choose(i))
+const slider=document.querySelector('input')
+slider.oninput=()=>slider.parentNode.style.setProperty('--cut',slider.value+'%')
+choose(0)
+</script>
+</html>
