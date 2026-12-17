@@ -220,7 +220,23 @@ export function initChart(element, send, view) {
     map.dataset.tool=name
     for(const button of element.querySelectorAll('button[data-tool]'))button.setAttribute('aria-pressed',button.dataset.tool===name)
   }
-  const desk=instruments(element,view,choose)
+  // Keep completed marks in chart order across both station and sight changes.
+  const marks=new Set()
+  function show(visible){
+    if(visible===!element.hidden)return
+    if(!visible&&drag){
+      const id=drag.id
+      if(drag.mark)commit(drag.last)
+      finish()
+      if(map.hasPointerCapture(id))map.releasePointerCapture(id)
+    }
+    element.hidden=!visible
+    if(visible){
+      ink.replaceChildren(...marks)
+      fit()
+    }
+  }
+  const desk=instruments(element,view,choose,show)
   for(const button of element.querySelectorAll('button[data-tool]'))button.onclick=()=>choose(tool===button.dataset.tool?'':button.dataset.tool)
   function fit(){
     if(!map.clientHeight)return
@@ -281,7 +297,7 @@ export function initChart(element, send, view) {
   function local(p){return [(p.x-offset.x)/zoom,(p.y-offset.y)/zoom]}
   function erase(e){
     const mark=document.elementFromPoint(e.clientX,e.clientY)?.closest('.ink > g')
-    if(mark)mark.remove()
+    if(marks.delete(mark))mark.remove()
   }
   function plot(point){
     const [x,y]=local(point)
@@ -350,7 +366,10 @@ export function initChart(element, send, view) {
     if(drag.mode==='Eraser')return erase(e)
     const point=pointer(e)
     if(drag.mode==='Timestamp')return
-    if(drag.mode)return plot(point)
+    if(drag.mode){
+      drag.last=point
+      return plot(point)
+    }
     if(Math.hypot(point.x-drag.start.x,point.y-drag.start.y)>3)drag.moved=true
     if(drag.moved)pan(point.x-drag.last.x,point.y-drag.last.y)
     drag.last=point
@@ -363,25 +382,31 @@ export function initChart(element, send, view) {
   map.onpointerup=e=>{
     if(drag?.id!==e.pointerId)return
     const point=pointer(e)
+    if(drag.mode)commit(point)
+    else if(!drag.temporary&&!drag.moved&&e.button===0)place(point.x,point.y)
+    finish()
+  }
+  function commit(point){
     if(drag.mode==='Timestamp'){
       const mark=document.createElementNS(map.namespaceURI,'g')
       mark.setAttribute('transform',`translate(${drag.a} ${drag.b}) scale(${1/zoom})`)
       mark.innerHTML=`<circle r="1.6" fill="#283247" pointer-events="all"/>
         <text x="5" y="-6" font-size="10">${drag.stamp}</text>`
       ink.append(mark)
+      marks.add(mark)
     }else if(drag.mode==='Bearing'&&Math.hypot(point.x-drag.start.x,point.y-drag.start.y)<2){
       drag.mark.remove()
     }else if(drag.mark){
       drag.done=true
-      plot(point)
+      if(point!==drag.last||drag.mode==='Dividers')plot(point)
       // A wider invisible stroke keeps thin marks easy to erase at any zoom.
       const hit=drag.mark.firstChild.cloneNode()
       hit.setAttribute('stroke','transparent')
       hit.setAttribute('stroke-width','14')
       hit.setAttribute('vector-effect','non-scaling-stroke')
       drag.mark.append(hit)
-    }else if(!drag.mode&&!drag.temporary&&!drag.moved&&e.button===0)place(point.x,point.y)
-    finish()
+      marks.add(drag.mark)
+    }
   }
   map.onlostpointercapture=e=>{
     if(drag?.id!==e.pointerId)return
@@ -438,5 +463,5 @@ export function initChart(element, send, view) {
     if (Number.isFinite(state.proposal)) notes.push('Shared course ' + bearing(state.proposal));
     reading.textContent = notes.join(' · ') || 'Sight two landmarks to plot a fix.';
   };
-  return Object.assign(update,{leave:desk.leave,sight:desk.sight})
+  return Object.assign(update,{show,leave:desk.leave,sight:desk.sight})
 }

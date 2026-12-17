@@ -19,20 +19,24 @@ function pigment(){
 const grain=pigment()
 const paint=`
   uniform sampler2D grain;
+  uniform vec3 sunDir,hazeColor,tint,seasonTint;
+  uniform float snowline,daylight,twilight,moonlight,winter;
+  uniform vec3 moonDir;
   float wash(vec2 p){return texture2D(grain,p/256.).r;}
   float band(float edge,float x){
     float w=.025+fwidth(x)*.55;
     return smoothstep(edge-w,edge+w,x);
   }
   vec3 haze(vec3 c,float dist){
-    vec3 air=mix(vec3(.33,.46,.78),vec3(.65,.8,.91),smoothstep(1800.,8700.,dist));
-    return mix(c,air,1.-exp(-dist*(.000041+dist*.000000024)));
+    vec3 air=mix(hazeColor*vec3(.54,.66,.94),hazeColor,smoothstep(1800.,8700.,dist));
+    float extinction=dist*(.000041+dist*.000000024);
+    return mix(c,air,1.-exp(-extinction*(1.-winter*.28)));
   }
 `
 
-export function hillsideMaterial(){
+export function hillsideMaterial(light){
   return new T.ShaderMaterial({
-    uniforms:{grain:{value:grain}},side:T.DoubleSide,
+    uniforms:{...light,grain:{value:grain}},side:T.DoubleSide,
     vertexShader:`
       #include <clipping_planes_pars_vertex>
       attribute float bank,street;
@@ -51,6 +55,7 @@ export function hillsideMaterial(){
       #include <clipping_planes_pars_fragment>
       varying vec3 p,N;
       varying vec2 zone;
+      uniform float autumn;
       ${paint}
       void main(){
         #include <clipping_planes_fragment>
@@ -64,18 +69,56 @@ export function hillsideMaterial(){
         float grove=wash(q*.014+brush*.43);
         float field=wash(q*.0046+grove*.32);
         float patchwork=.52*field+.31*grove+.12*brush+.05*fleck;
-        float sun=dot(n,normalize(vec3(1.,.86,.3)))+.14*(grove-.5);
+        float sun=dot(n,mix(moonDir,sunDir,smoothstep(.0,.35,daylight)))+.14*(grove-.5);
         float light=.58*smoothstep(-.22,.98,sun)+.24*band(.32,sun)+.18*band(.7,sun);
 
         // Citrus meadows, olive groves and cool cypress woods.
         vec3 grass=mix(vec3(.30,.49,.085),vec3(.82,.73,.19),band(.64,1.-field));
         vec3 woods=mix(vec3(.115,.32,.071),vec3(.012,.145,.092),band(.55,patchwork));
         vec3 c=mix(grass,woods,band(.43,patchwork+.14*(1.-n.y)));
+        c*=seasonTint;
+        // Project across the contours to avoid streaks on steep slopes.
+        float seasonal=max(autumn,winter);
+        if(seasonal>0.){
+          vec3 axis=n*n;
+          float tuft=dot(axis,vec3(wash(p.zy*.145),wash(p.xz*.145),wash(p.xy*.145)));
+          float stand=dot(axis,vec3(wash(p.zy*.042),wash(p.xz*.042),wash(p.xy*.042)));
+          float crown=.32*stand+.58*tuft+.10*fleck;
+          float mixed=.25*patchwork+.2*wash(p.xz*.014)+.34*stand+.21*tuft;
+          float conifer=smoothstep(.5,.67,mixed+.075*smoothstep(650.,1350.,p.y));
+          float forest=smoothstep(.36,.45,mixed+.12*(1.-n.y));
+          if(autumn>0.){
+            float turn=.46*wash(p.xz*.01)+.32*stand+.22*tuft;
+            vec3 meadow=mix(vec3(.09,.16,.034),vec3(.35,.30,.087),smoothstep(.24,.69,field+.22*(grove-.5)));
+            vec3 leaves=mix(vec3(.062,.106,.024),vec3(.43,.205,.024),smoothstep(.34,.54,turn));
+            leaves=mix(leaves,vec3(.236,.054,.014),smoothstep(.53,.70,turn));
+            vec3 fall=mix(meadow,mix(leaves,vec3(.021,.078,.049),conifer),forest);
+            c=mix(c,fall*(.23+1.48*crown),autumn);
+          }
+          // Brown deciduous woodland, straw meadows and sheltered green gardens.
+          vec3 dry=mix(vec3(.126,.164,.049),vec3(.36,.27,.156),smoothstep(75.,420.,p.y));
+          vec3 bare=mix(vec3(.059,.041,.035),vec3(.26,.176,.121),smoothstep(.23,.76,stand));
+          float garden=(1.-smoothstep(50.,300.,p.y))*smoothstep(.39,.61,.55*field+.45*stand);
+          vec3 pine=vec3(.022,.062,.034);
+          vec3 cold=mix(dry,mix(bare,pine,conifer),forest);
+          cold=mix(cold,mix(pine,dry,stand),garden*.78);
+          c=mix(c,cold*(.24+1.47*crown),winter);
+          brush=mix(brush,tuft,seasonal);
+          grove=mix(grove,stand,seasonal);
+        }
         float high=p.y+220.*(field-.5)+100.*(grove-.5);
-        float cliff=band(.36,1.-n.y+.15*(brush-.5)+.18*(grove-.5));
+        float slope=1.-mix(n.y,normalize(N).y,.8*seasonal);
+        float cliff=band(.36+.037*seasonal,slope+.15*(brush-.5)+.18*(grove-.5));
         vec3 stone=mix(vec3(.32,.30,.29),vec3(.74,.60,.43),band(.49,grove*.65+brush*.35));
+        stone=mix(stone,vec3(.24,.222,.21)*(.6+.8*grove),winter);
         c=mix(c,stone,max(cliff,smoothstep(1320.,1580.,high)));
-        c=mix(c,vec3(1.,.96,.81),band(1.86,high*.001+.44*(n.y-.8)));
+        // Snow lingers on north faces and shelves. Break up the lower edge
+        // with exposed ridges and smaller patches between the trees.
+        float height=high+440.*(n.y-.8)-snowline;
+        float drift=height+38.-155.*n.z+320.*(grove-.5)+265.*(brush-.5);
+        float cover=smoothstep(-145.,145.,drift)*(1.-smoothstep(.31,.61,slope+.13*(grove-.5)));
+        float snow=mix(band(0.,height*.001),cover,winter);
+        c=mix(c,vec3(.94,.97,1.),snow);
         c=mix(c,vec3(.74,.49,.275),smoothstep(.2,.77,zone.y));
         // Measure along the slope so a steep headland gets a narrow ledge.
         float rim=zone.x/max(.22,n.y)+11.*(brush-.5)+5.*(fleck-.5);
@@ -84,8 +127,11 @@ export function hillsideMaterial(){
         c=mix(stone*vec3(1.22,1.09,.91),c,smoothstep(1.,7.+17.*grove,rim));
         c*=.80+.24*brush+.16*fleck;
         vec3 shade=c*vec3(.24,.46,.62)+vec3(.013,.038,.072);
+        shade=mix(shade,c*vec3(.38,.44,.53)+vec3(.009,.019,.031),autumn);
+        vec3 shadow=mix(c*vec3(.34,.405,.49)+vec3(.009,.016,.029),vec3(.41,.535,.73)*(.91+.18*brush),snow);
+        shade=mix(shade,shadow,winter);
         c=mix(shade,c*vec3(1.15,1.04,.91),light);
-        gl_FragColor=vec4(haze(c,dist),1.);
+        gl_FragColor=vec4(haze(c*tint,dist),1.);
         #include <colorspace_fragment>
       }`
   })
@@ -139,17 +185,22 @@ export function lakeMaterial(uniforms){
         float d=offshore*(.72+.56*shoal)+3.*chop;
         c=mix(vec3(.013,.55+.13*shoal,.51),c,smoothstep(9.,122.,d));
         c=mix(vec3(.17+.18*shoal,.79,.61),c,smoothstep(0.,30.,d));
+        vec3 deep=mix(vec3(.009,.033,.094),vec3(.035,.116,.217),bloom);
+        c=mix(c,mix(vec3(.083,.185,.202),deep,smoothstep(0.,92.,d)),winter);
         float fresnel=pow(clamp(1.-eye.y,0.,1.),3.);
-        c=mix(c,ref,(.16+.48*fresnel)*smoothstep(0.,28.,d));
-        c+=vec3(.009,.044,.055)*(chop+.64*band(.19,chop));
+        c*=tint;
+        c=mix(c,ref,(.16+.48*fresnel+.09*winter)*smoothstep(0.,28.,d));
+        c+=tint*vec3(.009,.044,.055)*(chop+.64*band(.19,chop));
         // Broken lines of reflected sunlight and little wavelets at the bank.
-        float sun=pow(max(0.,dot(eye,normalize(vec3(-1.,.55,-.3)))),14.);
+        float sun=pow(max(0.,dot(eye,sunDir*vec3(-1.,1.,-1.))),14.);
         float sparkle=band(.42-.21*sun,chop);
-        c+=vec3(1.,.93,.67)*sparkle*(.63+sun);
+        c+=tint*(daylight+twilight)*vec3(1.,.93,.67)*sparkle*(.63+sun)*(1.-.4*winter);
+        float path=pow(max(0.,dot(eye,moonDir*vec3(-1.,1.,-1.))),90.);
+        c+=vec3(.52,.69,1.)*moonlight*path*(.05+.9*band(.17,chop));
         float lap=offshore+1.3*swell+.48*sin(time*1.6+p.x*.13+p.y*.17);
         float lace=1.-smoothstep(.3,1.7+fwidth(lap),abs(lap-1.25));
         lace+=.64*(1.-smoothstep(.0,1.3+fwidth(lap),abs(lap-5.)))*band(.09,chop);
-        c=mix(c,vec3(.88,1.,.9),lace*(.25+.65*wash(p*.072)));
+        c=mix(c,tint*vec3(.88,1.,.9),lace*(.25+.65*wash(p*.072)));
         gl_FragColor=vec4(haze(c,dist),1.);
         #include <colorspace_fragment>
       }`

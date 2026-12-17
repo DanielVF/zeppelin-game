@@ -1,0 +1,5 @@
+month,fog_03_06_utc_pct,fog_06_09_utc_pct,fog_09_12_utc_pct,fog_12_15_utc_pct,vis_below_5000m_pct,vis_na_pct,ceiling_below_1000ft_pct,ceiling_na_pct
+January,5.3,7.6,4.2,2.4,17.4,44.4,1.1,46.4
+April,2.2,0.8,0.1,0.1,9.4,36.4,0.3,37.0
+July,0.2,0.1,0.0,0.0,2.9,36.9,0.0,36.9
+October,7.6,5.4,0.2,0.0,18.1,34.9,0.4,35.4

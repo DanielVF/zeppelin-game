@@ -49,7 +49,7 @@ export const station=`<aside class="rack"><svg width="0" height="0">${metal}</sv
  <button class="port" data-side="-1" title="Port sighting compass">${glasses}Port</button>
  <button class="starboard" data-side="1" title="Starboard sighting compass">${glasses}Starboard</button>`
 
-export function instruments(element,view,choose){
+export function instruments(element,view,choose,show){
  const dial=element.querySelector('.azimuth')
  const gauges=element.querySelectorAll('.gauge:not(.flight-clock)')
  const hours=element.querySelector('.flight-clock .hours')
@@ -93,7 +93,7 @@ export function instruments(element,view,choose){
   view.pitch=0
   view.zoom=1
   scope.hidden=!side
-  element.hidden=!!side||view.station!==5
+  show(!side&&view.station===5)
   document.body.classList.toggle('sighting',!!side)
  }
  element.querySelectorAll('[data-side]').forEach(b=>b.onclick=()=>enter(+b.dataset.side))

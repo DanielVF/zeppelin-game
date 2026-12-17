@@ -13,7 +13,7 @@ export function fly(mission,route,divert=false){
   }
   const g=gondolaPosition(s),dn=d.north-g.north,de=d.east-g.east
   const range=Math.hypot(de,dn)
-  if(range<5600)cmd(3,'height',30)
+  if(range<5600&&s.height!==30)cmd(1,'course',30)
   if(stops.length&&Math.hypot(stops[0][0]-s.east,stops[0][1]-s.north)<450)stops.shift()
   if(t>0&&t%2===0&&range>220){
    const [x,y]=stops[0]??[d.east,d.north]

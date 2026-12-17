@@ -21,34 +21,37 @@ function ground(e,n){
     b*((1-a)*node(i,j+1)+a*node(i+1,j+1))
 }
 
-// Morning sun from the east-southeast, consistent with the sky in world.js.
+// Refresh slope exposure as the sun moves. Standalone samples without a
+// world clock use the original fixed morning for repeatable flight exercises.
 // Each land patch releases pulses of warm air on its own clock.
 const patches=new Map()
-function source(i,j){
+function source(i,j,air){
   const key=i*65536+j
-  if(patches.has(key))return patches.get(key)
+  const cached=patches.get(key)
+  if(cached===null||cached&&cached.second===air?.second)return cached
   const e=600*(i+.1+.8*noise(i,j)),n=600*(j+.1+.8*noise(i+13,j-37))
   const base=terrainHeight(e,n)
   let p=null
   if(base>0){
     const dx=(ground(e+100,n)-ground(e-100,n))/200
     const dy=(ground(e,n+100)-ground(e,n-100))/200
-    const sun=clamp((.62-dx+.3*dy)/hypot(1,dx,dy),0,1)
+    const {east,south,elevation}=air??{east:1,south:.3,elevation:.62}
+    const sun=clamp((elevation-east*dx+south*dy)/hypot(1,dx,dy),0,1)
     // Check the horizon along the sunlight ray for intervening ridges.
     let exposure=1
     for(const d of [160,320,640,1280,2560]){
-      const clearance=base+.62*d-ground(e+d,n-.3*d)
+      const clearance=base+elevation*d-ground(e+east*d,n-south*d)
       exposure=min(exposure,fade(clearance/(.15*d)))
     }
     const heat=sun*exposure*(.6+.4*noise(i-41,j+2))
-    p={e,n,base,heat,depth:650+850*heat,period:360+300*noise(j,i+17),
+    p={second:air?.second,e,n,base,heat,depth:650+850*heat,period:360+300*noise(j,i+17),
       phase:noise(i+8,j+9)}
   }
   patches.set(key,p)
   return p
 }
 
-function background(e,n,height,t,smooth=false,mission=1){
+function background(e,n,height,t,smooth=false,mission=1,air){
   const gust=smooth?0:noise(e/310-t/54,n/420-t/65)-.5
   const phase=n/1250-t/86
   const flow=1.65*cos(phase)+.9*sin(t/41+e/750)+gust
@@ -63,6 +66,26 @@ function background(e,n,height,t,smooth=false,mission=1){
   const eastArm=fade((e+700)/1250)
   const shelter=1-.45*fork*(1-eastArm)
   const channel=1+.65*fork*eastArm
+  if(air){
+    const {breva,tivano,drainage}=air
+    const breeze=breva-tivano
+    const strength=.19+.35*air.heat+.045*(breva+tivano)
+    // Limit the lake circulation to the valley. Retain the training
+    // mission's crosswind below and its northward current aloft.
+    const upper=fade((height-240)/340)
+    const training=mission===2
+    const mix=training?upper:layer
+    const exposure=.55+.45*fade((n+3000)/11500)
+    const local=exposure*(1-mix)
+    const down=drainage*exp(-height/500)/300
+    const dx=down*(ground(e-500,n)-ground(e+500,n))
+    const dy=down*(ground(e,n-500)-ground(e,n+500))
+    const lane=training?(1.25+2*fade(height/160))*(.42+.58*fade((n+1800)/3300)):0
+    return {
+      u:shelter*((lane+cross*strength)*(1-mix)+local*(.13*breva-.36*tivano)+dx)+mix*(training?-.65:5+1.5*sin(n/3900-t/440)),
+      v:channel*(local*breeze+flow*strength*(1-mix)+dy)+mix*(training?3.6:2+cos(e/2800+t/370))
+    }
+  }
   if(mission===2){
     // The southern basin and the last few metres above the lake are sheltered.
     const exposure=.42+.58*fade((n+1800)/3300)
@@ -73,21 +96,21 @@ function background(e,n,height,t,smooth=false,mission=1){
   return {u:shelter*u,v:channel*v}
 }
 
-export function thermalAt(e,n,height,t,mission){
+export function thermalAt(e,n,height,t,mission,air){
   let up=0,de=0,dn=0
   // The tilt is bounded to 255 m. With a 345 m outer radius, only the
   // surrounding eight cells and the current cell can contribute.
-  if(height<=0)return {east:0,north:0,up:0}
+  if(height<=0||air?.heat===0)return {east:0,north:0,up:0}
   const x=floor(e/600),y=floor(n/600)
   for(let i=x-1;i<=x+1;i++)for(let j=y-1;j<=y+1;j++){
-    const p=source(i,j)
+    const p=source(i,j,air)
     if(!p||!p.heat)continue
     const z=height-p.base
     if(z<=0||z>=p.depth)continue
     const age=z/(2+2*p.heat)
     // Use one steering wind for the whole cross-section, sampled halfway
     // through the ascent so a local gust cannot split the plume.
-    const {u:east,v:north}=background(p.e,p.n,p.base+z/2,t-age/2,true,mission)
+    const {u:east,v:north}=background(p.e,p.n,p.base+z/2,t-age/2,true,mission,air)
     const drift=age/(1+age*hypot(east,north)/255)
     const dx=e-p.e-drift*east,dy=n-p.n-drift*north
     const radius=55+50*z/p.depth
@@ -95,7 +118,7 @@ export function thermalAt(e,n,height,t,mission){
     if(r2>=10)continue
     // A delayed pulse travels up the plume. Entrainment widens the core.
     const pulse=.5+.5*cos(2*PI*((t-age)/p.period+p.phase))
-    const strength=4*p.heat*pulse*pulse*fade(z/110)*fade((p.depth-z)/350)
+    const strength=4*(air?.heat??1)*p.heat*pulse*pulse*fade(z/110)*fade((p.depth-z)/350)
     // Integral of (1-r²) exp(-r²) over the plane is zero. The surrounding
     // sink returns the core flow. Radial inflow reverses near the cap.
     const core=strength*exp(-r2)*fade(10-r2)
@@ -108,9 +131,9 @@ export function thermalAt(e,n,height,t,mission){
 }
 
 // Velocity towards east, north and up (m/s). Height is above lake level.
-export function windAt(e,n,height,t,mission=1){
+export function windAt(e,n,height,t,mission=1,air){
   const h=ground(e,n),agl=max(0,height-h)
-  const {u,v}=background(e,n,height,t,false,mission)
+  const {u,v}=background(e,n,height,t,false,mission,air)
   const speed=hypot(u,v),scale=1/max(.2,speed)
   const ue=u*scale,un=v*scale
 
@@ -129,7 +152,7 @@ export function windAt(e,n,height,t,mission=1){
   // climbs or descends the terrain. Rough air advects into the wake.
   const divert=.8*rise/(.035+slope*slope)
   const wake=lee*speed*(noise(e/95-t/43,n/95-t/67)-.5)
-  const thermal=thermalAt(e,n,height,t,mission)
+  const thermal=thermalAt(e,n,height,t,mission,air)
   // Advected gusts with a length scale comparable to the hull. Keep the
   // sheltered pier approaches calm. All craft see the same moving field.
   const strength=fade(agl/130)*min(1.6,.6+.36*speed)

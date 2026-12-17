@@ -94,6 +94,7 @@ export function buildTown(plan,details={},record){
             if(!j&&(ornate||i===Math.floor(count/2)))arch(X,y,Z,3,4.35,side)
             else {
               panel(shutters,X,Y,Z,2.35,2.8,side)
+              b.lights.push(X+(side?sign*.25:0),Y+1.4,Z+(side?0:sign*.25),0)
               if(ornate)panel(marble,X,Y-.32,Z,2.9,.34,side)
             }
           }
@@ -113,6 +114,7 @@ export function buildTown(plan,details={},record){
     b.part(crown,pick(['#548042','#6c9344','#477447','#7e9c48']),[x,y+7,z],[r,r*.86,r],upright)
   }
   function lamp(x,y,z){
+    b.lights.push(x,y+7.6,z,1)
     slab(iron,x,y,z,.44,7,.44)
     b.box(iron,x,y+6,z,4,.32,.32)
     for(const i of [-1,0,1])b.part(crown,marble,[x+i*1.8,y+7.6-Math.abs(i),z],[.73,1,.73],upright)

@@ -8,7 +8,8 @@ const material = new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,
 
 // Bake rigid parts together with per-face colors, one draw per village or assembly.
 export class Assembly {
-  clear(){this.p.length=this.c.length=0}
+  lights = []
+  clear(){this.lights.length=this.p.length=this.c.length=0}
   p = []
   c = []
   tint = new T.Color()
@@ -42,6 +43,8 @@ export class Assembly {
     g.setAttribute('position',new T.Float32BufferAttribute(this.p,3))
     g.setAttribute('color',new T.Float32BufferAttribute(this.c,3))
     g.computeVertexNormals()
-    return new T.Mesh(g,material)
+    const mesh=new T.Mesh(g,material)
+    if(this.lights.length)mesh.userData.lights=this.lights.slice()
+    return mesh
   }
 }

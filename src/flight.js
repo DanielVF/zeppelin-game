@@ -141,7 +141,6 @@ export function advance(s,dt,axes,air,engines){
  s.pitch+=(s.pitchRate*cos(bank)-s.yawRate*sin(bank))*dt
  s.heading=wrap(s.heading+s.rate*dt)
  if(s.rudder||s.freeHelm)s.target=wrap(s.heading+s.rate*3)
- if(s.elevator||s.freePitch)s.height=max(20,min(3000,s.alt+5*s.vz))
  const heading=s.heading*rad
  s.speed=(ve-w.east)*sin(heading)+(vn-w.north)*cos(heading)
  s.slip=(ve-w.east)*cos(heading)-(vn-w.north)*sin(heading)

@@ -56,7 +56,9 @@ Open [Town survey](http://localhost:9341/towns.html) to inspect a settlement wit
 - Drag the world to look around. Scroll to zoom. Double-click to reset. V switches between exterior and gondola.
 - **1 Captain** sends heading and altitude orders. Click the mission card for arrival instructions.
 - **2 Helm** uses A/D to steer or the buttons to adjust heading hold.
-- **3 Altitude** uses W/S or altitude hold. Gas and ballast releases are irreversible during a flight.
+- **3 Altitude** looks out the port windows of the front gondola. Drag the wheel vertically or click the scale to set the elevator between −26° and +26°. W/S adjust it by one degree per step. The wheel holds its setting when released. **0°** centres it. The pointer tracks actual elevator movement. Moving the wheel turns **Kapitän** off. Toggle it on to follow the captain’s last altitude, or off to keep the present angle. Switching stations preserves the setting. A new altitude order immediately turns **Kapitän** on, even with a crew member at the wheel. Heading orders leave the elevator alone.
+  - Releases happen immediately and are permanent. A numbered valve vents 1.2 kg from that cell. **Alle Zellen** vents 0.1 kg from each of the 12 cells.
+  - **Heck** drops 20 kg of aft ballast and **Bug** drops 20 kg forward. **Beide** drops 10 kg from each tank.
 - **4 Engineering** controls all four engines individually or together. Slide left of zero for reverse. **Back 25%** brakes the ship and then moves it astern. **All stop** cuts power and lets you coast. **Ahead 10%** restores forward thrust. Negative speed means you are moving backwards.
 - **5 Navigation** sights nearby landmarks. Take two well-separated bearings within 30 seconds. Click the chart to set a waypoint, then share the course with the captain.
 
@@ -69,6 +71,18 @@ At Navigation, use **Fit lake** to see Lake Como, scroll to zoom around the poin
 ### Mission 01 · Morning Dispatch
 
 Fly the dispatch 16.5 km to Como. Fly south along the lake past Brienno, bend southwest at Laglio and pass Cernobbio before turning into Como bay. For a visual fix near departure, sight Argegno and Brienno within 30 seconds.
+
+### Time and season
+
+Click the clock in the header to change conditions for the whole crew. Live time uses the host’s current instant in **Europe/Rome**, including summer time. It follows the wall clock through a pause or reload. Custom time advances one second per second of flight and pauses with the ship. The URL remembers your choice. Navigation and the flight instruments keep elapsed flight time.
+
+Choose a season to jump to 15 January, April, July or October. Dawn and dusk follow the approximate solar horizon at Lake Como. Ridges can hide the sun. Winter snow settles mainly on higher slopes, leaving the mild lakeshore clear. In the evening the promenade lamps and windows light up. Lights fade from 22:00 to 01:00 and remain off until 05:00.
+
+Set **Local date** to explore lunar phases. Compare 3 January 2026 and 18 January 2026 at **Late night** for a moonlit and a moonless flight. The clock shows the Moon’s illuminated percentage, bearing and altitude. From Captain, Helm or Engineering, use **Look at stars** for a wide view south or **Look toward Moon** when it is above the horizon. Local ridges and clouds can obscure it. Double-click to reset your view. The astronomical calculations approximate the lunar orbit and sidereal rotation. They omit atmospheric refraction, eclipses, precession and stellar proper motion.
+
+The 200 brightest stellar entries (excluding the Sun) are selected and rounded from [HYG v4.1 by David Nash / Astronexus](https://github.com/astronexus/HYG-Database). The derived catalogue in `src/stars.js` is distributed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Magnitudes and B−V colour indices control brightness and tint.
+
+These are fair-weather patterns, with no live weather feed, storms or rain. The [local wind guide](https://lagodicomo.com/it/i-venti/) describes the morning **Tivano** from the northeast and afternoon **Breva** from the south. [Unione Sportiva Derviese](https://www.usderviese.it/usd/webcam.htm) describes stronger warm-season breezes, shelter on the Como arm and evening downslope winds. The [local climate guide](https://www.discovercomo.com/plan-your-visit/lake-como-weather/) describes mountain snow above the mild lake. Wind speeds, the snowline and household lighting schedules are gameplay approximations. Mission 02 retains its training crosswind near the surface and northward current aloft.
 
 ### Reading the wind
 

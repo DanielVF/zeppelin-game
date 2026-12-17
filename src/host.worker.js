@@ -1,9 +1,9 @@
-import {start,step,operate} from './simulation'
+import {validTime} from './conditions.js'
+import {start,step,operate,hullWind} from './simulation'
 let sequence=0,s=start(),crew={},generation=0
 function release(p){
  if(!p)return
  if(p.station===2)s.rudder=0
- if(p.station===3)s.elevator=0
  p.station=0;p.gen=++generation
 }
 function claim(p,k){
@@ -12,7 +12,15 @@ function claim(p,k){
  if(owner&&owner!==p){owner.request=p.id;return}
  release(p);p.station=k;p.request=null
 }
-function publish(){postMessage({...s,crew,tick:++sequence,generation})}
+function syncClock(){
+ s.worldTime=s.worldStart===null?Date.now():s.worldStart+Math.round(s.time*1000)
+}
+function restart(mission,route){
+ const anchor=s.worldStart===null?null:s.worldTime
+ s=start(mission,route)
+ s.worldStart=anchor
+}
+function publish(){syncClock();postMessage({...s,crew,tick:++sequence,generation})}
 onmessage=({data:{id,c}})=>{
  let p=crew[id]
  if(c.type==='join'&&!p&&Object.keys(crew).length<6){
@@ -29,16 +37,21 @@ onmessage=({data:{id,c}})=>{
  else if(c.type==='give'&&crew[p.request]&&p.station){
    let to=crew[p.request],k=p.station;p.request=null;release(p);claim(to,k)
  }else if(c.type==='decline')p.request=null
- else if(c.type==='pause'&&id==='host'){s.paused=!s.paused;s.rudder=s.elevator=0}
- else if(c.type==='restart'&&id==='host'){s=start(s.mission,s.route);for(let a of Object.values(crew))a.gen=++generation}
+ else if(c.type==='pause'&&id==='host'){s.paused=!s.paused;s.rudder=0}
+ else if(c.type==='clock'&&id==='host'&&(c.value===null||validTime(c.value))){
+   s.worldStart=c.value===null?null:c.value-Math.round(s.time*1000)
+   syncClock()
+   s.wind=hullWind(s).wind
+ }
+ else if(c.type==='restart'&&id==='host'){restart(s.mission,s.route);for(let a of Object.values(crew))a.gen=++generation}
  else if(c.type==='mission'&&id==='host'&&[1,2].includes(c.value)&&[0,1].includes(c.route)){
-   s=start(c.value,c.route)
+   restart(c.value,c.route)
    for(const a of Object.values(crew))a.gen=++generation
  }
  else if(p.station&&p.gen===c.gen){
    operate(s,p.station,c)
-   if(['rudder','elevator'].includes(c.type))p.last=performance.now()
-   if(s.order&&!Object.values(crew).some(a=>a.station===s.order.station))operate(s,s.order.station,{type:'accept',value:0})
+   if(c.type==='rudder')p.last=performance.now()
+   if(s.order&&!s.order.accepted&&!Object.values(crew).some(a=>a.station===s.order.station))operate(s,s.order.station,{type:'accept',value:0})
  }
  publish()
 }
@@ -49,9 +62,9 @@ setInterval(()=>{
  else acc+=dt
  for(const p of Object.values(crew))if(now-p.last>300){
    if(p.station===2)s.rudder=0
-   if(p.station===3)s.elevator=0
  }
  for(let n=0;n<5&&acc>=1/30;n++){
+   syncClock()
    step(s,1/30);acc-=1/30
    if(++tick%3===0)publish()
  }

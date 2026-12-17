@@ -1,3 +1,4 @@
+import {conditions} from './conditions.js'
 import {flightState,advance} from './flight.js'
 import {windAt} from './wind.js'
 import {terrainHeight,sights,havens,destination,home,region} from './terrain.js'
@@ -24,11 +25,12 @@ export function gondolaPosition(s){
 
 export function hullWind(s,sample=windAt){
  const {forward,right,down}=bodyAxes(s)
+ const air=s.worldTime?conditions(s.worldTime):undefined
  const length=75,width=11,height=11
  let east=0,north=0,up=0,pitch=0,roll=0,yaw=0
  for(const x of [-length,length])for(const y of [-width,width])for(const z of [-height,height]){
    const offset=i=>x*forward[i]+y*right[i]+z*down[i]
-   const w=sample(s.east+offset(0),s.north+offset(1),s.alt+offset(2),s.time,s.mission)
+   const w=sample(s.east+offset(0),s.north+offset(1),s.alt+offset(2),s.time,s.mission,air)
    east+=w.east; north+=w.north; up+=w.up
    const project=a=>w.east*a[0]+w.north*a[1]+w.up*a[2]
    const f=project(forward),b=project(right),d=project(down)
@@ -52,7 +54,7 @@ export const routes=[
 export function start(mission=1,route=0) {
  const [east,north]=home
  const plan=mission===2?routes[route]:{target:171,height:200}
- return {mission,route,divert:false,cargo:mission===2?60:0,drift:null,corrected:false,hot:false,
+ return {mission,route,worldStart:null,divert:false,cargo:mission===2?60:0,drift:null,corrected:false,hot:false,
    east,north,alt:plan.height,heading:plan.target,pitch:0,roll:0,time:0,speed:21,vz:0,rate:0,
    target:plan.target,height:plan.height,throttle:[70,70,70,70],temp:[75,75,75,75],fuel:1800,
    ballast:[1100,1100],...flightState(plan.height,east,north),rudder:0,elevator:0,
@@ -97,13 +99,18 @@ export function operate(s,k,c) {
    if(c.type==='deliver'&&s.stable>=3){s.mooring=0;s.speed=s.slip=s.groundSpeed=s.vz=0;s.throttle.fill(0)}
    if(c.type==='order'||c.type==='course'){
      const station=c.type==='order'?2:3
-     s.order={station,value:station===2?wrap(v):clamp(v,20,3000),accepted:false}
+     s.order={station,value:station===2?wrap(v):clamp(v,20,3000),accepted:station===3}
+     if(station===3){
+       s.height=s.order.value
+       s.freePitch=false
+       s.elevator=0
+     }
    }
  }
- if(s.order?.station===k&&c.type==='accept'){
+ if(s.order?.station===k&&!s.order.accepted&&c.type==='accept'){
    s.order.accepted=true
-   s[k===2?'freeHelm':'freePitch']=false
-   s[k===2?'target':'height']=s.order.value
+   if(k===2){s.freeHelm=false;s.target=s.order.value}
+   else if(!s.freePitch)s.height=s.order.value
  }
  if(k===2){
    if(c.type==='free')s.freeHelm=!!v
@@ -111,9 +118,17 @@ export function operate(s,k,c) {
    if(c.type==='rudder')s.rudder=clamp(v,-1,1)
  }
  if(k===3){
-   if(c.type==='free')s.freePitch=!!v
-   if(c.type==='height'){s.height=clamp(v,20,3000);s.freePitch=false}
-   if(c.type==='elevator')s.elevator=clamp(v,-1,1)
+   // Disconnecting the assistant captures the surface without a jump.
+   if(c.type==='free'){
+     if(v&&!s.freePitch)s.elevator=s.elevatorAngle/26
+     if(!v)s.elevator=0
+     s.freePitch=!!v
+   }
+   if(c.type==='elevator'||c.type==='nudge'){
+     const current=s.freePitch?s.elevator:s.elevatorAngle/26
+     s.elevator=clamp(c.type==='nudge'?current+v/26:v,-1,1)
+     s.freePitch=true
+   }
    if(c.type==='dump'&&(v===0||v===1))s.ballast[v]=Math.max(0,s.ballast[v]-20)
    if(c.type==='evenDrop'&&s.ballast.every(kg=>kg>=10))s.ballast=s.ballast.map(kg=>kg-10)
    if(c.type==='cell'&&Number.isInteger(v)&&v>=0&&v<12)s.gas[v]=Math.max(0,s.gas[v]-1.2)

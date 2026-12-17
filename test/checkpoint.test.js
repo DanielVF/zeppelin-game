@@ -48,3 +48,9 @@ test('old saves retain the vented fraction when migrating to physical cells',()=
  step(flight,1/30)
  assert.ok(Number.isFinite(flight.staticLift))
 })
+
+test('the manual wheel setting survives a reload from Navigation',()=>{
+ const s=start()
+ operate(s,3,{type:'elevator',value:-.375})
+ assert.deepEqual(restore(checkpoint(s,view)).flight,s)
+})

@@ -1,3 +1,4 @@
+import {validTime} from './conditions.js'
 import {flightState} from './flight.js'
 import {start} from './simulation.js'
 import {sights,havens} from './terrain.js'
@@ -21,6 +22,8 @@ export function restore(hash){
     const json=atob(hash.slice(8).replaceAll('-','+').replaceAll('_','/'))
     const {version,mission:id,flight:s,view:v}=JSON.parse(json)
     if(![2,3].includes(version)||!s||!v)return null
+    s.worldStart??=null
+    if(s.worldStart!==null&&!validTime(s.worldStart))return null
     if(version===2){
       // Legacy cells started at 150 kg. Preserve each remaining fraction.
       if(!vector(s.gas,12)||!number(s.alt)||!number(s.rate))return null
@@ -54,7 +57,8 @@ export function restore(hash){
        ![yaw,pitch,zoom].every(number)||zoom<.65||zoom>3)return null
     const flight=Object.fromEntries(fields.filter(k=>Object.hasOwn(s,k)).map(k=>[k,s[k]]))
     // Key presses don't survive a reload.
-    flight.rudder=flight.elevator=0
+    flight.rudder=0
+    flight.elevator=flight.freePitch?Math.max(-1,Math.min(1,flight.elevator)):0
     return {flight,view:{station,external,yaw,pitch,zoom}}
   }catch{return null}
 }

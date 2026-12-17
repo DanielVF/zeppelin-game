@@ -1,3 +1,4 @@
+import {conditions} from './conditions.js'
 import {Assembly} from './assembly.js'
 import {plans} from './towns/plans.js'
 import {buildTown} from './towns/build.js'
@@ -291,6 +292,7 @@ function village(site,index,rand,record){
       for(let k=3;k<h;k+=5){
         for(let u of [-.31,0,.31]){
           const a=x-side*(w/2+.05),y=base+h-k
+          b.lights.push(a-side*.25,y-1.4,z+d*u,0,x+w*u,y-1.4,z+d/2+.3,0)
           b.face(steel,[a,y,z+d*u-1],[a,y,z+d*u+1],[a,y-2.8,z+d*u+1],[a,y-2.8,z+d*u-1])
           b.face(steel,[x+w*u-1,y,z+d/2+.05],[x+w*u+1,y,z+d/2+.05],[x+w*u+1,y-2.8,z+d/2+.05],[x+w*u-1,y-2.8,z+d/2+.05])
         }
@@ -385,8 +387,8 @@ function cloth(parent,x,y,z,colors,cols=10){
 
 function flag(scene,x,n,top,length){
   const fabric=cloth(scene,x,top,-n,[red,ivory,red])
-  return (t,viewer,mission)=>{
-    const wind=windAt(x,n,top,t,mission),speed=Math.hypot(wind.east,wind.north)
+  return (t,viewer,mission,air)=>{
+    const wind=windAt(x,n,top,t,mission,air),speed=Math.hypot(wind.east,wind.north)
     const angle=Math.atan2(wind.east,wind.north)
     const a=Math.sin(angle),b=Math.cos(angle),lift=Math.atan(speed*1.7)
     fabric((p,i,u,v)=>{
@@ -465,11 +467,64 @@ export function buildSettlements(scene,recorder){
   })
 }
 
+// Batch window centres and promenade lamps in world space once. A stable
+// threshold per window lets households go dark independently after dinner.
+function townLights(scene){
+  const positions=[],threshold=[],point=new T.Vector3()
+  scene.updateMatrixWorld()
+  scene.traverse(mesh=>{
+    const lights=mesh.userData.lights
+    if(!lights)return
+    for(let i=0;i<lights.length;i+=4){
+      point.fromArray(lights,i).applyMatrix4(mesh.matrixWorld)
+      const h=Math.sin(point.x*7+point.y*17+point.z*31)*43758
+      positions.push(point.x,point.y,point.z)
+      threshold.push(lights[i+3]?-1:h-Math.floor(h))
+    }
+    delete mesh.userData.lights
+  })
+  const geometry=new T.BufferGeometry()
+  geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+  geometry.setAttribute('threshold',new T.Float32BufferAttribute(threshold,1))
+  const uniforms={darkness:{value:0},occupancy:{value:0}}
+  const material=new T.ShaderMaterial({
+    uniforms,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    vertexShader:`
+      attribute float threshold;
+      uniform float occupancy,darkness;
+      varying float brightness;
+      void main(){
+        vec4 mv=modelViewMatrix*vec4(position,1.);
+        gl_Position=projectionMatrix*mv;
+        float lit=threshold<0.?min(1.,occupancy*2.):smoothstep(threshold,threshold+.07,occupancy);
+        brightness=darkness*lit*(1.-smoothstep(600.,5400.,-mv.z));
+        gl_PointSize=clamp(5600./max(1.,-mv.z),3.,42.);
+      }`,
+    fragmentShader:`
+      varying float brightness;
+      void main(){
+        vec2 p=gl_PointCoord-.5;
+        float r=length(p);
+        float pane=1.-smoothstep(.115,.18,max(abs(p.x)*1.28,abs(p.y)));
+        gl_FragColor=vec4(vec3(1.,.69,.29),brightness*(pane+.68*exp(-23.*r*r)));
+      }`
+  })
+  const lamps=new T.Points(geometry,material)
+  scene.add(lamps)
+  return air=>{
+    lamps.visible=!!air?.darkness&&air.occupancy>0
+    if(!lamps.visible)return
+    uniforms.darkness.value=air.darkness
+    uniforms.occupancy.value=air.occupancy
+  }
+}
+
 export function addVillages(scene){
   const fleet=[]
   for(const h of [mandello,...havens])for(const dz of [-44,44])
     fleet.push(flag(scene,h.east+h.side*(h.halfWidth+3),h.north+dz,24,12))
   buildSettlements(scene)
+  const illuminate=townLights(scene)
   // Short stretches of deep water, clear of the new piers.
   for(const center of [[-5800,-1700],[-5450,-6600],[-9700,-11400],[3270,7150],[5550,900],[6100,-2350]]){
     const [east,north]=center
@@ -494,22 +549,29 @@ export function addVillages(scene){
       }
       const sails=rig(m,k%2?red:steel)
       const initial={east:x,north:n,heading:dir<0?Math.PI:0,speed:0,boom:0,heel:0,fill:0,tack:k%2?1:-1,dir}
-      let b={...initial},tick=0
+      let b={...initial},tick=0,origin
       // Integrate on the shared clock so a late joiner sees the same tacks.
-      function advance(state,time,dt,mission){
+      function advance(state,time,dt,mission,air){
         if(Math.abs(state.north-n)>480)state.dir=state.north>n?-1:1
         const ahead=state.north+state.dir*110
         const course=Math.atan2(x-state.east,ahead-state.north)
         const offset=(state.east-x)*state.dir
-        sailStep(state,windAt(state.east,state.north,10,time,mission),course,offset,dt)
+        sailStep(state,windAt(state.east,state.north,10,time,mission,air),course,offset,dt)
       }
-      fleet.push((t,viewer,mission)=>{
+      fleet.push((t,viewer,mission,air)=>{
         m.visible=Math.abs(viewer-n)<3600
         if(!m.visible)return
-        if(t<tick/2){b={...initial};tick=0}
-        while(tick+1<=t*2){advance(b,tick/2,.5,mission);tick++}
+        const start=air?air.second-Math.floor(t):0
+        if(t<tick/2||origin===undefined||Math.abs(origin-start)>2){
+          b={...initial};tick=0;origin=start
+        }
+        while(tick+1<=t*2){
+          const weather=air&&conditions((origin+tick/2)*1000)
+          advance(b,tick/2,.5,mission,weather)
+          tick++
+        }
         const now={...b}
-        advance(now,tick/2,t-tick/2,mission)
+        advance(now,tick/2,t-tick/2,mission,air)
         m.visible=waterLevel(now.east,now.north)===0
         m.position.set(now.east,.12*Math.sin(1.5*t+n),-now.north)
         m.rotation.set(.012*Math.sin(t+n),-now.heading,-now.heel+.018*Math.cos(t+n),'YXZ')
@@ -517,8 +579,9 @@ export function addVillages(scene){
       })
     }
   }
-  const update=(time=0,viewer=0,mission=1)=>{
-    fleet.forEach(move=>move(time,viewer,mission))
+  const update=(time=0,viewer=0,mission=1,air)=>{
+    illuminate(air)
+    fleet.forEach(move=>move(time,viewer,mission,air))
   }
   update()
   return update

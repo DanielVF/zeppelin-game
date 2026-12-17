@@ -1,0 +1,65 @@
+import { chromium } from 'playwright'
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+const server=spawn(process.env.PYTHON || process.execPath, [process.env.PYTHON ? 'server.py' : 'server.mjs'],{env:{...process.env,PORT:'0'}})
+const url=await new Promise(resolve=>server.stdout.on('data',line=>{
+ const match=/http:\/\/localhost:\d+/.exec(line)
+ if(match)resolve(match[0])
+}))
+const b=await chromium.launch({executablePath:process.env.CHROMIUM,args:['--disable-gpu','--disable-dev-shm-usage']})
+try{
+ const p=await b.newPage({viewport:{width:1200,height:760}})
+ // Exercise controls without loading the terrain renderer.
+ await p.addInitScript(()=>{
+   const frame=window.requestAnimationFrame.bind(window)
+   window.requestAnimationFrame=callback=>String(callback).includes("requestAnimationFrame")?0:frame(callback)
+ })
+ await p.goto(url)
+ await p.waitForSelector('#s0:not(:empty)')
+ await p.keyboard.press('3')
+ await p.waitForSelector('#plus:enabled')
+ assert.equal(await p.isVisible('#camera'),false)
+ const mode=on=>p.waitForSelector('#captainMode[aria-pressed="'+on+'"]:enabled')
+ await mode(true)
+ await p.click('#captainMode')
+ await mode(false)
+ await p.click('#neutral')
+ await p.waitForFunction(()=>document.querySelector('#angle').textContent==='0.0°')
+ const wheel=await p.locator('[data-panel=wheel]').boundingBox()
+ const x=wheel.x+wheel.width/2,y=wheel.y+wheel.height/2
+ await p.mouse.move(x,y)
+ await p.mouse.down()
+ await p.mouse.move(x,y-wheel.height*.1,{steps:5})
+ await p.mouse.up()
+ await p.waitForTimeout(500)
+ const angle=await p.textContent('#angle')
+ assert.ok(Math.abs(parseFloat(angle)-9.8)<.4)
+ await p.keyboard.press('5')
+ await p.waitForSelector('#chart select:enabled')
+ await p.keyboard.press('3')
+ await mode(false)
+ assert.equal(await p.textContent('#angle'),angle)
+ await p.click('[data-panel="11"]')
+ await p.waitForFunction(()=>document.querySelector('[data-panel="11"]').title.includes('kg'))
+ await p.setViewportSize({width:960,height:640})
+ for(const panel of ['aft','fore','evenDrop','vent']){
+   await p.click('.face [data-panel="'+panel+'"]')
+   assert.equal(await p.isVisible('dialog'),false)
+ }
+ await p.keyboard.press('1')
+ await p.waitForSelector('#objective:not([hidden])')
+ await p.getByText('Orders',{exact:true}).click()
+ await p.fill('#al','310')
+ await p.click('#height')
+ await p.keyboard.press('3')
+ await mode(true)
+ assert.match(await p.textContent('#captainMode'),/310 m/)
+ await p.click('#minus')
+ await mode(false)
+ await p.click('#captainMode')
+ await mode(true)
+ console.log('Wheel drag, station switch, direct releases and captain control passed.')
+}finally{
+ await b.close()
+ server.kill()
+}
