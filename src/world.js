@@ -328,7 +328,9 @@ function lake(scene,light){
   uniforms.farRainArea={value:new T.Vector3()}
   uniforms.rainArea={value:new T.Vector3()}
   uniforms.center={value:new T.Vector2()}
-  let sampled=-Infinity,sampledSecond=-Infinity
+  uniforms.breezeMix={value:1}
+  const previous=new Uint8Array(field.image.data.length)
+  let sampled=-Infinity,sampledSecond=-Infinity,sampledMission
   water.material=lakeMaterial(uniforms)
   scene.add(water)
   // Keep the inverted lake bed from blocking the reflected shoreline.
@@ -341,19 +343,33 @@ function lake(scene,light){
     uniforms.farShower.value=rain?.far.texture??null
     if(rain)uniforms.farRainArea.value.set(rain.far.east,rain.far.north,rain.far.span)
     uniforms.rainArea.value.set(rain?.east??0,rain?.north??0,rain?.span??0)
-    if(abs(time-sampled)>.45||abs(air.second-sampledSecond)>2){
+    const reset=time<sampled||time-sampled>1||mission!==sampledMission||abs(air.second-sampledSecond)>2
+    if(reset||time-sampled>.45){
+      sampledMission=mission
       sampledSecond=air.second
       lastTime=-Infinity
       sampled=time
-      const center=uniforms.center.value.set(Math.round(camera.position.x/200)*200,Math.round(camera.position.z/200)*200)
+      // Align the previous samples by world position as the grid scrolls.
+      const center=uniforms.center.value
+      const x0=Math.round(camera.position.x/200)*200,z0=Math.round(camera.position.z/200)*200
+      const dx=(x0-center.x)/200,dz=(z0-center.y)/200
+      center.set(x0,z0)
+      const data=field.image.data
+      previous.set(data)
       for(let i=0;i<4096;i++){
         const x=center.x+(i%64-31.5)*200,n=-center.y-(Math.floor(i/64)-31.5)*200
         const wind=windAt(x,n,(waterLevel(x,n)??0)+2,time,mission,air)
-        field.image.data[i*4]=Math.round(max(0,min(255,128+16*wind.east)))
-        field.image.data[i*4+1]=Math.round(max(0,min(255,128-16*wind.north)))
+        data[i*4]=Math.round(max(0,min(255,128+16*wind.east)))
+        data[i*4+1]=Math.round(max(0,min(255,128-16*wind.north)))
+        const col=i%64+dx,row=Math.floor(i/64)+dz
+        const reuse=!reset&&col>=0&&col<64&&row>=0&&row<64
+        const j=(row*64+col)*4
+        data[i*4+2]=reuse?previous[j]:data[i*4]
+        data[i*4+3]=reuse?previous[j+1]:data[i*4+1]
       }
       field.needsUpdate=true
     }
+    uniforms.breezeMix.value=min(1,(time-sampled)/.45)
     uniforms.time.value=time
     renderer.getDrawingBufferSize(uniforms.size.value)
     // The lake samples the mirror in screen space, so even small view changes move it.

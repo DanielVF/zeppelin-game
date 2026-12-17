@@ -239,10 +239,12 @@ export function lakeMaterial(uniforms){
       uniform sampler2D breeze;
       uniform vec2 center;
       varying vec2 wind;
+      uniform float breezeMix;
       void main(){
         sunlight=directSun(position);
         offshore=shore;
-        wind=(texture2D(breeze,(position.xz-center)/12800.+.5).rg*255.-128.)/16.;
+        vec4 flow=texture2D(breeze,(position.xz-center)/12800.+.5);
+        wind=(mix(flow.ba,flow.rg,breezeMix)*255.-128.)/16.;
         wp=position;
         gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
       }`,
@@ -256,26 +258,35 @@ export function lakeMaterial(uniforms){
       uniform sampler2D reflection,shower,farShower;
       uniform vec3 rainArea,farRainArea;
       ${paint}
-      float wave(vec2 p){
-        return mix(wash(p*vec2(.11,.62)),wash(p*vec2(.58,.13)),
-          abs(wind.x)/max(.01,abs(wind.x)+abs(wind.y)));
+      // Average along the crest, perpendicular to the local flow. Keeping
+      // the noise in world space avoids seams where the wind turns.
+      float crest(vec2 p,vec2 across){
+        return (wash(p)+wash(p+across)+wash(p-across)
+          +wash(p+2.*across)+wash(p-2.*across))*.2-.5;
+      }
+      vec3 waves(vec2 p,vec2 across){
+        return vec3(crest(p*.66,across),crest(p*.122,across*.84),
+          wash(p*.036)-.5);
       }
       void main(){
         vec3 eye=normalize(cameraPosition-wp);
         float dist=distance(cameraPosition,wp);
         vec2 p=wp.xz;
-        float strength=smoothstep(.12,2.4,length(wind));
-        float phase=fract(time*.16);
-        float a=wave(p-wind*(phase-.5)*4.);
-        float b=wave(p-wind*(fract(phase+.5)-.5)*4.);
-        float rip=mix(a,b,abs(phase*2.-1.))-.5;
-        vec2 r=mat2(.86,.51,-.51,.86)*p;
-        float swell=wash(r*vec2(.031,.123)-time*.104)-.5;
-        float chop=(.47+.65*strength)*rip+.55*swell;
-        // Capillary ripples and longer cross-swell tilt the reflected view
-        // independently. Fade subpixel waves to a rough specular lobe.
-        float crossChop=wave(r*1.4-time*.34)-.5;
-        vec2 slope=vec2(chop+.35*crossChop,crossChop-.38*swell)*(.07+.18*strength);
+        float speed=length(wind);
+        vec2 along=wind/max(.05,speed);
+        vec2 across=vec2(-along.y,along.x);
+        // Crossfade two short drifts so velocity gradients never stretch
+        // the waves indefinitely. Each drift resets at zero weight.
+        float phase=fract(time/8.);
+        vec3 a=waves(p-wind*(phase-.5)*6.,across);
+        vec3 b=waves(p-wind*(fract(phase+.5)-.5)*6.,across);
+        vec3 wave=mix(a,b,smoothstep(0.,1.,abs(phase*2.-1.)));
+        float strength=speed/(speed+1.35);
+        float rip=wave.x;
+        float swell=wave.y;
+        float crossChop=wave.z;
+        float chop=(1.65*rip+1.24*swell+.45*crossChop)*strength;
+        vec2 slope=along*chop*.34+across*(swell-.65*rip)*strength*.18;
         vec2 uv=gl_FragCoord.xy/size+slope*vec2(.115,.49);
         vec3 ref=texture2D(reflection,uv).rgb;
         float bloom=wash(p*.0027+swell*.16);
@@ -291,6 +302,8 @@ export function lakeMaterial(uniforms){
         c*=mix(tint,vec3(.25,.35,.46)+.65*sunlight,daylight);
         ref*=mix(vec3(.68,.79,.93),vec3(1.),sunlight);
         c=mix(c,ref,(.22+.76*fresnel)*smoothstep(0.,26.,d));
+        // Wind-roughened patches remain visible beyond the ripple detail.
+        c*=1.+strength*(.24*crossChop+.32*swell+.42*rip-.13);
         // A long glancing path breaks into individual facets in the wind.
         vec3 halfway=normalize(eye+sunDir);
         float rough=.026+.045*strength+.045*smoothstep(500.,4000.,dist);
@@ -299,7 +312,7 @@ export function lakeMaterial(uniforms){
         float slopeError=(1.-nh*nh)/variance;
         float glitter=1./((1.+slopeError)*(1.+slopeError));
         float streak=pow(max(0.,dot(normalize(eye.xz),-normalize(sunDir.xz))),60.);
-        glitter+=streak*twilight*(.022+.34*band(.16,chop+.36*crossChop));
+        glitter+=streak*twilight*(.022+.34*band(.16,chop+.36*strength*crossChop));
         float trail=pow(max(0.,dot(eye,sunDir*vec3(-1.,1.,-1.))),42.);
         c+=directColor()*sunlight*daylight*(glitter*(2.3+7.*fresnel)+trail*(.12+.92*band(.17,chop)));
         float path=pow(max(0.,dot(eye,moonDir*vec3(-1.,1.,-1.))),90.);
@@ -309,7 +322,7 @@ export function lakeMaterial(uniforms){
           float speck=wash(p*1.3+time*vec2(6.,4.));
           c=mix(c,c*.52+tint*(vec3(.035,.062,.086)+.28*band(.73,speck)),rain);
         }
-        float lap=offshore+1.3*swell+.48*sin(time*1.6+p.x*.13+p.y*.17);
+        float lap=offshore+strength*(3.2*swell+1.5*rip);
         float lace=1.-smoothstep(.3,1.7+fwidth(lap),abs(lap-1.25));
         lace+=.64*(1.-smoothstep(.0,1.3+fwidth(lap),abs(lap-5.)))*band(.09,chop);
         c=mix(c,tint*vec3(.88,1.,.9),lace*(.25+.65*wash(p*.072)));
