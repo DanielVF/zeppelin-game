@@ -1,4 +1,7 @@
 // This module also runs in the simulation worker. Keep rendering imports out.
+import southComo from './south-como.js'
+import erba from './erba.js'
+import brianza from './brianza.js'
 import como from './como.js'
 import resorts from './resorts.js'
 import west from './west.js'
@@ -29,7 +32,8 @@ const estateGroups={'estates-central':centralEstates,'estates-east':eastEstates,
 export const estates=Object.values(estateGroups).flat().map(plan=>({
   name:plan.name,...worldPoint(plan,...(plan.marker??[0,0]))
 }))
-const groups={como:[como],resorts,west,east,tremezzo,inland,north,lario,lecco,...estateGroups}
+const groups={como:[como],resorts,west,east,tremezzo,inland,north,lario,lecco,
+  'south-como':southComo,erba,brianza,...estateGroups}
 export const planSources=new Map(Object.entries(groups).flatMap(([file,group])=>group.map(p=>[p.name,file])))
 const registered=Object.values(groups).flat()
 export const plans=new Map(registered.map(p=>[p.name,p]))

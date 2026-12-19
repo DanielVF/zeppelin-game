@@ -1,3 +1,4 @@
+import {createFlightControls} from './flightControls.js'
 import {validPreset} from './sandbox.js'
 import {validWeather} from './weather.js'
 import {validTime} from './conditions.js'
@@ -7,6 +8,7 @@ function newFlight(mission=0,route,spawn){
  flight.speedTarget??=Math.round(flight.speed*3.6)
  return flight
 }
+const controls=createFlightControls()
 let sequence=0,s=newFlight(),crew={},generation=0
 function release(p){
  if(!p)return
@@ -21,6 +23,7 @@ function syncClock(){
 }
 function replaceFlight(flight){
  s=flight
+ controls.reset(s)
  for(const a of Object.values(crew))a.gen=++generation
 }
 function restart(mission,route){
@@ -33,7 +36,7 @@ function restart(mission,route){
    s.worldStart=anchor
  }
 }
-function publish(){syncClock();postMessage({...s,crew,tick:++sequence,generation})}
+function publish(){syncClock();postMessage({...s,crew,bindings:controls.bindings,tick:++sequence,generation})}
 onmessage=({data:{id,c}})=>{
  let p=crew[id]
  if(c.type==='join'&&!p&&Object.keys(crew).length<6){
@@ -44,7 +47,11 @@ onmessage=({data:{id,c}})=>{
    }
  }
  if(!p)return
- if(c.type==='leave'){release(p);delete crew[id]}
+ if(c.type==='leave'){controls.leave(s,id);release(p);delete crew[id]}
+ else if(['bind','unbind','stick'].includes(c.type)){
+   controls.command(s,p,c,performance.now())
+   if(c.type==='stick')return // Publish at the normal snapshot rate.
+ }
  else if(c.type==='claim')claim(p,c.value)
  else if(c.type==='release')release(p)
  else if(c.type==='pause'&&id==='host')s.paused=!s.paused
@@ -68,7 +75,7 @@ onmessage=({data:{id,c}})=>{
  }
  else if(p.station&&p.gen===c.gen){
    const previous=s.order
-   operate(s,p.station,c)
+   operate(s,p.station,c,controls.bindings)
    if(s.order!==previous&&s.order?.station===2){
      // Invalidate wheel input still in transit when the captain takes over.
      for(const a of Object.values(crew))if(a.station===2)a.gen=++generation
@@ -79,6 +86,7 @@ onmessage=({data:{id,c}})=>{
 let last=performance.now(),acc=0,tick=0
 setInterval(()=>{
  const now=performance.now(),dt=(now-last)/1000;last=now
+ controls.expire(s,now)
  if(dt>1){s.paused=true;acc=0}
  else acc+=dt
  for(let n=0;n<5&&acc>=1/30;n++){

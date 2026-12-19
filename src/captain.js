@@ -1,10 +1,11 @@
 import {Check,X,createElement} from 'lucide'
 import './captain.css'
+import {engineBound} from './flightControls.js'
 
 const gauges=[
  ['Speed','km/h','speed',0,120,s=>s.speed*3.6,s=>s.speedTarget],
  ['Direction','°','order',0,360,s=>s.heading,s=>s.freeHelm?null:s.target],
- ['Altitude','m','course',20,3000,s=>s.alt,s=>s.height]
+ ['Altitude','m','course',20,3000,s=>s.alt,s=>s.bindings?.elevator?null:s.height]
 ]
 const degrees=x=>String((Math.round(x)%360+360)%360).padStart(3,'0')+'°'
 const icon=s=>createElement(s,{class:'lucide'}).outerHTML
@@ -74,6 +75,10 @@ export function captainPanel(view,act){
    return (s,enabled)=>{
      const value=current(s),order=target(s)
      initial=Math.max(min,Math.min(max,Math.round(order??value)))
+     if(type==='speed'&&engineBound(s.bindings,-1)||type==='order'&&s.bindings?.rudder||type==='course'&&s.bindings?.elevator){
+       enabled=false
+       if(!form.hidden)cancel()
+     }
      button.disabled=!enabled
      form.querySelector('button').disabled=!enabled
      actual.setAttribute('transform',`rotate(${angle(value)} 80 80)`)

@@ -1,3 +1,5 @@
+import {engineBound,axisNames} from './flightControls.js'
+import {gamepadControls} from './gamepad.js'
 import {campaign} from './campaign.js'
 import {sandboxPanel} from './sandboxPanel.js'
 import {enginePower,enginePresets} from './bridgeStations.js'
@@ -38,6 +40,7 @@ function send(c){
  else host('host',cmd)
 }
 const act=(type,value=0)=>send({type,value})
+const mountGamepad=gamepadControls(()=>state,me,send)
 const bridge=captainPanel(view,act)
 const desk=campaign(chart,()=>state,()=>mode,act,()=>{walking.clear();releaseAxis()})
 function saveFlight(){
@@ -68,10 +71,13 @@ function connect(){
    onStatus:text=>{status=text;if(mode==='guest')update();if($('#status'))$('#status').textContent=text}
  })
 }
+function stationBound(){
+ return view.station===2?state.bindings?.rudder:view.station===3?state.bindings?.elevator:null
+}
 function receive(s){
  const generation=me()?.gen
  prev=state;state=s;stamp=performance.now()
- if(view.station===2&&generation!==me()?.gen){
+ if(stationBound()||(view.station===2&&generation!==me()?.gen)){
    releaseAxis()
    if(gesture?.item?.wheel)gesture=null
  }
@@ -89,6 +95,10 @@ function render(t){
  if(state){
   const a=Math.min(1,Math.max(0,(t-stamp)/100)),s={...state}
   for(const k of ['east','north','alt','time','pitch','roll','rudderAngle','elevatorAngle'])s[k]=prev[k]+a*(state[k]-prev[k])
+  for(const key of ['rudder','elevator']){
+    if(state.bindings?.[key]&&prev.bindings?.[key]?.token===state.bindings[key].token)
+      s[key]=prev[key]+a*(state[key]-prev[key])
+  }
   s.heading=prev.heading+a*((state.heading-prev.heading+540)%360-180)
   if(view.station===1&&!view.sky){
    walkBridge(view,walking,seconds)
@@ -117,6 +127,7 @@ const escape=t=>String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replace
 function text(sel,v){const el=$(sel);if(el&&el.textContent!==String(v))el.textContent=v}
 function resetView(){walking.clear();chart.leave();bridge.reset();view.sky=false;Object.assign(view,view.station===1?entrance:{bridgeX:0,bridgeZ:0,yaw:0,pitch:0,zoom:1})}
 function select(k){
+ if(view.station===5&&k===1)returnPose={...returnPose,yaw:stationExits[5].yaw}
  if(view.station===1&&!view.sky){
    const {bridgeX,bridgeZ,yaw,pitch,zoom}=view
    returnPose={bridgeX,bridgeZ,yaw,pitch,zoom}
@@ -228,7 +239,15 @@ function update(){
  $('#bar').style.width=Math.max(0,100-100*remaining/Math.hypot(dock.east-origin[0],dock.north-origin[1]))+'%'
  text('#trend','Turn rate  '+s.rate.toFixed(1)+'°/s')
  text('#airflow',`Rudder ${s.rudderAngle.toFixed(1)}° · Heel ${s.roll.toFixed(1)}° · Slip ${s.slip.toFixed(1)} m/s`)
+ const {rudder,elevator}=s.bindings??{}
+ if($('#course')){
+   $('#course').disabled=$('#hd').disabled=!!rudder
+   $('#height').disabled=$('#al').disabled=!!elevator
+   text('#course',rudder?'Axis':'Send')
+   text('#height',elevator?'Axis':'Send')
+ }
  if(k===2){
+   for(const button of controls.querySelectorAll('button'))button.disabled=!owns()||!!rudder
    text('#assist',s.freeHelm?'Hold heading':'Release hold')
    text('#hold',s.freeHelm?'Manual':deg(s.target))
  }else if(k===3){
@@ -246,17 +265,25 @@ function update(){
      }else if(id==='vent')empty=s.gas.every(kg=>kg<=0)
      else if(id==='evenDrop')empty=s.ballast.some(kg=>kg<10)
      else if(id==='fore'||id==='aft')empty=s.ballast[id==='fore'?0:1]<=0
-     button.disabled=locked||empty
+     button.disabled=locked||empty||!!elevator&&(!id||id==='wheel')
    }
  }
  controls.querySelectorAll('input').forEach((el,i)=>{
+   if(k===4)el.disabled=!owns()||engineBound(s.bindings,i-1)
    const value=Math.round(enginePower(s,i-1))
    if(el!==document.activeElement)el.value=value
    text('#power'+i,(value<0?'Astern ':value>0?'Ahead ':'')+Math.abs(value)+'%'+(i?' · '+Math.round(s.temp[i-1])+'°C':''))
  })
+ if(k===4)for(const {id} of enginePresets)$('#'+id).disabled=!owns()||engineBound(s.bindings,-1)
  desk.updateTransfers()
  if(k===5||desk.open)chart(s,!desk.open&&owns())
- const msg=!owns()?'Observing · '+escape(owner(k)?.name||'Assistant'):range<2000&&k!==1?approach:s.proposal!=null&&k===1?'Course proposed · '+deg(s.proposal):''
+ const assigned=[k===1||k===2?rudder&&'Rudder · '+escape(s.crew[rudder.id].name):null,
+   k===1||k===3?elevator&&'Elevator · '+escape(s.crew[elevator.id].name):null].filter(Boolean)
+ if(k===1||k===4)for(const key of ['enginesLeft','enginesRight']){
+   const binding=s.bindings?.[key]
+   if(binding)assigned.push(axisNames[key]+' · '+escape(s.crew[binding.id].name))
+ }
+ const msg=assigned.length?assigned.join(' / '):!owns()?'Observing · '+escape(owner(k)?.name||'Assistant'):range<2000&&k!==1?approach:s.proposal!=null&&k===1?'Course proposed · '+deg(s.proposal):''
  if(msg!==lastRadio){$('#radio').innerHTML=msg;$('#radio').hidden=!msg;lastRadio=msg}
  $('#pause').disabled=mode==='guest'
  if($('#pause').dataset.paused!==String(s.paused)){
@@ -277,7 +304,11 @@ function update(){
     }
   }
  }
- if($('#roster'))$('#roster').innerHTML=crew.map(a=>'<p class="row">'+escape(a.name)+'<span>'+names[a.station]+'</span></p>').join('')
+ const roster=$('#roster')
+ if(roster){
+   const html=crew.map(a=>'<p class="row">'+escape(a.name)+'<span>'+names[a.station]+'</span></p>').join('')
+   if(roster.innerHTML!==html)roster.innerHTML=html
+ }
  if($('#arrival')){
    text('#arrival',!s.inZone?'Bring the front gondola over the striped pier · '+Math.round(range)+' m · '+bearing:s.alt<15||s.alt>45?'Hold 15–45 m over the dock':s.groundSpeed>=2.22?'Slow below 8 km/h over ground':Math.abs(s.vz)>=.5?'Steady vertical speed below 0.5 m/s':s.stable<3?'Hold steady for 3 seconds':'Ready to lower ropes')
    $('#deliver').disabled=s.stable<3
@@ -314,7 +345,7 @@ $('#primary').onclick=()=>{
  $('#height').onclick=()=>{act('course',+$('#al').value);dialog.close()}
 }
 $('#help').onclick=()=>{
- modal('Flight handbook','<h3>Look around</h3><p>Drag the scene to look around, scroll to zoom and double-click to reset. V switches cameras. At Captain, click a gauge to order speed, direction or altitude. White indicates actual and gold indicates target. Manual engine changes cancel speed hold. Use WASD to walk around the Captain’s Gondola. Click the port elevator panel, forward helm, motor console against the right wall or aft navigation door from anywhere. Press Escape or click Disconnect to stand beside that station in Captain mode. Drag the helm horizontally to steer. Drag the ivory master lever to set all four engines, or adjust each motor separately. The master shows average power. Walk up to a window and drag upward to look down. Click the binoculars on the rail for 5× magnification and a bearing.</p><h3>Navigation table</h3><p>Select a tool and drag on the chart. Choose Pan to move the chart or click to plot a waypoint. Space-drag, Shift-drag or middle-drag pans with any tool. Scroll to zoom at the pointer. Select Timestamp and click a point to record the flight time above it (14h05). The red hand on the clock counts seconds. The eraser removes a whole mark. Drag the Bearing straightedge between two points to mark the direction clockwise from north. Spin the dial or use its arrow keys for one-degree changes. Angle draws along that bearing or its reciprocal.</p><p>Open Port or Starboard and drag to aim. Click to transfer the sight bearing to the dial. Click Chart table to return to the map. Escape returns to the cabin. For mission fixes, select a landmark and press Sight.</p><h3>Fly the ship</h3><p>Use 1–6 to change stations. A / D steer at Helm. At Altitude, drag the wheel vertically or use W / S to adjust the elevator. It holds the selected angle until you change it. Press 0° to centre. Kapitän toggles between following the captain’s altitude and keeping the wheel fixed. Moving the wheel takes manual control. Changing stations leaves the setting alone. A new altitude order turns Kapitän back on. A valve or ballast lever immediately releases one increment. Alle Zellen vents all cells evenly. Beide drops equal ballast from both tanks. Releases are permanent. At Engineering, pull a lever below the centre mark for reverse. All stop cuts power and lets the ship coast. At Helm, click the centre plate above the gauges to toggle heading hold. Click −5° or +5° to change the target. Drag the wheel or use A / D to set the rudder. It stays at that angle when you let go or switch stations. Press 0 to centre it. A new heading order immediately restores heading hold. Allow room for the ship to swing and settle.</p><h3>Read the air</h3><p>Slip is sideways motion through the air, positive to starboard. Angle of attack (AoA) measures the nose against the oncoming airflow. Rising air increases it even with a level nose. At low speed a short burst of ahead power blows air over the tail and gives the controls more bite.</p><h3>Share a flight</h3><p>Open Crew to host or join. Each player can select any station. Views are independent. Everyone at a station shares its controls. P pauses on the host.</p>'+(mode==='guest'?'':'<p>The URL saves your flight every second. Reloading resumes solo and disconnects any crew.</p><button id="reload" class="gold">Save & reload</button> ')+'<button data-action="restart" '+(mode==='guest'?'disabled':'')+'>Restart flight</button>')
+ modal('Flight handbook','<h3>Look around</h3><p>Drag the scene to look around, scroll to zoom and double-click to reset. V switches cameras. At Captain, click a gauge to order speed, direction or altitude. White indicates actual and gold indicates target. Manual engine changes cancel speed hold. Use WASD to walk around the Captain’s Gondola. Click the port elevator panel, forward helm, motor console against the right wall or aft navigation door from anywhere. Press Escape or click Disconnect to stand beside that station in Captain mode. Drag the helm horizontally to steer. Drag the ivory master lever to set all four engines, or adjust each motor separately. The master shows average power. Walk up to a window and drag upward to look down. Click the binoculars on the rail for 5× magnification and a bearing.</p><h3>Navigation table</h3><p>Select a tool and drag on the chart. Choose Pan to move the chart or click to plot a waypoint. Space-drag, Shift-drag or middle-drag pans with any tool. Scroll to zoom at the pointer. Select Timestamp and click a point to record the flight time above it (14h05). The red hand on the clock counts seconds. The eraser removes a whole mark. Drag the Bearing straightedge between two points to mark the direction clockwise from north. Spin the dial or use its arrow keys for one-degree changes. Angle draws along that bearing or its reciprocal.</p><p>Open Port or Starboard and drag to aim. Click to transfer the sight bearing to the dial. Click Chart table to return to the map. Escape returns to the cabin. For mission fixes, select a landmark and press Sight.</p><h3>Fly the ship</h3><p>Use 1–6 to change stations. A / D steer at Helm. At Altitude, drag the wheel vertically or use W / S to adjust the elevator. It holds the selected angle until you change it. Press 0° to centre. Kapitän toggles between following the captain’s altitude and keeping the wheel fixed. Moving the wheel takes manual control. Changing stations leaves the setting alone. A new altitude order turns Kapitän back on. A valve or ballast lever immediately releases one increment. Alle Zellen vents all cells evenly. Beide drops equal ballast from both tanks. Releases are permanent. At Engineering, pull a lever below the centre mark for reverse. All stop cuts power and lets the ship coast. At Helm, click the centre plate above the gauges to toggle heading hold. Click −5° or +5° to change the target. Drag the wheel or use A / D to set the rudder. It stays at that angle when you let go or switch stations. Press 0 to centre it. A new heading order immediately restores heading hold. Allow room for the ship to swing and settle.</p><h3>Read the air</h3><p>Slip is sideways motion through the air, positive to starboard. Angle of attack (AoA) measures the nose against the oncoming airflow. Rising air increases it even with a level nose. At low speed a short burst of ahead power blows air over the tail and gives the controls more bite.</p><h3>Share a flight</h3><p>Open Crew to host or join. Each player can select any station. Views are independent. Station controls are shared. Under Crew, press a gamepad or joystick button or enable the webcam for stripe tracking. Choose an axis and check Rudder, Elevator, Engines left or Engines right to take exclusive control from any station. A checked axis blocks orders and automatic hold. The host or anyone at Captain can release it under Crew. Each engine axis controls one pair. Either one locks the master lever and presets. Releasing an axis stops its pair. The last release restores speed hold if it was active and nobody adjusted the other pair manually. P pauses on the host.</p>'+(mode==='guest'?'':'<p>The URL saves your flight every second. Reloading resumes solo and disconnects any crew.</p><button id="reload" class="gold">Save & reload</button> ')+'<button data-action="restart" '+(mode==='guest'?'disabled':'')+'>Restart flight</button>')
  if($('#reload'))$('#reload').onclick=()=>{saveFlight();location.reload()}
 }
 const port=s=>destination(s).name
@@ -366,7 +397,8 @@ function briefing(id){
  modal('Morning Dispatch','<span class="eyebrow">Lake Como · Preset 01</span><p>Deliver the sealed dispatch from Argegno to Como, 16.5 km along the lake.</p><h3>Plan your route</h3><p>Open Navigation (5). Fly south along the lake past Brienno. Bend southwest at Laglio, then follow the water past Cernobbio to Como.</p><h3>Navigation exercise</h3><p>Take bearings on two different nearby landmarks within 30 seconds. Use a wide angle between them for a good fix.</p><h3>Arrival</h3><p>Center the front gondola over the white ring on the red and white pier in Como bay. Cut power about 280 m out at cruising speed. Use Back 25% to brake, then All stop. Hold 15–45 m over the dock, below 8 km/h over ground and within ±0.5 m/s vertically for three seconds. Open Captain’s orders to lower ropes and deliver.</p>'+(launch||'<button class="gold" data-action="brief2">Preset 02 · The Windward Shore →</button>'))
 }
 $('#crew').onclick=()=>{
- modal('Flight crew',`<div id="roster"></div><h3>${mode==='host'?'Room '+code:mode==='guest'?'Connected · '+code:'Local network'}</h3>${mode==='solo'?'<button class="gold" id="host">Host this flight</button><label>Join another flight</label><input id="name" placeholder="Crew name" maxlength="20"><div class="row"><input id="code" placeholder="Room code" maxlength="8"><button id="join">Join</button></div>':'<p>Open the host’s LAN address on each computer and enter the room code under Crew.</p><button id="leave">'+(mode==='host'?'End LAN session':'Leave flight')+'</button>'}<p id="status"></p>`)
+ modal('Flight crew',`<div id="roster"></div><h3>${mode==='host'?'Room '+code:mode==='guest'?'Connected · '+code:'Local network'}</h3>${mode==='solo'?'<button class="gold" id="host">Host this flight</button><label>Join another flight</label><input id="name" placeholder="Crew name" maxlength="20"><div class="row"><input id="code" placeholder="Room code" maxlength="8"><button id="join">Join</button></div>':'<p>Open the host’s LAN address on each computer and enter the room code under Crew.</p><button id="leave">'+(mode==='host'?'End LAN session':'Leave flight')+'</button>'}<p id="status"></p><div id="gamepad"></div>`)
+ mountGamepad($('#gamepad'))
  text('#status',status)
  if(mode!=='solo'){
   $('#leave').onclick=()=>{net.close();if(mode==='guest')solo();else{mode='solo';code='';status='';for(const id of Object.keys(state.crew))if(id!=='host')host(id,{type:'leave'})}dialog.close()}
@@ -479,6 +511,8 @@ function hit(e){
  const item=pickStation(2*(e.clientX-rect.left)/rect.width-1,1-2*(e.clientY-rect.top)/rect.height)
  if(view.station===1)return item
  if(!owns()||item?.station!==view.station)return
+ if((item.wheel||item.helm)&&state.bindings?.rudder)return
+ if((item.engine!=null||item.preset)&&engineBound(state.bindings,item.engine??-1))return
  if(item.wheel||item.helm||item.engine!=null||item.preset)return item
 }
 function seated(){return !view.external&&!view.sky&&[2,4].includes(view.station)}
@@ -546,6 +580,7 @@ onkeydown=e=>{
  if(view.station===1&&!view.sky&&['w','a','s','d'].includes(key))walking.add(key)
  if(key==='b'&&view.station===1&&!view.sky)bridge.toggle()
  if(key==='v'&&view.station!==5)$('#camera').click()
+ if(stationBound())return
  if(owns()&&view.station===2&&key==='0'){releaseAxis();act('rudder',0)}
  if(owns()&&(view.station===2?['a','d']:view.station===3?['w','s']:[]).includes(key)){
    manual=['a','s'].includes(key)?-1:1;axis()

@@ -21,6 +21,16 @@ export const towns=settlements.map(([name,x,y])=>({
 // Use the exact names passed to finish(). The catalogue test reconciles the
 // list against rendered landmarks, including bridges and other structures.
 export const landmarksByTown={
+  Albate:['Sant’Antonino Martire'],
+  Barzanò:['Canonica di San Salvatore'],
+  Camerlata:['Casa al bivio','Opificio di Camerlata'],
+  Erba:['Porta di Villincino'],
+  Giussano:['Villa Sartirana'],
+  Grandate:['San Bartolomeo Vecchio'],
+  Incino:['Sant’Eufemia di Incino'],
+  Inverigo:['La Rotonda'],
+  Pusiano:['Palazzo Beauharnais'],
+  Seveso:['Stazione di Seveso'],
   Argegno:['Ponte sul Telo'],
   Bellagio:['Hotel Grande Bretagne'],
   Blevio:['Campanile di Blevio'],

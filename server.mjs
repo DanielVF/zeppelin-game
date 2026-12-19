@@ -1,6 +1,7 @@
-import { createReadStream } from 'node:fs';
+import { createReadStream, readFileSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
-import { createServer } from 'node:http';
+import http from 'node:http';
+import https from 'node:https';
 import { networkInterfaces } from 'node:os';
 import { extname, resolve, sep } from 'node:path';
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
@@ -24,7 +25,12 @@ const contentTypes = {
   '.woff2': 'font/woff2',
 };
 
-const server = createServer(async (request, response) => {
+const tls = process.env.TLS_CERT || process.env.TLS_KEY;
+const scheme = tls ? 'https' : 'http';
+const server = tls
+  ? https.createServer({cert: readFileSync(process.env.TLS_CERT), key: readFileSync(process.env.TLS_KEY)})
+  : http.createServer();
+server.on('request', async (request, response) => {
   if (!['GET', 'HEAD'].includes(request.method)) {
     response.writeHead(405, { Allow: 'GET, HEAD' }).end();
     return;
@@ -61,7 +67,7 @@ const server = createServer(async (request, response) => {
 
 const signaling = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 server.on('upgrade', (request, socket, head) => {
-  if (request.url !== '/signal' || request.headers.origin !== `http://${request.headers.host}`) {
+  if (request.url !== '/signal' || request.headers.origin !== `${scheme}://${request.headers.host}`) {
     socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
     return;
   }
@@ -229,10 +235,10 @@ server.on('connection', socket => {
 });
 server.listen(port, '0.0.0.0', () => {
   const actualPort = server.address().port;
-  console.log(`Zeppelins is available at http://localhost:${actualPort}/`);
+  console.log(`Zeppelins is available at ${scheme}://localhost:${actualPort}/`);
   for (const interfaces of Object.values(networkInterfaces())) {
     for (const address of interfaces ?? []) {
-      if (address.family === 'IPv4' && !address.internal && isLocal(address.address)) console.log(`LAN: http://${address.address}:${actualPort}/`);
+      if (address.family === 'IPv4' && !address.internal && isLocal(address.address)) console.log(`LAN: ${scheme}://${address.address}:${actualPort}/`);
     }
   }
 });

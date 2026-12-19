@@ -8,6 +8,10 @@ export const enginePresets=[
  {id:'ahead',label:'Ahead 10%',value:10,color:'#205448'}
 ]
 
+export function helmRotation(s){
+ return -Math.PI*(s.freeHelm?s.rudder:s.rudderAngle/26)
+}
+
 export function enginePower(s,index){
  return index===-1?s.throttle.reduce((total,power)=>total+power,0)/s.throttle.length:s.throttle[index]
 }
@@ -126,7 +130,8 @@ export function bridgeStations(room,eye){
  box(wheel,brass,0,.214,0,.021,.05,.05)
  mesh(wheel,new T.CylinderGeometry(.051,.051,.28,32).rotateX(Math.PI/2),brass,0,0,-.08)
  mesh(wheel,new T.SphereGeometry(.039),dark,0,0,.056)
- updates.push(s=>wheel.rotation.z=-s.rudderAngle*Math.PI/26)
+ box(wheel,new T.MeshPhongMaterial({color:0xfff1c9}),0,.214,.028,.018,.041,.007)
+ updates.push(s=>wheel.rotation.z=helmRotation(s))
  const e=station(4,engine.x,0,engine.z)
  e.rotation.y=-Math.PI/2
  cabinet(e,1.84,0,1.16)

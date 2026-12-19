@@ -2,12 +2,12 @@ export const helm={x:.59,z:-.31}
 export const engine={x:1.64,z:1.65,distance:1.27}
 export const elevator={x:-engine.x,z:engine.z}
 
-// Stand in the aisle facing the controls or the aft navigation door.
+// Face the controls after leaving a console, or forward after leaving navigation.
 export const stationExits={
  2:{bridgeX:helm.x,bridgeZ:helm.z+1.5,yaw:0,pitch:-14},
  3:{bridgeX:elevator.x+1.5,bridgeZ:elevator.z,yaw:-90,pitch:-12},
  4:{bridgeX:engine.x-1.5,bridgeZ:engine.z,yaw:90,pitch:-12},
- 5:{bridgeX:0,bridgeZ:3.1,yaw:180,pitch:-10}
+ 5:{bridgeX:0,bridgeZ:3.1,yaw:0,pitch:-10}
 }
 
 function blocked(x,z){

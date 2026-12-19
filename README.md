@@ -27,6 +27,24 @@ For solo play only, `python3 -m http.server 9341 --directory dist` also works. S
 
 Use a trusted private LAN. Allow TCP 9341 on your home network if necessary. Direct WebRTC peer connections must be permitted between computers. Avoid guest Wi-Fi with client isolation. No external signaling, STUN or TURN service is configured. The Python process serves static files and connects peers. The host browser runs the simulation. Hiding the host tab pauses the flight. Refreshing or closing it ends the session.
 
+## Gamepads and joysticks
+
+Open **Crew**, move the stick or press a controller button, and check the live percentages. Choose a device and axis for each surface. By default the left stick steers right when pushed right and raises the nose when pulled back. Use **Invert** to reverse either axis. The browser remembers your mapping. Check **Rudder**, **Elevator**, or both to take control from any station. Joysticks work when exposed through the browser Gamepad API.
+
+Each checked surface has one pilot. Its automatic hold, orders and station inputs are disabled. Uncheck it to resume the last automatic target. The host and anyone at Captain can also use **Release** in Crew. Losing a device, leaving, or missing heartbeats or stick updates for about two seconds releases the affected controls. Reconnecting requires checking the boxes again.
+
+For browsers that require a secure context, use localhost on the host. For LAN guests, both servers support HTTPS. Set `TLS_CERT` and `TLS_KEY` to paths outside `dist/` for a PEM certificate chain and private key before starting the server. Use a certificate trusted by each computer and open the HTTPS address matching the certificate on all computers. For example, in a Unix shell run `TLS_CERT=/path/server.crt TLS_KEY=/path/server.key python3 server.py`. Without these variables the server uses HTTP.
+
+## Webcam stripe control
+
+In **Crew**, choose a webcam color for each axis, for example **Webcam · Red** for Rudder and **Webcam · Blue** for Elevator. Click **Enable webcam**, then check the surfaces you want to control. You can do this with no stripes in view. Only **Enable webcam** requests camera access. Use localhost or HTTPS. Video stays on your device and the microphone stays off. A reload remembers your mappings and inversion settings and starts with the camera off.
+
+Use long, straight orange, black, red, blue, green or white stripes against a contrasting background. Each color tracks independently. If several stripes share a color, the tracker favors the largest, giving preference to the current stripe when sizes are close. **Webcam · Automatic** follows the most prominent stripe across all colors.
+
+In the mirrored preview, tilting the top right gives positive input. Vertical is neutral within 3° and 45° gives full input. Use **Invert** at any time to reverse an axis. The wheels follow the commands while the gauges show the actual control surfaces.
+
+Tracking smooths movement across several frames. A missing stripe leaves its axis assigned at zero until it returns. Closing Crew keeps the camera running. Uncheck a surface to resume its automatic hold, or click **Disable webcam** to stop capture and release all webcam controls.
+
 ## Restart the server from a source checkout
 
 With Python 3 and tmux installed, run this from the project root in a Unix shell.

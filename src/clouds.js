@@ -438,9 +438,13 @@ export function createClouds(light){
       opaque.texture.type=T.HalfFloatType
       opaque.texture.colorSpace=T.LinearSRGBColorSpace
     }
+    // Canvas antialiasing only sees the final fullscreen quad. Multisample
+    // the pass that draws geometry, including the reflected shoreline.
+    const samples=Math.min(4,renderer.capabilities.maxSamples)
+    opaque.samples=samples
     if(!mirror)film??=createFilm(light,quad)
     if(!fields.length){
-      film.begin(renderer,size.x,size.y,opaque.texture.type)
+      film.begin(renderer,size.x,size.y,opaque.texture.type,samples)
       renderer.render(scene,camera)
       film.finish(renderer)
       return

@@ -66,6 +66,17 @@ const film=`
    #include <colorspace_fragment>
  }`
 
+// A clear sky draws geometry straight into the film or lake target.
+// With clouds, only the earlier scene pass needs depth and edge coverage.
+export function configureSceneTarget(target,samples){
+ const depthBuffer=samples!==undefined
+ samples??=0
+ if(target.samples===samples && target.depthBuffer===depthBuffer)return
+ target.dispose()
+ target.samples=samples
+ target.depthBuffer=depthBuffer
+}
+
 export function createFilm(light,vertexShader){
  const screen=new T.OrthographicCamera()
  const target=new T.WebGLRenderTarget(1,1,{
@@ -78,7 +89,8 @@ export function createFilm(light,vertexShader){
  const mesh=new T.Mesh(new T.PlaneGeometry(2,2),material)
  mesh.frustumCulled=false
  return {
-  begin(renderer,width,height,type){
+  begin(renderer,width,height,type,samples){
+   configureSceneTarget(target,samples)
    target.texture.type=type
    target.setSize(width,height)
    renderer.setRenderTarget(target)

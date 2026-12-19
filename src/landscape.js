@@ -112,19 +112,19 @@ const paint=`
 
 export function hillsideMaterial(light){
   return new T.ShaderMaterial({
-    uniforms:{canopy:{value:null},tileCentre:{value:new T.Vector2()},hazeScale:{value:1},...light,grain:{value:grain},relief:{value:relief}},side:T.DoubleSide,
+    uniforms:{parcels:{value:null},canopy:{value:null},tileCentre:{value:new T.Vector2()},hazeScale:{value:1},...light,grain:{value:grain},relief:{value:relief}},side:T.DoubleSide,
     vertexShader:`
       ${terrainLight}
       #include <clipping_planes_pars_vertex>
-      attribute float bank,street;
+      attribute float bank,street,cultivation;
       attribute vec2 gradient;
       varying vec3 p,N;
-      varying vec2 zone;
+      varying vec3 zone;
       void main(){
         sunlight=directSun(position);
         p=position;
         N=normalize(vec3(-gradient.x,1.,-gradient.y));
-        zone=vec2(bank,street);
+        zone=vec3(bank,street,cultivation);
         vec4 mvPosition=modelViewMatrix*vec4(p,1.);
         gl_Position=projectionMatrix*mvPosition;
         #include <clipping_planes_vertex>
@@ -132,7 +132,7 @@ export function hillsideMaterial(light){
     fragmentShader:`
       #include <clipping_planes_pars_fragment>
       varying vec3 p,N;
-      varying vec2 zone;
+      varying vec3 zone;
       uniform float autumn;
       ${foliageGLSL}
       uniform sampler2D canopy;
@@ -142,6 +142,7 @@ export function hillsideMaterial(light){
         return texture2D(canopy,at/2000.+.5).r*36.43;
       }
       ${paint}
+      uniform sampler2D parcels;
       void main(){
         #include <clipping_planes_fragment>
         float dist=distance(cameraPosition,p);
@@ -209,6 +210,15 @@ export function hillsideMaterial(light){
           c=mix(c,cold*(.24+1.47*crown),winter);
           brush=mix(brush,tuft,seasonal);
           grove=mix(grove,stand,seasonal);
+        }
+
+        if(zone.z>0.){
+          float farm=smoothstep(.05,.55,zone.z)*smoothstep(.96,.994,n.y)*smoothstep(20.,65.,zone.x);
+          vec2 uv=(vec2(p.x,-p.z)-tileCentre)/2000.+.5;
+          vec3 plot=texture2D(parcels,uv).rgb;
+          plot=mix(plot,vec3(.34,.226,.10),autumn*.52);
+          plot=mix(plot,vec3(.18,.13,.082),winter*.78);
+          c=mix(c,plot*(.83+.18*grove+.12*brush+.08*fleck),farm);
         }
         c*=1.+shimmer*(.22+.34*fleck);
         float high=p.y+220.*(field-.5)+100.*(grove-.5);
@@ -347,7 +357,11 @@ export function lakeMaterial(uniforms){
         vec2 slope=along*.61*rip+waveDir*.57*longWave+across*(.15*facets-.17*rip);
         vec3 tilt=mat3(viewMatrix)*vec3(slope.x,0.,slope.y);
         vec2 uv=gl_FragCoord.xy/size+vec2(.15*tilt.x,.53*tilt.z-.18*tilt.y);
-        vec3 ref=texture2D(reflection,uv).rgb;
+        // Filter across the patch of shoreline covered by a rippled pixel.
+        // Limit the blur so steep wave edges don't pull in the whole sky.
+        vec2 footprint=fwidth(uv)*vec2(textureSize(reflection,0));
+        float lod=clamp(log2(max(1.,max(footprint.x,footprint.y))),0.,2.5);
+        vec3 ref=textureLod(reflection,uv,lod).rgb;
         float bloom=wash(p*.0027+swell*.16);
         vec3 c=mix(vec3(.004,.039,.105),vec3(.005,.205,.216),bloom);
         float shoal=wash(p*.017);

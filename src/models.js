@@ -7,6 +7,9 @@ import {buildTown} from './towns/build.js'
 import larioDetails from './towns/lario-details.js'
 import leccoDetails from './towns/lecco-details.js'
 import northDetails from './towns/north-details.js'
+import southComoDetails from './towns/south-como-details.js'
+import erbaDetails from './towns/erba-details.js'
+import brianzaDetails from './towns/brianza-details.js'
 import comoDetails from './towns/como-details.js'
 import resortDetails from './towns/resorts-details.js'
 import westDetails from './towns/west-details.js'
@@ -442,6 +445,7 @@ function boat(steamer){
 }
 
 const details={Como:comoDetails,...resortDetails,...westDetails,...eastDetails,...tremezzoDetails,...larioDetails,...northDetails,...leccoDetails,
+  ...southComoDetails,...erbaDetails,...brianzaDetails,
   ...centralEstates,...eastEstates,...westEstates,...bellagioEstates}
 export function buildSettlements(scene,recorder,material,smoke,signals){
   let seed=101

@@ -1,3 +1,4 @@
+import {surfaces,resumeHold} from './flightControls.js'
 import {validStart} from './sandbox.js'
 import {bridgePosition} from './bridgeWalk.js'
 import {validWeather} from './weather.js'
@@ -15,6 +16,11 @@ const point=x=>vector(x,2)
 
 export function checkpoint(state,view){
   const flight=Object.fromEntries(fields.map(k=>[k,state[k]]))
+  if(state.bindings?.enginesLeft||state.bindings?.enginesRight){
+    flight.throttle=[...state.throttle]
+    flight.suspendedSpeed=state.suspendedSpeed
+  }
+  for(const key of surfaces)if(state.bindings?.[key])resumeHold(flight,key)
   const json=JSON.stringify({version:3,mission:missions[state.mission],flight,view})
   return '#flight='+btoa(json).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
 }

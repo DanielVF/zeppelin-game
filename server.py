@@ -4,6 +4,7 @@ import json
 import os
 import secrets
 import socket
+import ssl
 import sys
 from http import HTTPStatus
 from ipaddress import ip_network, ip_address
@@ -23,6 +24,7 @@ DIST = ROOT / 'dist'
 TYPES = {'.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html',
          '.woff': 'font/woff', '.woff2': 'font/woff2'}
 ROOMS = {}
+SCHEME = 'https' if os.getenv('TLS_CERT') or os.getenv('TLS_KEY') else 'http'
 FULL = 'This room is full. Six players can share a flight.'
 
 
@@ -34,7 +36,7 @@ def request(conn, req):
     if not all(local(a[0]) for a in (conn.local_address, conn.remote_address)):
         return conn.respond(HTTPStatus.FORBIDDEN, 'Private LAN only.')
     if req.path == '/signal':
-        if req.headers.get_all('Origin') != ['http://' + req.headers.get('Host', '')]:
+        if req.headers.get_all('Origin') != [SCHEME + '://' + req.headers.get('Host', '')]:
             return conn.respond(HTTPStatus.FORBIDDEN, 'Origin mismatch.')
         return None
     path = urlsplit(req.path).path
@@ -153,10 +155,14 @@ async def signal(ws):
 
 
 async def main():
+    context = None
+    if SCHEME == 'https':
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(os.environ['TLS_CERT'], os.environ['TLS_KEY'])
     async with serve(signal, '0.0.0.0', int(os.getenv('PORT', '9341')),
-                     process_request=request, max_size=65536) as server:
+                     ssl=context, process_request=request, max_size=65536) as server:
         port = server.sockets[0].getsockname()[1]
-        print(f'Zeppelin is available at http://localhost:{port}/', flush=True)
+        print(f'Zeppelin is available at {SCHEME}://localhost:{port}/', flush=True)
         addresses = set()
         try:
             addresses.update(socket.gethostbyname_ex(socket.gethostname())[2])
@@ -181,7 +187,7 @@ async def main():
                 pass
         for address in sorted(addresses):
             if local(address) and not address.startswith('127.'):
-                print(f'LAN: http://{address}:{port}/', flush=True)
+                print(f'LAN: {SCHEME}://{address}:{port}/', flush=True)
         await server.serve_forever()
 
 

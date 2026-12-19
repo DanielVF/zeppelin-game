@@ -25,8 +25,9 @@ test('plans use chart names and quay faces line up with the physical shoreline',
 
 test('estate bearings locate compact dry sites and preserve town indices',()=>{
   assert.equal(estates.length,16)
-  assert.equal(landmarks.at(-1).name,'Nesso')
-  assert.deepEqual(sights,[...landmarks.slice(0,-1),...estates,landmarks.at(-1)])
+  const nesso=landmarks.findIndex(t=>t.name==='Nesso')
+  assert.ok(nesso>0)
+  assert.deepEqual(sights,[...landmarks.slice(0,nesso),...estates,...landmarks.slice(nesso)])
   for(const {name,east,north} of estates){
     const plan=plans.get(name)
     assert.equal(townAt(east,north)?.name,name)

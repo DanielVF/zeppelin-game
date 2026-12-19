@@ -1,10 +1,11 @@
+import {farmTile,cascina} from './farms.js'
 import {detailRadius} from './nesso.js'
 import {helm,engine,elevator} from './bridgeWalk.js'
 import {bridgeEye,createBridge} from './gondola.js'
 import {addRailways} from './trains.js'
 import {createSmoke} from './smoke.js'
 import {nearbyRail} from './railways.js'
-import {scattering} from './optics.js'
+import {configureSceneTarget,scattering} from './optics.js'
 import {createClouds} from './clouds.js'
 import {weatherMaps} from './weatherMaps.js'
 import {starfield} from './starfield.js'
@@ -62,6 +63,10 @@ function hills(scene,water,light) {
   const ground=hillsideMaterial(light)
   const stone=new T.MeshLambertMaterial({flatShading:true,fog:false})
   stone.onBeforeCompile=shader=>instanceHaze(shader,light)
+  const courtyard=cascina(),farmMaterial=stone.clone()
+  farmMaterial.side=T.DoubleSide
+  farmMaterial.vertexColors=true
+  farmMaterial.onBeforeCompile=stone.onBeforeCompile
   const woods=stone.clone()
   woods.onBeforeCompile=shader=>{
     instanceHaze(shader,light)
@@ -161,7 +166,7 @@ function hills(scene,water,light) {
       const e=x+random()*2000-1000,y=n+random()*2000-1000
       const h=terrainHeight(e,y)
       const track=nearbyRail(e,y,48)
-      if(h>1430||track&&(track.station||track.distance<15)||townAt(e,y)||waterLevel(e,y)!==null||towns.some(l=>abs(e-l.east)<150&&abs(y-l.north)<150))continue
+      if(h>1430||tile.farms.cover(e,y,h)>.33||track&&(track.station||track.distance<15)||townAt(e,y)||waterLevel(e,y)!==null||towns.some(l=>abs(e-l.east)<150&&abs(y-l.north)<150))continue
       if(tile.lakes.length && (waterLevel(e+25,y)!==null||waterLevel(e-25,y)!==null||
         waterLevel(e,y+25)!==null||waterLevel(e,y-25)!==null))continue
       const density=noise(e/142,y/135)*.65+noise(e/47,y/47)*.35
@@ -169,6 +174,10 @@ function hills(scene,water,light) {
       const type=h<340&&random()>.36?1:0
       trees[type].push([e,y,h,12+random()*21,green[Math.floor(random()*green.length)]])
     }
+    const courts=[]
+    tile.farms.scatter(
+      (e,y,h)=>trees[1].push([e,y,h,8+random()*4,green[3+Math.floor(random()*3)]]),
+      (e,y,h,angle)=>courts.push([e,y,h,angle]))
     tile.canopy=canopy(tile,trees)
     // Small groups of limestone outcrops at natural banks, clear of quays.
     const rocks=[]
@@ -216,12 +225,19 @@ function hills(scene,water,light) {
       scene.add(mesh)
       return mesh
     }).filter(Boolean)
+    if(courts.length){
+      const mesh=new T.InstancedMesh(courtyard,farmMaterial,courts.length)
+      courts.forEach(([e,y,h,angle],i)=>mesh.setMatrixAt(i,matrix.makeRotationY(angle).setPosition(e,h,-y)))
+      tile.trees.push(mesh)
+      scene.add(mesh)
+    }
   }
   function build(x,n){
     const {land,bank,street,indices,water:surface,depth}=landscapeTile(x-1000,n-1000)
-    const gradient=[]
+    const gradient=[],fields=[],farms=farmTile(x,n)
     for(let i=0;i<land.length;i+=3){
       const e=land[i],y=-land[i+2]
+      fields.push(farms.cover(e,y,land[i+1]))
       const step=detailRadius(e,y)<300?2:25
       gradient.push((elevation(e+step,y)-elevation(e-step,y))/(2*step),
         (elevation(e,y-step)-elevation(e,y+step))/(2*step))
@@ -230,6 +246,7 @@ function hills(scene,water,light) {
     geometry.setAttribute('position',new T.Float32BufferAttribute(land,3))
     geometry.setAttribute('gradient',new T.Float32BufferAttribute(gradient,2))
     geometry.setAttribute('bank',new T.Float32BufferAttribute(bank,1))
+    geometry.setAttribute('cultivation',new T.Float32BufferAttribute(fields,1))
     geometry.setAttribute('street',new T.Float32BufferAttribute(street,1))
     geometry.setIndex(indices)
     const mesh=new T.Mesh(geometry,ground)
@@ -256,8 +273,16 @@ function hills(scene,water,light) {
       water.add(lake)
       lakes.push(lake)
     }
-    const tile={mesh,lakes,x,n}
+    const tile={mesh,lakes,x,n,farms}
+    if(fields.some(value=>value>0)){
+      const canvas=document.createElement('canvas')
+      canvas.width=canvas.height=384
+      farms.paint(canvas.getContext('2d',{alpha:false,willReadFrequently:true}))
+      tile.parcels=new T.CanvasTexture(canvas)
+      tile.parcels.flipY=false
+    }
     mesh.onBeforeRender=()=>{
+      ground.uniforms.parcels.value=tile.parcels??null
       ground.uniforms.canopy.value=tile.canopy??null
       ground.uniforms.tileCentre.value.set(x,n)
       ground.uniformsNeedUpdate=true
@@ -271,6 +296,7 @@ function hills(scene,water,light) {
       for(const m of [t.mesh,...t.lakes])if(m){m.removeFromParent();m.geometry.dispose()}
       for(const m of t.trees??[]){m.removeFromParent();m.dispose()}
       t.canopy?.dispose()
+      t.parcels?.dispose()
       tiles.delete(key)
     }
     const i=Math.floor(east/2000),j=Math.floor(north/2000)
@@ -376,7 +402,7 @@ function atmosphere(scene,light) {
   }
 }
 
-function lake(scene,light){
+export function lake(scene,light){
   const mirrors=new Map()
   const frustum=new T.Frustum(),projection=new T.Matrix4()
   let reflectedClouds,previousFields
@@ -388,7 +414,9 @@ function lake(scene,light){
   const water=new T.Group()
   water.materialAt=level=>{
     if(!mirrors.has(level)){
-      const target=new T.WebGLRenderTarget(480,270)
+      const target=new T.WebGLRenderTarget(1,1,{
+        generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter
+      })
       const material=lakeMaterial({...uniforms,reflection:{value:target.texture}})
       mirrors.set(level,{target,material})
     }
@@ -408,9 +436,14 @@ function lake(scene,light){
     uniforms.rainArea.value.set(rain?.east??0,rain?.north??0,rain?.span??0)
     flow.update(camera.position,state,air,weatherKey)
     uniforms.time.value=time
-    renderer.getDrawingBufferSize(uniforms.size.value)
+    const size=uniforms.size.value
+    const resized=size.x!==renderer.domElement.width||size.y!==renderer.domElement.height
+    renderer.getDrawingBufferSize(size)
+    // Keep square reflection pixels across aspect ratios and cap the cost per lake.
+    const scale=min(.5,Math.sqrt(320000/(size.x*size.y)))
+    const width=max(1,Math.round(size.x*scale)),height=max(1,Math.round(size.y*scale))
     // The lake samples the mirror in screen space, so even small view changes move it.
-    if(abs(time-lastTime)<0.4&&camera.position.equals(last.position)&&
+    if(!resized&&abs(time-lastTime)<0.4&&camera.position.equals(last.position)&&
       camera.quaternion.equals(last.quaternion)&&camera.projectionMatrix.equals(last.projectionMatrix))return
     last.copy(camera)
     lastTime=time
@@ -422,6 +455,8 @@ function lake(scene,light){
     renderer.clippingPlanes=belowSurface
     for(const [level,{target,material}] of mirrors){
       if(!water.children.some(m=>m.material===material&&frustum.intersectsBox(m.geometry.boundingBox)))continue
+      configureSceneTarget(target,fields.length?undefined:Math.min(4,renderer.capabilities.maxSamples))
+      target.setSize(width,height)
       // Reflect y to 2h - y, keeping every point on the shore fixed.
       scene.position.y=2*level
       belowSurface[0].constant=level
@@ -480,7 +515,7 @@ export function createWorld(canvas,{preview=false,placeGlasses,bindPicker}={}) {
     const air=windAir(state.worldTime==null?{...state,worldTime:Date.UTC(2026,5,15,7)}:state)
     const weatherKey=JSON.stringify(state.weather)
     const fields=maps(state,weatherKey)
-    const frame=[fields,weatherKey,air.second,view.station,view.sky,captain,state.target,state.freeHelm,state.rudderAngle,state.throttle?.join(),view.bridgeX,view.bridgeZ,view.binoculars,port,(port||captain)&&state.elevator,(port||captain)&&state.freePitch,(port||captain)&&state.ballast.join(),(port||captain)&&state.gas.join(),width,height,east,north,alt,heading,pitch,roll,time,speed,state.mission,state.mooring,state.mailRope,view.external,view.yaw,view.pitch,view.zoom,view.side]
+    const frame=[fields,weatherKey,air.second,view.station,view.sky,captain,state.target,state.freeHelm,state.rudder,state.rudderAngle,state.elevatorAngle,state.throttle?.join(),view.bridgeX,view.bridgeZ,view.binoculars,port,(port||captain)&&state.elevator,(port||captain)&&state.freePitch,(port||captain)&&state.ballast.join(),(port||captain)&&state.gas.join(),width,height,east,north,alt,heading,pitch,roll,time,speed,state.mission,state.mooring,state.mailRope,view.external,view.yaw,view.pitch,view.zoom,view.side]
     if(!preview&&previousFrame&&frame.every((v,i)=>v===previousFrame[i]))return
     previousFrame=frame
     if(width!==canvas.width||height!==canvas.height)renderer.setSize(width,height,false)

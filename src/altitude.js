@@ -263,6 +263,9 @@ export function createAltitude(mount){
  round(elevator,0,0,0,33,33,brass)
  round(elevator,0,0,18,24,22,black)
  for(const angle of [-.72,.09])ring(elevator,0,0,0,188,20,'#211911',.63).rotation.z=angle
+ // A contrasting grip marks the centre spoke as the wheel turns.
+ round(elevator,188,0,17,17,21,brass)
+ round(elevator,188,0,31,12,8,ivory)
  box(panel,575,669,71,98,404,32,'#657269',6)
  box(panel,618,669,93,22,410,20,steel,4)
  for(let i=0;i<10;i++)round(panel,563,492+i*39,91,15,9,black)

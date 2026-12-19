@@ -1,10 +1,12 @@
+import {surfaces} from './flightControls.js'
+
 const protocol = 1;
 const maxGuests = 5;
 const handshakeTimeout = 12_000;
 const reconnectWindow = 120_000;
 const heartbeatTimeout = 2_000;
 const maxQueuedBytes = 64 * 1024;
-const axisTypes = new Set(['axis', 'elevator']);
+const axisTypes = new Set(['axis', 'elevator', 'stick']);
 
 function signalingSocket() {
   const url = new URL('/signal', location.href);
@@ -105,6 +107,7 @@ export function createNetwork({ onJoin, onLeave, onCommand, onState, onStatus } 
       openChannels(peer);
     };
     channel.onmessage = ({ data }) => {
+      if (mode === 'host' ? peers.get(peer.id) !== peer : participant !== peer) return;
       if (typeof data !== 'string' || data.length > 256 * 1024) return;
       const message = readMessage(data);
       if (message.type === 'hello' && channel === peer.control) {
@@ -122,7 +125,8 @@ export function createNetwork({ onJoin, onLeave, onCommand, onState, onStatus } 
       if (message.type === 'command' && mode === 'host' && data.length <= 16 * 1024
         && (channel === peer.fast) === axisTypes.has(message.command?.type)) {
         if (channel === peer.fast) {
-          const key = message.command.type;
+          const key = message.command.type === 'stick' ? message.command.surface : message.command.type;
+          if (key !== 'axis' && !surfaces.includes(key)) return;
           if (!Number.isSafeInteger(message.sequence) || message.sequence <= (peer.lastAxisSequence.get(key) ?? 0)) return;
           peer.lastAxisSequence.set(key, message.sequence);
         }

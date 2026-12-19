@@ -1,3 +1,4 @@
+import {engineBound} from './flightControls.js'
 import {freeFlight} from './sandbox.js'
 import {raceDuration,raceStation} from './railways.js'
 import {scenario,weatherAt,transmission,windAir} from './weather.js'
@@ -103,7 +104,7 @@ export function step(s,dt,sample=windAt) {
  s.inZone=Math.abs(gondola.east-dock.east)<=dock.halfWidth&&Math.abs(gondola.north-dock.north)<=dock.halfLength
  s.stable=s.inZone&&s.alt>=15&&s.alt<=45&&s.groundSpeed<2.22&&Math.abs(s.vz)<.5?s.stable+dt:0
 }
-export function operate(s,k,c) {
+export function operate(s,k,c,bindings={}) {
  const v=c.value
  if(s.end||s.paused||s.mooring!==null||!Number.isFinite(v))return
  const oldTarget=s.target,oldHeight=s.height
@@ -114,12 +115,13 @@ export function operate(s,k,c) {
      s.inZone=false;s.stable=0;s.waypoint=null;s.proposal=null
    }
    if(c.type==='deliver'&&s.mission!==0&&s.stable>=3){s.mooring=0;s.speed=s.slip=s.groundSpeed=s.vz=0;s.throttle.fill(0)}
-   if(c.type==='speed'){
+   if(c.type==='speed'&&!engineBound(bindings,-1)){
      s.speedTarget=clamp(v,0,120)
      s.speedTrim=0
    }
    if(c.type==='order'||c.type==='course'){
      const station=c.type==='order'?2:3
+     if(bindings[station===2?'rudder':'elevator'])return
      const order={station,value:station===2?wrap(v):clamp(v,20,3000),accepted:true}
      s.order=order
      if(station===2){
@@ -134,7 +136,7 @@ export function operate(s,k,c) {
      }
    }
  }
- if(k===2||k===3){
+ if((k===2&&!bindings.rudder)||(k===3&&!bindings.elevator)){
    const helm=k===2,control=helm?'rudder':'elevator',free=helm?'freeHelm':'freePitch'
    const current=s[free]?s[control]:s[control+'Angle']/26
    if(helm&&c.type==='target')s.target=wrap(v)
@@ -154,7 +156,8 @@ export function operate(s,k,c) {
    if(c.type==='vent')s.gas=s.gas.map(m=>Math.max(0,m-.1))
  }
  if(s.drift&&(oldTarget!==s.target||oldHeight!==s.height))s.corrected=true
- if(k===4&&c.type==='power'&&Number.isInteger(c.index)&&c.index>=-1&&c.index<4){
+ if(k===4&&c.type==='power'&&Number.isInteger(c.index)&&c.index>=-1&&c.index<4&&!engineBound(bindings,c.index)){
+   delete s.suspendedSpeed
    s.speedTarget=null
    s.throttle=s.throttle.map((p,i)=>c.index===i||c.index===-1?clamp(v,-100,100):p)
  }
