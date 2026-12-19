@@ -1,6 +1,6 @@
-# Zeppelin · The Lake Dispatches
+# Zeppelin · Lake Como Sandbox
 
-Three Lake Como flights for one to six desktop browsers with six positions. It uses a simplified flight model and modern elevation data with stylized scenery.
+Free flight and three built-in presets for one to six desktop browsers with six positions. It uses a simplified flight model and modern elevation data with stylized scenery.
 
 [Lake Como town checklist](data/town-coverage.md) tracks layouts, custom landmarks and photo studies within 10 km of the lake.
 
@@ -57,23 +57,38 @@ Steam trains serve 16 stations on Lecco–Bellano–Colico, Varese–Porto Ceres
 ## Controls
 
 - Drag the world to look around. Scroll to zoom. Double-click to reset. V switches between exterior and gondola.
-- **1 Captain** stands at the front gondola windows. Click Speed, Direction or Altitude to edit an order. Enter or the check mark sends it. Escape cancels. The white pointer shows the current value and the gold triangle marks the target. Speed hold adjusts engine power until Engineering changes a throttle. An occupied Helm must accept heading orders.
-  - Use **WASD** to walk around the bridge and drag to look in any direction. Walk up to a window and drag upward to look down. Click the binoculars on the wooden rail for 5× magnification and the bearing you’re looking along. Click the mission card for arrival instructions.
-- **2 Helm** uses A/D to steer or the buttons to adjust heading hold.
+- **1 Captain** lets you walk inside the Captain’s Gondola. The elevator panel on the left faces Engineering on the right wall. Click either panel, the helm ahead on the right or the aft door to Navigation. Press **Escape** or click **Disconnect** to stand beside the station you just left in Captain mode. Escape from Exterior returns you to your previous spot. Number keys and bottom buttons still take you straight to a station. Several players can use the same controls together.
+  - Click Speed, Direction or Altitude to edit an order. Enter or the check mark sends it. Escape cancels. The white pointer shows the current value and the gold triangle marks the target. Speed hold adjusts engine power until Engineering changes a throttle. Heading orders take effect immediately, even with a crew member at Helm.
+  - Use **WASD** to walk around the bridge and drag to look in any direction. Walk up to a window and drag upward to look down. Click the binoculars on the wooden rail for 5× magnification and the bearing you’re looking along. Click the preset card for arrival instructions.
+- **2 Helm** lets you drag the wheel horizontally or use A/D to adjust the rudder by one degree per step. This turns off heading hold. The rudder keeps its angle when you let go or change stations. Press **0** to centre it. A new heading order restores heading hold. Click the centre plate above the gauges to toggle heading hold. The −5° and +5° buttons adjust the target and engage hold.
 - **3 Altitude** looks out the port windows of the front gondola. Drag the wheel vertically or click the scale to set the elevator between −26° and +26°. W/S adjust it by one degree per step. The wheel holds its setting when released. **0°** centres it. The pointer tracks actual elevator movement. Moving the wheel turns **Kapitän** off. Toggle it on to follow the captain’s last altitude, or off to keep the present angle. Switching stations preserves the setting. A new altitude order immediately turns **Kapitän** on, even with a crew member at the wheel. Heading orders leave the elevator alone.
   - Releases happen immediately and are permanent. A numbered valve vents 1.2 kg from that cell. **Alle Zellen** vents 0.1 kg from each of the 12 cells.
   - **Heck** drops 20 kg of aft ballast and **Bug** drops 20 kg forward. **Beide** drops 10 kg from each tank.
-- **4 Engineering** controls all four engines individually or together. Slide left of zero for reverse. **Back 25%** brakes the ship and then moves it astern. **All stop** cuts power and lets you coast. **Ahead 10%** restores forward thrust. Negative speed means you are moving backwards.
+- **4 Engineering** controls all four engines individually or together. Drag the ivory master lever in the middle to set all four engines. It shows average power. The left column controls port motors A and B. The right column controls starboard motors C and D. The three buttons on the far right set all engines together. Pull below the centre mark for reverse. **Back 25%** brakes the ship and then moves it astern. **All stop** cuts power and lets you coast. **Ahead 10%** restores forward thrust. Negative speed means you are moving backwards.
 - **5 Navigation** sights nearby landmarks. Take two well-separated bearings within 30 seconds. Click the chart to set a waypoint, then share the course with the captain.
 - **6 Exterior** orbits the ship. Press V to return to Captain.
 
+## Campaign stops
+
+Choose a pile for the flight and resume from the campaign desk. Within 500 m of the pickup or delivery town, keep vertical speed below 0.5 m/s in either direction. For light parcels, hover below 80 m above ground at **7 km/h or less** over the ground. For heavy freight, approach at 15–45 m above ground and below 8 km/h.
+
+The crew handles the ropes automatically for the selected flight and delivers cargo already aboard, even with Notes closed. You can still pick up other promised cargo manually in Notes.
+
+## Sandbox
+
+A new flight begins over the water at Argegno. Open **Sandbox** from any station to choose a town, jump to a plotted chart waypoint, or enter east and north coordinates in metres. Set altitude above lake level, heading, speed, season, local date, exact time or time of day and weather. Check the terrain ahead before flying. **Jump & fly** starts a fresh free flight for the whole crew, with no delivery or timer. Only the host can change the shared setup.
+
+For a custom sky, use **Edit live weather** and return to Sandbox with **Current** weather selected. The header clock also lets you change season, time and weather in flight. Enter a name and choose **Save** to keep a setup in this browser. Pick it from **My presets** and choose **Jump & fly** to reuse it. Live time follows the clock each time you launch.
+
+The three built-in presets below retain their objectives. Choose one at the top of **Sandbox** to read its briefing. Saving a setup during a preset creates a free flight without the objectives. Campaign is planned for later.
+
 ### Finding your way around the lake
 
-Missions 01 and 02 depart over the water at **Argegno**. Mission 03 begins beside **Lomazzo** station. The 80 × 80 km map uses a 50 m elevation grid. The altimeter and chart use Lake Como as zero. Town sizes reflect selected 1910–1911 population figures. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) via OpenFreeMap. See the bundled map data and credits for sources.
+Presets 01 and 02 depart over the water at **Argegno**. Preset 03 begins beside **Lomazzo** station. The 80 × 80 km map uses a 50 m elevation grid. The altimeter and chart use Lake Como as zero. Town sizes reflect selected 1910–1911 population figures. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) via OpenFreeMap. See the bundled map data and credits for sources.
 
-At Navigation, use **Fit lake** to see Lake Como, scroll to zoom around the pointer and drag to pan. Plot a waypoint to check the terrain there. A shared course gives a straight bearing. Check for intervening ridges. The mission card shows direct distance, which can be substantially shorter than the path over water.
+At Navigation, use **Fit lake** to see Lake Como, scroll to zoom around the pointer and drag to pan. Plot a waypoint to check the terrain there. A shared course gives a straight bearing. Check for intervening ridges. The preset card shows direct distance, which can be substantially shorter than the path over water.
 
-### Mission 01 · Morning Dispatch
+### Preset 01 · Morning Dispatch
 
 Fly the dispatch 16.5 km to Como. Fly south along the lake past Brienno, bend southwest at Laglio and pass Cernobbio before turning into Como bay. For a visual fix near departure, sight Argegno and Brienno within 30 seconds.
 
@@ -87,7 +102,7 @@ Set **Local date** to explore lunar phases. Compare 3 January 2026 and 18 Januar
 
 The 200 brightest stellar entries (excluding the Sun) are selected and rounded from [HYG v4.1 by David Nash / Astronexus](https://github.com/astronexus/HYG-Database). The derived catalogue in `src/stars.js` is distributed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Magnitudes and B−V colour indices control brightness and tint.
 
-The [local wind guide](https://lagodicomo.com/it/i-venti/) describes the morning **Tivano** from the northeast and afternoon **Breva** from the south. [Unione Sportiva Derviese](https://www.usderviese.it/usd/webcam.htm) describes stronger warm-season breezes, shelter on the Como arm and evening downslope winds. The [local climate guide](https://www.discovercomo.com/plan-your-visit/lake-como-weather/) describes mountain snow above the mild lake. Wind speeds, the snowline and household lighting schedules are gameplay approximations. Mission 02 retains its training crosswind near the surface and northward current aloft.
+The [local wind guide](https://lagodicomo.com/it/i-venti/) describes the morning **Tivano** from the northeast and afternoon **Breva** from the south. [Unione Sportiva Derviese](https://www.usderviese.it/usd/webcam.htm) describes stronger warm-season breezes, shelter on the Como arm and evening downslope winds. The [local climate guide](https://www.discovercomo.com/plan-your-visit/lake-como-weather/) describes mountain snow above the mild lake. Wind speeds, the snowline and household lighting schedules are gameplay approximations. Preset 02 retains its training crosswind near the surface and northward current aloft.
 
 ### Design weather
 
@@ -109,7 +124,7 @@ Each of the first three named scenes above includes a photo from the simulator. 
 
 **Build a scenario.** Combine up to three layers. Pick the layer, set its type and adjust base, top, coverage and sight range. Under **Geographic extent**, drag from the centre of a bank to its edge on the map. Enter zero radius for regional cover. Under **Shape & motion**, set patch size, edge softness, top relief, turbulent detail and response to the wind. Use rain intensity on rain curtains. Raising the base lets rain end above the water.
 
-**Time the changes.** Enter elapsed seconds from departure, click **+ Keyframe**, then edit the selected key. Up to six keys per layer can change the shape, location and intensity. Changes blend between keys. Restarting the mission retains the weather and starts its timeline again. Presets leave season and time of day under the clock's control. Give a design a name and press **Save** to keep it in this browser. The flight URL includes the active design.
+**Time the changes.** Enter elapsed seconds from departure, click **+ Keyframe**, then edit the selected key. Up to six keys per layer can change the shape, location and intensity. Changes blend between keys. Restarting the flight retains the weather and starts its timeline again. Presets leave season and time of day under the clock's control. Give a design a name and press **Save** to keep it in this browser. The flight URL includes the active design.
 
 **Read the atmosphere.** Seed sets the pattern. Temperature, dew point, water temperature and ground wetness affect condensation. The inversion limits fog and cumulus growth. Stability, heating, growth and decay control how much cloud survives. The weather model uses procedural approximations. It does not download forecasts or simulate a complete water cycle. Cloud shadows affect thermals and gradual envelope warming. The gas model retains its existing atmospheric temperature profile.
 
@@ -133,9 +148,9 @@ The simulation averages wind at the eight corners of a 150 × 22 × 22 m box ali
 
 Start descending to about 25–30 m at least 2.5 km before Como. Follow the dock bearing shown within 2 km. Center the front gondola over the white ring on the red and white striped pier in the bay. The red diamond on the chart marks the dock. At the initial cruising speed, cut power about 280 m before the ring. Use short bursts of reverse to brake. Hold the front gondola over the deck at 15–45 m, below 8 km/h over the ground with less than 0.5 m/s vertical speed for three seconds. Select Captain → Orders → Lower ropes & deliver. A successful delivery without a visual fix gives partial credit.
 
-## Mission 02 · The Windward Shore
+## Preset 02 · The Windward Shore
 
-After delivery, choose **Mission 02**. You can also open the Captain’s mission card and choose **Mission 02** directly. The solo pilot or LAN host selects a route for everyone. Starting a route replaces the current flight.
+Choose **The Windward Shore** from **Sandbox**. The solo pilot or LAN host selects a route for everyone. Starting a route replaces the current flight.
 
 Fly 60 kg of machine parts about 22 km to Mandello del Lario. Round Bellagio to the north before turning south past Lierna. The lake passage starts at 180 m with an increasing eastward drift. Allow for drift when turning around the ridge. The upper crossing starts at 600 m with a northerly drift that slows the southbound leg. Begin descending to 30 m about 6 km out and adjust for the change in crosswind.
 
@@ -143,9 +158,9 @@ Near Argegno, take a two-landmark fix in Navigation. Repeat at least 30 seconds 
 
 For a safe diversion with cargo intact, open **Captain → Orders**, select a blue diamond by name and choose **Divert with cargo**. Bellagio, Menaggio, Lierna, Abbadia Lariana and Como all have receiving piers. Follow the same approach limits and choose **Moor with cargo**. This earns partial credit.
 
-## Mission 03 · Race the Train
+## Preset 03 · Race the Train
 
-At the Captain station, open the mission dropdown, choose **Race the Train** and select **Start race**. You start airborne beside Lomazzo on a sunny May afternoon with scattered cumulus. The train left Lomazzo two minutes earlier and is already 1.4 km ahead.
+At the Captain station, open the flight dropdown, choose **Race the Train** and select **Start race**. You start airborne beside Lomazzo on a sunny May afternoon with scattered cumulus. The train left Lomazzo two minutes earlier and is already 1.4 km ahead.
 
 Fly about 13.7 km north to Como pier. Check your drift, clear the final ridge and slow down for the descent into the bay. Lower ropes before the train reaches Como station, about 15 minutes after you start. You can still finish the landing if the train wins.
 

@@ -1,4 +1,5 @@
-import {conditions} from './conditions.js'
+import {windAir} from './weather.js'
+import {sailWake} from './sailWake.js'
 import {Assembly} from './assembly.js'
 import {plans} from './towns/plans.js'
 import {buildTown} from './towns/build.js'
@@ -10,10 +11,14 @@ import resortDetails from './towns/resorts-details.js'
 import westDetails from './towns/west-details.js'
 import eastDetails from './towns/east-details.js'
 import tremezzoDetails from './towns/tremezzo-details.js'
+import centralEstates from './towns/estates-central-details.js'
+import eastEstates from './towns/estates-east-details.js'
+import bellagioEstates from './towns/estates-bellagio-details.js'
+import westEstates from './towns/estates-west-details.js'
 import {frontGondola} from './simulation.js'
 import {windAt,sailStep} from './wind.js'
 import * as T from 'three'
-import { terrainHeight, waterLevel, mandello, landmarks, dock, havens, destination } from './terrain.js'
+import { terrainHeight, waterLevel, mandello, sights, dock, havens, destination } from './terrain.js'
 
 const ink = '#283338', brass = '#dd9c54', ivory = '#ffefcd', red = '#bd3728', steel = '#4a6062'
 const vec = (...v) => new T.Vector3(...v)
@@ -41,29 +46,13 @@ function linen(){
     c.save()
     c.translate(2048,side?1536:512)
     if(!side)c.rotate(Math.PI)
-    fill(ink,-1926,42,1026,24)
-    fill(brass,-1926,33,1026,5)
-    fill(ink,701,42,1241,24)
-    fill(brass,701,33,1241,5)
+    fill(ink,-1926,42,3868,24)
+    fill(brass,-1926,33,3868,5)
     c.fillStyle=ink
     c.textAlign='center'
-    c.font='bold 169px Georgia,serif'
-    c.fillText('M E R I D I A N',60,53,1180)
     c.font='bold 63px sans-serif'
     c.fillText('Z - 01',55,142)
     for(let i of [-1,1])fill(brass,i<0?-330:174,114,265,5)
-    c.translate(-723,-4)
-    c.strokeStyle=red
-    c.lineWidth=13
-    c.beginPath()
-    c.arc(0,0,89,0,Math.PI*2)
-    c.stroke()
-    for(let i=0;i<4;i++){
-      c.fillStyle=ink
-      c.beginPath()
-      c.moveTo(0,-147); c.lineTo(22,0); c.lineTo(-22,0); c.fill()
-      c.rotate(Math.PI/2)
-    }
     c.restore()
   }
   const tex=new T.CanvasTexture(canvas)
@@ -353,12 +342,15 @@ export function addMooring(scene){
   })
   return (ship,state)=>{
     diversion.visible=state.mission===2
-    const progress=state.mooring,dock=destination(state)
+    const progress=state.mooring??state.mailRope,dock=destination(state)
     for(const {line,side} of ropes){
       line.visible=progress>0
       if(!line.visible)continue
       const start=vec(0,-frontGondola.down-2,-frontGondola.forward+side*7).applyQuaternion(ship.quaternion).add(ship.position)
-      const delta=vec(dock.east,2.4,-dock.north+side*24).sub(start).multiplyScalar(progress)
+      const target=state.mooring==null
+        ?vec(start.x,terrainHeight(start.x,-start.z),start.z)
+        :vec(dock.east,2.4,-dock.north+side*24)
+      const delta=target.sub(start).multiplyScalar(progress)
       line.position.copy(start).addScaledVector(delta,.5)
       line.scale.y=delta.length()
       line.quaternion.setFromUnitVectors(up,delta.normalize())
@@ -429,6 +421,7 @@ function boat(steamer){
   b.box(ivory,0,2,0,5.2,.45,16)
   for(const s of [-1,1]){
     b.face(ink,[s*2.5,0,-8],[s*2.5,2,-8],[0,2.1,-12],[0,0,-11])
+    if(!steamer)continue
     b.face('#a6dcd0',[0,.38,8],[s*2,.38,8],[s*8,.38,32])
     b.face('#e1f3dc',[s*2,.38,3],[s*2,.38,9],[s*6,.38,22])
   }
@@ -451,14 +444,16 @@ function boat(steamer){
   return mesh
 }
 
-const details={Como:comoDetails,...resortDetails,...westDetails,...eastDetails,...tremezzoDetails,...larioDetails,...northDetails,...leccoDetails}
-export function buildSettlements(scene,recorder){
+const details={Como:comoDetails,...resortDetails,...westDetails,...eastDetails,...tremezzoDetails,...larioDetails,...northDetails,...leccoDetails,
+  ...centralEstates,...eastEstates,...westEstates,...bellagioEstates}
+export function buildSettlements(scene,recorder,material){
   let seed=101
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
-  landmarks.forEach((site,i)=>{
+  sights.forEach((site,i)=>{
     const plan=plans.get(site.name)
     const record=recorder?.(site,plan)
     const model=plan?buildTown(plan,details[site.name],record):village(site,i,rand,record)
+    if(material)model.traverse(item=>{if(item.isMesh)item.material=material})
     scene?.add(model)
     if(record){
       const pier=[mandello,...havens].find(p=>p.name===site.name)
@@ -519,11 +514,11 @@ function townLights(scene){
   }
 }
 
-export function addVillages(scene){
+export function addVillages(scene,water,material){
   const fleet=[]
   for(const h of [mandello,...havens])for(const dz of [-44,44])
     fleet.push(flag(scene,h.east+h.side*(h.halfWidth+3),h.north+dz,24,12))
-  buildSettlements(scene)
+  buildSettlements(scene,null,material)
   const illuminate=townLights(scene)
   // Short stretches of deep water, clear of the new piers.
   for(const center of [[-5800,-1700],[-5450,-6600],[-9700,-11400],[3270,7150],[5550,900],[6100,-2350]]){
@@ -547,6 +542,7 @@ export function addVillages(scene){
         })
         continue
       }
+      const wake=sailWake(water)
       const sails=rig(m,k%2?red:steel)
       const initial={east:x,north:n,heading:dir<0?Math.PI:0,speed:0,boom:0,heel:0,fill:0,tack:k%2?1:-1,dir}
       let b={...initial},tick=0,origin
@@ -560,15 +556,19 @@ export function addVillages(scene){
       }
       fleet.push((t,viewer,mission,air)=>{
         m.visible=Math.abs(viewer-n)<3600
+        wake.mesh.visible=m.visible
         if(!m.visible)return
         const start=air?air.second-Math.floor(t):0
         if(t<tick/2||origin===undefined||Math.abs(origin-start)>2){
           b={...initial};tick=0;origin=start
+          wake.reset()
         }
         while(tick+1<=t*2){
-          const weather=air&&conditions((origin+tick/2)*1000)
+          const weather=air&&windAir({worldTime:(origin+tick/2)*1000,worldStart:origin*1000,
+            time:tick/2,mission,weather:air.profile})
           advance(b,tick/2,.5,mission,weather)
           tick++
+          if(t-tick/2<wake.duration)wake.sample(b,tick/2)
         }
         const now={...b}
         advance(now,tick/2,t-tick/2,mission,air)
@@ -576,6 +576,7 @@ export function addVillages(scene){
         m.position.set(now.east,.12*Math.sin(1.5*t+n),-now.north)
         m.rotation.set(.012*Math.sin(t+n),-now.heading,-now.heel+.018*Math.cos(t+n),'YXZ')
         sails(now,t)
+        wake.draw(now,t,m.visible)
       })
     }
   }

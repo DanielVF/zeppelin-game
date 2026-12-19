@@ -3,7 +3,7 @@ import './captain.css'
 
 const gauges=[
  ['Speed','km/h','speed',0,120,s=>s.speed*3.6,s=>s.speedTarget],
- ['Direction','°','order',0,360,s=>s.heading,s=>s.pendingHeading??s.target],
+ ['Direction','°','order',0,360,s=>s.heading,s=>s.freeHelm?null:s.target],
  ['Altitude','m','course',20,3000,s=>s.alt,s=>s.height]
 ]
 const degrees=x=>String((Math.round(x)%360+360)%360).padStart(3,'0')+'°'
@@ -80,7 +80,7 @@ export function captainPanel(view,act){
      goal.style.display=order==null?'none':''
      goal.setAttribute('transform',`rotate(${angle(order)} 80 80)`)
      reading.textContent=format(value)
-     mark.textContent=order==null?'Manual':(full&&s.pendingHeading!=null?'Pending ':'▾ ')+format(order)
+     mark.textContent=order==null?'Manual':'▾ '+format(order)
    }
  })
  return {place,sight(heading){

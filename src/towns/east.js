@@ -1,3 +1,4 @@
+import {angle,bridgeEast,bridgeNorth} from '../nesso.js'
 // The settlements on the inner shore climb quickly above their landings.
 // Keep the deep, wooded intervals between the upper hamlets out of the footprint.
 const villa=(x,z,width,depth,levels,color)=>({
@@ -120,4 +121,29 @@ const lezzeno={
   views:{water:[146,-540,8,0,12,28,1.7],gondola:[-152,-510,115,0,25,25,1.6]}
 }
 
-export default [blevio,torno,faggeto,pognana,lezzeno]
+// The narrow houses step up either side of the Coatesa gorge. Individual
+// foundations follow the slope without grading a whole block across the stream.
+export const nesso={
+  name:'Nesso',east:bridgeEast,north:bridgeNorth,angle,seed:1911,
+  footprint:[[-128,-10,0,85],[10,85,-30,85],[-22,22,-6,148],[80,138,-84,30]],
+  streetHeight:6,
+  houses:[
+    villa(-21,7,16,11,3,'#f0dbb4'),villa(-37,9,14,12,2,'#e5a26f'),
+    villa(-53,10,16,12,3,'#ffedc6'),villa(-68,14,13,12,2,'#eeb477'),
+    villa(22,0,16,12,3,'#e4ab78'),villa(37,-8,13,13,3,'#ffedce'),
+    villa(51,-17,13,12,2,'#d88b66'),villa(67,-33,15,12,3,'#f5ca82'),
+    ...[
+      [-27,26],[-42,26],[-59,32],[-76,33],[-88,21],[-104,25],[-118,36],
+      [-36,45],[-53,52],[-70,56],[-84,49],[-98,60],[-113,62],
+      [-49,72],[-65,78],[-88,81],[-106,84],[-117,101],[-101,109],
+      [27,19],[41,14],[53,4],[67,-5],[80,-22],[84,-46],[99,-57],[116,-68],
+      [34,40],[48,36],[61,22],[74,15],[89,2],[100,-11],[103,-35],[120,-45],
+      [48,59],[65,46],[79,39],[97,26],[116,18],[125,-16],[129,-32]
+    ].map(([x,z],i)=>({x,z,width:11+i%3,depth:9+i%4,levels:2+i%2}))
+  ],
+  trees:[[-16,38,4],[-24,55,6],[-74,72,5],[21,43,5],[57,43,4],[86,-7,5],[111,-22,5]],
+  views:{water:[2,-103,9,2,28,20,1.38],gondola:[-70,-260,116,0,30,28,1.45],
+    aerial:[26,-115,290,0,40,17,1.4]}
+}
+
+export default [nesso,blevio,torno,faggeto,pognana,lezzeno]

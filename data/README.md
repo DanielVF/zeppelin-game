@@ -8,6 +8,12 @@ The in-game selection in src/settlements.js uses approximate modern town centers
 
 Shorelines and place points © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/), via [OpenFreeMap](https://openfreemap.org/) planet 20261214_190122_pt. The derived map data in src/lakes.js and src/settlements.js is available under ODbL 1.0. The water polygons combine zoom 11 tiles x 1073–1079 and y 726–732, clipped to 40.1 km from the survey origin along each axis. A 65 m morphological opening separates rivers and narrow channels, and 12 m simplification reduces shoreline detail. Small water bodies are omitted. Secondary lake levels are approximate.
 
+## Villas and castles
+
+Sixteen standalone sites appear on the navigation chart as small terracotta houses. Zoom to 3× or closer to see names. Each site is available in the navigator’s sight list, the town survey and the building index. Villa Olmo and Villa d’Este remain part of Como and Cernobbio respectively.
+
+The modelling notes link to photographs, postcards and prints for the [western shore](estates-west.md), [central lake](estates-central.md) and [eastern and northern shores](estates-east.md). Positions follow the simplified shoreline and leave room for nearby town models. Where a plan starts at the quay, its local `marker` coordinates place the chart symbol and bearing target on the building.
+
 ## Como waterfront
 
 The stylized city compresses the old town around Piazza Cavour and places Villa Olmo across the bay. The four quay edges in src/towns/como.js refine the raster shoreline. The receiving pier remains the flight destination. The cathedral, Broletto, Torre civica, Teatro Sociale, San Fedele, Porta Torre, Hotel Metropole Suisse, Hotel Barchetta, Palace Hotel and Villa Olmo are original low-poly interpretations.

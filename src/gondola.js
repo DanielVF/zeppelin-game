@@ -1,3 +1,4 @@
+import {bridgeStations} from './bridgeStations.js'
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 
@@ -57,7 +58,7 @@ function fieldGlasses(brass){
  for(let i=0;i<6;i++)tube(bronze,0,.051+i*.006,.028,.002)
  tube(black,0,.087,.022,.004)
  group.rotation.y=-.43
- group.position.set(.47,-.566,-1.04)
+ group.position.set(-.47,-.566,-1.04)
  return group
 }
 
@@ -122,6 +123,9 @@ export function createBridge(){
  }
  part(trim,0,-.62,4.52,new T.BoxGeometry(4.6,.09,.09))
  for(const y of [1.05,-1.7])part(wood,0,y,1.65,new T.BoxGeometry(4.65,.08,6.1))
+ for(let i=-9;i<=9;i++){
+   part(trim,i*.24,-1.659,1.65,new T.BoxGeometry(.008,.004,6))
+ }
  for(const [color,parts] of batches){
    room.add(new T.Mesh(mergeGeometries(parts),color.isMaterial?color:new T.MeshPhongMaterial({color,shininess:42,specular:color===brass?0xffda86:0x393636})))
  }
@@ -140,7 +144,9 @@ export function createBridge(){
    corners.push(glasses.localToWorld(new T.Vector3(x,y,z)))
  }
  const point=new T.Vector3()
- return (renderer,camera,ship,ambient,place,offset)=>{
+ const stations=bridgeStations(room,eye)
+ function render(renderer,camera,ship,ambient,place,offset,state){
+   stations.update(state)
    eye.position.copy(offset)
    eye.quaternion.copy(ship.quaternion).invert().multiply(camera.quaternion)
    eye.aspect=camera.aspect;eye.zoom=camera.zoom;eye.fov=camera.fov
@@ -157,4 +163,5 @@ export function createBridge(){
    }
    place?.(bounds)
  }
+ return {render,pick:stations.pick}
 }

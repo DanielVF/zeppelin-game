@@ -1,3 +1,4 @@
+import {nessoElevation} from './nesso.js'
 import encoded from './elevation-data.js'
 
 // Local equirectangular coordinates shared by the DEM, settlements and lakes.
@@ -26,5 +27,6 @@ export function elevation(x,n) {
   const v=Math.min(size-1,Math.max(0,n/50+902))
   const col=Math.min(size-2,Math.floor(u)), row=Math.min(size-2,Math.floor(v))
   const i=row*size+col, j=i+size, dx=u-col, dy=v-row
-  return (1-dy)*(dem[i]*(1-dx)+dem[i+1]*dx)+dy*(dem[j]*(1-dx)+dem[j+1]*dx)
+  const base=(1-dy)*(dem[i]*(1-dx)+dem[i+1]*dx)+dy*(dem[j]*(1-dx)+dem[j+1]*dx)
+  return nessoElevation(x,n,base)
 }

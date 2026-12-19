@@ -1,6 +1,6 @@
+import {freeFlight} from './sandbox.js'
 import {raceDuration,raceStation} from './railways.js'
-import {scenario,weatherAt,transmission,sunlight} from './weather.js'
-import {conditions} from './conditions.js'
+import {scenario,weatherAt,transmission,windAir} from './weather.js'
 import {flightState,advance} from './flight.js'
 import {windAt} from './wind.js'
 import {terrainHeight,sights,havens,destination,departure,region} from './terrain.js'
@@ -27,14 +27,8 @@ export function gondolaPosition(s){
 
 export function hullWind(s,sample=windAt){
  const {forward,right,down}=bodyAxes(s)
- const sky=s.worldTime?conditions(s.worldTime):undefined
- let air=sky,solarGain=0
- if(sky&&s.weather){
-   const clouds=weatherAt(s)
-   const beam=(e,n,h)=>sunlight(clouds,sky,e,n,h)*s.weather.solar
-   air={...sky,beam,profile:s.weather}
-   solarGain=1.8*sky.heat*beam(s.east,s.north,s.alt)
- }
+ const air=s.worldTime==null?undefined:windAir(s)
+ const solarGain=air?.beam?1.8*air.heat*air.beam(s.east,s.north,s.alt):0
  const length=75,width=11,height=11
  let east=0,north=0,up=0,pitch=0,roll=0,yaw=0
  for(const x of [-length,length])for(const y of [-width,width])for(const z of [-height,height]){
@@ -60,14 +54,16 @@ export const routes=[
  {name:'Lake passage',height:180,target:62},
  {name:'Upper crossing',height:600,target:73}
 ]
-export function start(mission=1,route=0) {
- const [east,north]=departure(mission)
- const plan=mission===2?routes[route]:mission===3?{target:13,height:400}:{target:171,height:200}
+export function start(mission=1,route=0,spawn=freeFlight) {
+ const free=mission===0
+ const [east,north]=free?[spawn.east,spawn.north]:departure(mission)
+ const plan=free?{target:spawn.heading,height:spawn.alt}:
+   mission===2?routes[route]:mission===3?{target:13,height:400}:{target:171,height:200}
  const alt=mission===3?raceStation.h+90:plan.height
- return {mission,route,weather:mission===3?scenario('spring'):null,
+ return {mission,route,...(free?{spawn}:{}),weather:mission===3?scenario('spring'):null,
    worldStart:mission===3?Date.UTC(2026,4,15,11):null,divert:false,cargo:mission===2?60:0,drift:null,corrected:false,hot:false,
-   east,north,alt,heading:plan.target,pitch:0,roll:0,time:0,speed:21,vz:0,rate:0,
-   pendingHeading:null,speedTarget:null,speedTrim:0,target:plan.target,height:plan.height,throttle:[70,70,70,70],temp:[75,75,75,75],fuel:1800,
+   east,north,alt,heading:plan.target,pitch:0,roll:0,time:0,speed:free?spawn.speed/3.6:21,vz:0,rate:0,
+   speedTarget:free?spawn.speed:null,speedTrim:0,target:plan.target,height:plan.height,throttle:[70,70,70,70],temp:[75,75,75,75],fuel:1800,
    ballast:[1100,1100],...flightState(alt,east,north),rudder:0,elevator:0,
    plot:[],waypoint:null,fix:null,estimate:[east,north],order:null,paused:false,end:'',stable:0,mooring:null}
 }
@@ -102,6 +98,7 @@ export function step(s,dt,sample=windAt) {
    if(s.alt+l*Math.sin(s.pitch*rad)<12+terrainHeight(s.east+l*Math.sin(s.heading*rad),s.north+l*Math.cos(s.heading*rad)))s.end='Ground contact'
  }
  if(s.east<region.west||s.east>region.east||s.north>region.north||s.north<region.south)s.end='Outside the flight region'
+ if(s.mission===0)return
  const dock=destination(s),gondola=gondolaPosition(s)
  s.inZone=Math.abs(gondola.east-dock.east)<=dock.halfWidth&&Math.abs(gondola.north-dock.north)<=dock.halfLength
  s.stable=s.inZone&&s.alt>=15&&s.alt<=45&&s.groundSpeed<2.22&&Math.abs(s.vz)<.5?s.stable+dt:0
@@ -116,16 +113,20 @@ export function operate(s,k,c) {
      s.divert=!s.divert
      s.inZone=false;s.stable=0;s.waypoint=null;s.proposal=null
    }
-   if(c.type==='deliver'&&s.stable>=3){s.mooring=0;s.speed=s.slip=s.groundSpeed=s.vz=0;s.throttle.fill(0)}
+   if(c.type==='deliver'&&s.mission!==0&&s.stable>=3){s.mooring=0;s.speed=s.slip=s.groundSpeed=s.vz=0;s.throttle.fill(0)}
    if(c.type==='speed'){
      s.speedTarget=clamp(v,0,120)
      s.speedTrim=0
    }
    if(c.type==='order'||c.type==='course'){
      const station=c.type==='order'?2:3
-     const order={station,value:station===2?wrap(v):clamp(v,20,3000),accepted:station===3}
+     const order={station,value:station===2?wrap(v):clamp(v,20,3000),accepted:true}
      s.order=order
-     if(station===2)s.pendingHeading=order.value
+     if(station===2){
+       s.target=order.value
+       s.freeHelm=false
+       s.rudder=0
+     }
      if(station===3){
        s.height=order.value
        s.freePitch=false
@@ -133,29 +134,20 @@ export function operate(s,k,c) {
      }
    }
  }
- if(k===2&&c.type==='accept'&&s.pendingHeading!=null){
-   s.target=s.pendingHeading
-   s.freeHelm=false
-   s.order={station:2,value:s.target,accepted:true}
-   s.pendingHeading=null
- }
- if(k===2){
-   if(c.type==='free')s.freeHelm=!!v
-   if(c.type==='target'){s.target=wrap(v);s.freeHelm=false}
-   if(c.type==='rudder')s.rudder=clamp(v,-1,1)
+ if(k===2||k===3){
+   const helm=k===2,control=helm?'rudder':'elevator',free=helm?'freeHelm':'freePitch'
+   const current=s[free]?s[control]:s[control+'Angle']/26
+   if(helm&&c.type==='target')s.target=wrap(v)
+   if(c.type==='free'||(helm&&c.type==='target')){
+     s[free]=c.type==='free'&&!!v
+     s[control]=s[free]?current:0
+   }
+   if(c.type===control||c.type==='nudge'){
+     s[control]=clamp(c.type==='nudge'?current+v/26:v,-1,1)
+     s[free]=true
+   }
  }
  if(k===3){
-   // Disconnecting the assistant captures the surface without a jump.
-   if(c.type==='free'){
-     if(v&&!s.freePitch)s.elevator=s.elevatorAngle/26
-     if(!v)s.elevator=0
-     s.freePitch=!!v
-   }
-   if(c.type==='elevator'||c.type==='nudge'){
-     const current=s.freePitch?s.elevator:s.elevatorAngle/26
-     s.elevator=clamp(c.type==='nudge'?current+v/26:v,-1,1)
-     s.freePitch=true
-   }
    if(c.type==='dump'&&(v===0||v===1))s.ballast[v]=Math.max(0,s.ballast[v]-20)
    if(c.type==='evenDrop'&&s.ballast.every(kg=>kg>=10))s.ballast=s.ballast.map(kg=>kg-10)
    if(c.type==='cell'&&Number.isInteger(v)&&v>=0&&v<12)s.gas[v]=Math.max(0,s.gas[v]-1.2)

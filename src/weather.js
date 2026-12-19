@@ -93,16 +93,28 @@ export function interpolate(layer,t){
  return p
 }
 
+// All clocked wind consumers share the same resolved layer geometry.
+// Weather steering itself samples only the unperturbed departure field,
+// so a moving rain shaft cannot feed back into its own position.
+export function windAir(s){
+ const sky=conditions(s.worldTime)
+ if(!s.weather)return sky
+ const layers=weatherAt(s)
+ const beam=(e,n,h)=>sunlight(layers,sky,e,n,h)*s.weather.solar
+ return {...sky,profile:s.weather,layers,beam}
+}
+
 export function weatherAt(s){
  const w=s.weather
  if(!w?.layers.length)return []
  const air=conditions(s.worldTime??Date.UTC(2026,5,15,7))
+ const start=s.worldStart??(s.worldTime==null?Date.UTC(2026,5,15,7):s.worldTime-Math.round(s.time*1000))
+ const steering={...conditions(start),profile:w}
  return w.layers.map((raw,i)=>{
   const l=interpolate(raw,s.time)
   // Use a stable steering current. Integrating a fresh gust times the
   // elapsed flight time would make whole banks jump in a long flight.
-  const start=s.worldStart??(s.worldTime==null?Date.UTC(2026,5,15,7):s.worldTime-Math.round(s.time*1000))
-  const wind=windAt(raw.east,raw.north,(raw.base+raw.top)/2,0,s.mission,conditions(start))
+  const wind=windAt(raw.east,raw.north,(raw.base+raw.top)/2,0,s.mission,steering)
   const windEast=wind.east*l.wind,windNorth=wind.north*l.wind
   return {...l,air,w,time:s.time,windEast,windNorth,seed:w.seed+17*i,
     low:Math.max(0,l.base-.3*l.variation),high:l.top+l.variation}

@@ -55,19 +55,10 @@ const terrainLight=`
     return exposure;
   }
 `
-const paint=`
-  varying float sunlight;
-  uniform float hazeScale;
-  uniform sampler2D grain;
-  uniform vec3 sunDir,hazeColor,tint,seasonTint;
-  uniform float snowline,daylight,twilight,moonlight,winter;
-  uniform vec3 moonDir;
+const atmosphere=`
+  uniform float hazeScale,daylight,twilight,moonlight,winter;
+  uniform vec3 sunDir,hazeColor;
   ${scattering}
-  float wash(vec2 p){return texture2D(grain,p/256.).r;}
-  float band(float edge,float x){
-    float w=.025+fwidth(x)*.55;
-    return smoothstep(edge-w,edge+w,x);
-  }
   vec3 haze(vec3 c,vec3 point,float dist){
     vec3 ray=(point-cameraPosition)/max(dist,.01);
     // Integrate an exponential lake aerosol layer between both heights.
@@ -84,6 +75,36 @@ const paint=`
     nearAir+=directColor()*glare*(.095+.21*twilight)*daylight;
     vec3 veil=mix(nearAir,air,smoothstep(2100.,12200.,dist));
     return mix(mix(veil,c,trans),skyRadiance(ray),horizon);
+  }
+`
+
+// Apply the same atmospheric path as the hillside, before output encoding.
+export function settlementMaterial(light){
+  const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,flatShading:true,fog:false})
+  material.onBeforeCompile=shader=>{
+    Object.assign(shader.uniforms,light)
+    shader.vertexShader='varying vec3 townPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      townPoint=(modelMatrix*vec4(transformed,1.)).xyz;
+    `)
+    shader.fragmentShader=atmosphere+'varying vec3 townPoint;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      outgoingLight=haze(outgoingLight,townPoint,distance(cameraPosition,townPoint));
+      #include <opaque_fragment>
+    `)
+  }
+  return material
+}
+
+const paint=`
+  ${atmosphere}
+  varying float sunlight;
+  uniform sampler2D grain;
+  uniform vec3 tint,seasonTint,moonDir;
+  uniform float snowline;
+  float wash(vec2 p){return texture2D(grain,p/256.).r;}
+  float band(float edge,float x){
+    float w=.025+fwidth(x)*.55;
+    return smoothstep(edge-w,edge+w,x);
   }
 `
 
@@ -244,7 +265,7 @@ export function lakeMaterial(uniforms){
         sunlight=directSun(position);
         offshore=shore;
         vec4 flow=texture2D(breeze,(position.xz-center)/12800.+.5);
-        wind=(mix(flow.ba,flow.rg,breezeMix)*255.-128.)/16.;
+        wind=(mix(flow.ba,flow.rg,breezeMix)*255.-128.)/7.;
         wp=position;
         gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
       }`,

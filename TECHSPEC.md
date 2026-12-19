@@ -55,7 +55,7 @@ Use an npm workspace, strict TypeScript and a supported Node.js LTS release. Pin
 | `apps/client/host.worker.ts` | Lobby, permissions, authoritative clock, command validation, simulation, snapshot construction and campaign saves |
 | `apps/client` | Peer connections, worker bridge, input, interpolation, station selector, scene, chart, orders, sound and accessibility |
 | `apps/lan` | Static files and room signaling only |
-| `content` | Ship, calibration, region, landmark catalogue, weather, manifests and five mission definitions |
+| `content` | Ship, calibration, region, landmark catalogue, weather, manifests and built-in presets |
 | `tools` | Offline map build, mission checks, scenario runner and replay diagnostics |
 
 The host tab owns the peer connections. Bind each incoming message to its connection identity and forward it to the worker via `postMessage`. The host player's commands take the same validation path locally. Route each filtered worker response to its intended recipient. Keep rendering and asset decoding off the simulation thread. Measure main-thread stalls because they can delay forwarding even when physics stays smooth.
@@ -122,21 +122,11 @@ Plot reciprocal bearings from manually identified landmarks. Advance dead reckon
 
 Provide keys 1–8, keyboard alternatives to dragging, scalable labels, numeric gauges, reduced shake, per-channel volume and visible equivalents for audio alarms. Test at 1280 × 720 and 1920 × 1080. Keep common status concise. Send detailed readings through station panels and deliberate crew reports.
 
-## 7. Mission data and saves
+## 7. Sandbox presets and checkpoints
 
-Extend the JSON example in GAMESPEC §11.4 with versioned objective IDs, prerequisites, action envelopes, trigger conditions, outcome rules and allowed seeds. Validate references, units, bounds and reachable objective dependencies at build time. Run scripted routes and human playtests for seed viability.
+The worker starts free flight with ID 0. Only the host can submit a sandbox setup. It contains a start position in map metres, lake-relative altitude, heading in degrees, speed in km/h, a UTC clock instant or live time, and a validated weather design or default air. Reject extra fields and check terrain clearance along the hull. Construct a fresh simulation and renew crew control generations.
 
-| Mission | Distinct implementation test |
-|---|---|
-| Morning Dispatch | Two-landmark fix, 12–16 km route, delivery and recovery. Skipping navigation gives partial credit |
-| The Windward Shore | Compare sheltered and exposed routes under layered wind. Verify a viable diversion |
-| Above the White Sea | Verify available celestial sights, cloud crossing and a clear descent corridor for every seed |
-| The Broken Engine | Trigger the authored engine fault independently of optional encounters. Check rescue mass and reduced-power return |
-| Lights Across the Lake | Track delivery, acknowledgment, changed trim and primary or alternate return under night conditions |
-
-For transfers, check zone, clearance, authorization and stability every tick. Start with 15–45 m AGL, ground speed below 2.22 m/s and vertical speed magnitude below 0.5 m/s. Pause progress outside the envelope and display the failed condition. Commit each objective and payload change once. Test whether a crew can actually slow down and stay inside the zone in local wind.
-
-Save unlocks, accepted partial outcomes, results, seeds and content versions in one versioned IndexedDB transaction in the host browser. Use a consistent host URL and browser profile across sessions. Provide JSON export and validated import for moving progress between origins or computers. Surface save failures and allow retry. Reset the ship from its manifest on every attempt. Store display and audio preferences per browser. Defer mid-flight saves.
+Built-in IDs 1–3 retain the original objective logic and checkpoint slugs. The browser stores named custom setups separately under `lario.sandbox.v1`. The URL checkpoint includes the free-flight start for retries and the current simulation for resuming. Campaign storage is deferred.
 
 ## 8. Delivery and verification
 
@@ -146,9 +136,9 @@ Save unlocks, accepted partial outcomes, results, seeds and content versions in 
 |---|---|---|
 | A · Six-computer sandbox | Fly solo and with five operators plus an observer. Share a course, issue and acknowledge an order, turn, climb and change power. Hand helm to the observer, disconnect a guest and test host visibility pause and resume | FL-01, FL-04–08, UI-01, early MP-01–02 |
 | B · Weather and chart | Detect crosswind drift with two landmarks, correct it and repeat with obscured ground | FL-02–03, NAV-01–02 |
-| C · LAN delivery | Complete Morning Dispatch solo and with a crew using orders and chat. Race claims, reconnect, retry a transfer and verify exactly one delivery | MP-01–02, OBJ-01 |
+| C · LAN delivery | Complete a built-in delivery preset solo and with a crew using orders and chat. Race claims, reconnect, retry a transfer and verify exactly one delivery | MP-01–02, OBJ-01 |
 | D · Survival and sky | Fly through a fault with assistants, repair a leak, take sights and test limited fictional encounters | SP-01, DMG-01, NAV-03–04 |
-| E · Campaign | Complete all missions solo and co-op, check replay, alternate seeds, accessibility and performance | CAM-01–03, PERF-01 |
+| E · Campaign | Deferred | To be defined |
 
 **First engineering checkpoint.** Run a ten-minute still-air scenario headlessly and inspect heading, altitude, fuel and mass trends. Replay the same inputs with one and six participants. Compare authoritative states at equal ticks. Then have the crew fly without a script and explain why the ship turned or climbed. Use their answers to tune the instruments and handling.
 

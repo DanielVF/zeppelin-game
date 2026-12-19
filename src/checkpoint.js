@@ -1,3 +1,4 @@
+import {validStart} from './sandbox.js'
 import {bridgePosition} from './bridgeWalk.js'
 import {validWeather} from './weather.js'
 import {validTime} from './conditions.js'
@@ -5,16 +6,16 @@ import {flightState} from './flight.js'
 import {start} from './simulation.js'
 import {sights,havens} from './terrain.js'
 
-const missions=['morning-dispatch','windward-shore','race-the-train']
+const missions=['sandbox','morning-dispatch','windward-shore','race-the-train']
 const defaults=start()
-const fields=[...Object.keys(defaults),'haven','proposal','wind','groundSpeed','inZone']
+const fields=[...Object.keys(defaults),'spawn','haven','proposal','wind','groundSpeed','inZone']
 const number=x=>Number.isFinite(x)&&Math.abs(x)<1e7
 const vector=(x,n)=>Array.isArray(x)&&x.length===n&&x.every(number)
 const point=x=>vector(x,2)
 
 export function checkpoint(state,view){
   const flight=Object.fromEntries(fields.map(k=>[k,state[k]]))
-  const json=JSON.stringify({version:3,mission:missions[state.mission-1],flight,view})
+  const json=JSON.stringify({version:3,mission:missions[state.mission],flight,view})
   return '#flight='+btoa(json).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
 }
 
@@ -40,7 +41,9 @@ export function restore(hash){
       initial.gas=initial.gas.map((kg,i)=>kg*s.gas[i]/150)
       Object.assign(s,initial,{yawRate:s.rate})
     }
-    if(![1,2,3].includes(s.mission)||id!==missions[s.mission-1]||![0,1].includes(s.route)||
+    if(s.mission===0&&(!validStart(s.spawn)||s.mooring!==null||s.cargo!==0||
+       !['','Ground contact','Outside the flight region'].includes(s.end)))return null
+    if(![0,1,2,3].includes(s.mission)||id!==missions[s.mission]||![0,1].includes(s.route)||
        ![s.divert,s.corrected,s.hot].every(x=>typeof x==='boolean')||
        (s.haven!==undefined&&(!Number.isInteger(s.haven)||!havens[s.haven]))||(s.mission!==2&&s.divert)||(s.drift!==null&&!point(s.drift)))return null
     for(const [key,value] of Object.entries(defaults)){
@@ -65,8 +68,13 @@ export function restore(hash){
     if(![1,2,3,4,5,6].includes(station)||typeof external!=='boolean'||
        ![yaw,pitch,zoom].every(number)||zoom<.65||zoom>3)return null
     const flight=Object.fromEntries(fields.filter(k=>Object.hasOwn(s,k)).map(k=>[k,s[k]]))
-    // Key presses don't survive a reload.
-    flight.rudder=0
+    // Older saves could have a heading awaiting helm approval.
+    if(s.pendingHeading!=null){
+      flight.target=s.pendingHeading
+      flight.freeHelm=false
+      flight.order={station:2,value:flight.target,accepted:true}
+    }
+    flight.rudder=flight.freeHelm?Math.max(-1,Math.min(1,flight.rudder)):0
     flight.elevator=flight.freePitch?Math.max(-1,Math.min(1,flight.elevator)):0
     const view={station,external,yaw,pitch,zoom}
     if(station===1&&number(v.bridgeX)&&number(v.bridgeZ))Object.assign(view,bridgePosition(v.bridgeX,v.bridgeZ))

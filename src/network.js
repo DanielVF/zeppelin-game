@@ -4,7 +4,7 @@ const handshakeTimeout = 12_000;
 const reconnectWindow = 120_000;
 const heartbeatTimeout = 2_000;
 const maxQueuedBytes = 64 * 1024;
-const axisTypes = new Set(['axis', 'rudder', 'elevator']);
+const axisTypes = new Set(['axis', 'elevator']);
 
 function signalingSocket() {
   const url = new URL('/signal', location.href);

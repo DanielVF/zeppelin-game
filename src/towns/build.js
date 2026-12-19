@@ -34,7 +34,8 @@ export function buildTown(plan,details={},record){
   function finish(name,x=0,y=0,z=0,angle=0){
     if(!b.p.length)return
     if(record){
-      if(named)record(b,0,'Landmark',name,0,custom)
+      // Sloping gardens can extend below the house floor in local coordinates.
+      if(named)record(b,0,'Landmark',name,custom ? details.catalogBase??0 : 0,custom)
       b.clear()
       return
     }
@@ -288,7 +289,8 @@ export function buildTown(plan,details={},record){
   for(const {x,z,width,depth,base=ground(x,z),levels=floors(),color,tile,ornate,balconies=[]} of plan.houses??[]){
     const site=plot(x-width/2,x+width/2,z-depth/2,z+depth/2)
     const y=Math.max(base,site.max)
-    if(y-site.min>9)slab(stone,x,site.min-1,z,width,y-site.min,depth)
+    if(details.terrace)details.terrace(kit,x,z,width,depth,site.min,y)
+    else if(y-site.min>9)slab(stone,x,site.min-1,z,width,y-site.min,depth)
     house(x,y,z,width,depth,levels,color,tile,ornate,balconies)
   }
   for(const [x,z,r] of plan.trees??[])tree(x,ground(x,z),z,r)

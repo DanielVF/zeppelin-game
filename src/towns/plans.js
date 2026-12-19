@@ -8,6 +8,10 @@ import inland from './inland.js'
 import north from './north.js'
 import lario from './lario.js'
 import lecco from './lecco.js'
+import centralEstates from './estates-central.js'
+import eastEstates from './estates-east.js'
+import bellagioEstates from './estates-bellagio.js'
+import westEstates from './estates-west.js'
 
 export function worldPoint(plan,x,z){
   const c=Math.cos(plan.angle??0),s=Math.sin(plan.angle??0)
@@ -20,7 +24,12 @@ export function localPoint(plan,east,north){
   return {x:c*dx+s*dn,z:s*dx-c*dn}
 }
 
-const groups={como:[como],resorts,west,east,tremezzo,inland,north,lario,lecco}
+const estateGroups={'estates-central':centralEstates,'estates-east':eastEstates,'estates-west':westEstates,
+  'estates-bellagio':bellagioEstates}
+export const estates=Object.values(estateGroups).flat().map(plan=>({
+  name:plan.name,...worldPoint(plan,...(plan.marker??[0,0]))
+}))
+const groups={como:[como],resorts,west,east,tremezzo,inland,north,lario,lecco,...estateGroups}
 export const planSources=new Map(Object.entries(groups).flatMap(([file,group])=>group.map(p=>[p.name,file])))
 const registered=Object.values(groups).flat()
 export const plans=new Map(registered.map(p=>[p.name,p]))

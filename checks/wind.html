@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lario · Wind survey</title>
+<style>
+*{box-sizing:border-box}body{margin:24px auto;padding:0 18px;max-width:1060px;color:#e6efea;background:#101f26;font:15px system-ui}
+h1{font:32px Georgia;margin:0}header,section,form{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+header,form{margin-bottom:18px}label{font-size:13px;color:#bbcfcb}select,button,input{display:block;margin:6px 0 0;color:inherit;accent-color:#ffca75;background:#1a333f;border:1px solid #42616b;border-radius:4px;padding:7px}
+canvas{width:100%;display:block;margin:9px 0;cursor:crosshair}
+section{font-size:13px;color:#aec5cb}output,b{color:#ffd395;font-variant-numeric:tabular-nums}
+i{display:inline-block;width:100px;height:9px;background:linear-gradient(90deg,#102942,#168a90,#f3ce68,#fc674d)}
+#profile{cursor:default}p{color:#adc4c7;font-size:13px}button{cursor:pointer}button:hover{border-color:#ffca75}
+</style>
+<header><h1>Lario · Wind survey</h1><span>15 July 2026 &nbsp; / &nbsp; <b id="clock"></b> &nbsp; / &nbsp; km/h</span></header>
+<form>
+<label>Reach<select id="reach"><option>Argegno</option><option>Bellagio</option><option>Lecco</option><option>Menaggio</option><option>Western ridge</option><option>Upper lake</option></select></label>
+<label>Rome time<input id="hour" type="time" value="15:00"></label>
+<label>Weather<select id="weather"><option value="">Default</option><option value="spring">Spring cumulus</option><option value="shower">Passing shower</option><option value="squall">Bellagio shower</option><option value="lakefog">Inversion</option></select></label>
+<label>Height · <b id="level"></b><input id="height" type="range" min="0" max="2200" step="25" value="200"></label>
+<label>Elapsed · <b id="elapsed"></b><input id="time" type="range" min="0" max="1800" step="5" value="0"></label>
+<button id="play" type="button">Play</button>
+</form>
+<section><span>North ↑ &nbsp; · &nbsp; arrows point downwind &nbsp; · &nbsp; 1 km grid</span><span>0 &nbsp;<i></i>&nbsp; 45+ km/h</span></section>
+<canvas id="map" width="1080" height="504"></canvas>
+<section><span>Click to move the west–east section</span><output id="readout"></output></section>
+<canvas id="profile" width="1080" height="240"></canvas>
+<section><span>West &nbsp; · &nbsp; 0–2,400 m above lake &nbsp; · &nbsp; 500 m grid</span><span>Sink &nbsp;<i style="background:linear-gradient(90deg,#3887ed,#182f37,#ff9751)"></i>&nbsp; Lift &nbsp; ±8 km/h</span></section>
+<p>Free flight · Point samples from the flight solver. The dashed lines link the map and section. Terrain above the slice is grey. The ship averages eight samples and responds with inertia.</p>
+<script type="module" src="./wind-view.js"></script>
+</html>

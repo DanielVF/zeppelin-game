@@ -11,3 +11,9 @@ Global ETOPO1 terrain data U.S. National Oceanic and Atmospheric Administration.
 
 This adapted model resamples modern elevation data onto a local 50 m grid.
 Rebuild it from the repository root with python3 scripts/build-elevation.py.
+
+Nesso inset — Regione Lombardia, DTM 5X5, edizione 2015 (CC BY 4.0).
+https://geodati.gov.it/geoportale/visualizzazione-metadati/scheda-metadati?metadataid=r_lombar%3Adfc98d60-5f02-4a2b-8113-5ad24cc53a9c
+https://creativecommons.org/licenses/by/4.0/
+Cropped, reprojected, filtered, quantized and blended with the regional map.
+The gorge and lakeside scenery include artistic reconstruction.

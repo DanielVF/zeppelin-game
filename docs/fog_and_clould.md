@@ -1,6 +1,6 @@
 # Fog and cloud over Lake Como
 
-**01 / 20 · A field guide for The Lake Dispatches**  
+**01 / 20 · A field guide for Lake Como Sandbox**
 Argegno, the three arms of the Lario and the southern Alpine foothills
 
 [![From Ortanella toward Bellagio and Lierna, 31 December 2017. Small summits interrupt a continuous white surface. The water is invisible. The sky above has a second, broken layer.](fog_cloulds_wind/photos/ortanella.jpg)](https://commons.wikimedia.org/wiki/File:Vista_sul_lago_di_Lecco_coperto_dalle_nuvole_da_San_Pietro_in_Ortanella.jpg)
@@ -475,7 +475,7 @@ At dawn try 12°C water and very moist air near 0°C issuing from a cold pocket.
 
 Begin with a sheet from 320 to 550 m across the junction. At the [lower 180 m route](../README.md), the crew can see the point and ferry wakes beneath the deck. The higher 600 m option reveals isolated rock tops with no direct view of the water through thick parts. A 100 m rise in the cloud top now places that ship inside. Watch the lee edge at Lierna. Rain beneath the Grigne can form a second, lower row of fragments across the approach.
 
-In the [planned “Above the White Sea” mission](../GAMESPEC.md), the authored **1,200–1,600 m MSL** tops translate to **1,002–1,402 m on the instrument**. Use a deeper regional deck for this case. A shallow dawn bank can coexist below it. The examples describe potential scenes, independent of the current mission logic.
+For a deep regional cloud deck, tops of **1,200–1,600 m MSL** translate to **1,002–1,402 m on the instrument**. A shallow dawn bank can coexist below it.
 
 **A field check for both routes.** At fixed intervals, log the most distant visible waterline, the lowest hidden hillside building and the first exposed summit. Compare those heights from opposite shores. A single band that cuts both walls at similar heights suggests a sheet. A repeatedly growing patch confined to the upwind face suggests forced ascent. A blank view in one direction can be a local shower.
 

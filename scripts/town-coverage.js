@@ -36,6 +36,7 @@ export const landmarksByTown={
   Lenno:['Battistero di San Giovanni'],
   'Mandello del Lario':['San Lorenzo'],
   Menaggio:['Grand Hotel Menaggio','Santo Stefano'],
+  Nesso:['Ponte della Civera','Orrido di Nesso'],
   Ossuccio:['Campanile di Santa Maria Maddalena'],
   'Pognana Lario':['Terrazze della Trinità'],
   Tremezzo:['Grand Hotel Tremezzo'],

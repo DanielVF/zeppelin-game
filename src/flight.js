@@ -82,13 +82,19 @@ export function advance(s,dt,axes,air,engines){
 
  // Bounded servos. The assistants can move the hinges only.
  const error=wrap(s.target-s.heading+180)-180
- const steer=limit(error*1.65,27)-3*s.rate
- const climb=limit((s.height-s.alt)*.085,3)
+ const steer=limit(error*1.48,27)-3*s.rate
+ const climb=limit((s.height-s.alt)*.075,3)
  const trim=thrust.reduce((a,b)=>a+b,0)*.000047
  const plane=2.1*(climb*3.2-s.pitch)+3*(climb-s.vz)-4*s.pitchRate-trim
- const move=(angle,command)=>angle+limit(limit(command,26)-angle,24*dt)
- s.rudderAngle=move(s.rudderAngle,s.rudder?26*s.rudder:s.freeHelm?0:steer)
- s.elevatorAngle=move(s.elevatorAngle,s.elevator?26*s.elevator:s.freePitch?0:plane)
+ // Ease automatic corrections into the existing hinge rate limit. Manual
+ // inputs still get the full slew rate, including when centring the wheel.
+ const move=(angle,input,free,command,lag)=>{
+   const manual=free||input!==0
+   const delta=limit(manual?26*input:command,26)-angle
+   return angle+limit(manual?delta:delta*(1-exp(-dt/lag)),24*dt)
+ }
+ s.rudderAngle=move(s.rudderAngle,s.rudder,s.freeHelm,steer,.38)
+ s.elevatorAngle=move(s.elevatorAngle,s.elevator,s.freePitch,plane,.45)
 
  // Hull strips see different flow from rotation and wind shear.
  const yaw=(s.yawRate-air.yaw)*rad,pitch=(s.pitchRate-air.pitch)*rad
@@ -140,7 +146,6 @@ export function advance(s,dt,axes,air,engines){
  s.roll+=(s.rollRate+s.rate*sin(tilt))*dt
  s.pitch+=(s.pitchRate*cos(bank)-s.yawRate*sin(bank))*dt
  s.heading=wrap(s.heading+s.rate*dt)
- if(s.rudder||s.freeHelm)s.target=wrap(s.heading+s.rate*3)
  const heading=s.heading*rad
  s.speed=(ve-w.east)*sin(heading)+(vn-w.north)*cos(heading)
  s.slip=(ve-w.east)*cos(heading)-(vn-w.north)*sin(heading)

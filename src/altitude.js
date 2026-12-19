@@ -163,7 +163,7 @@ function engraving(c){
 
 // A separate near-field pass keeps small mechanical parts out of the lake
 // reflection and independent of the landscape camera's depth range.
-export function createAltitude(){
+export function createAltitude(mount){
  const room=new T.Scene(),eye=new T.PerspectiveCamera(45,1,5,6000)
  const panel=new T.Group()
  room.add(panel)
@@ -205,7 +205,7 @@ export function createAltitude(){
    box(room,x,0,-456,48,5300,22,'#765239',7)
    for(const edge of [-1,1])box(room,x+edge*37,0,-461,6,5300,10,brass)
    for(let y=-900;y<=900;y+=144)round(room,x,y,-442,9,8,brass)
-   box(panel,side*630,1020,-100,104,800,128,black,14)
+   box(panel,750+side*630,1020,-100,104,800,128,black,14)
  }
  box(room,0,1440,-550,9500,1700,175,'#283631')
  box(room,0,594,-518,9500,72,256,'#744328',16)
@@ -296,21 +296,9 @@ export function createAltitude(){
    box(panel,x,6,48,266,32,106,'#253029',11)
    box(panel,x,24,72,231,8,44,ivory,3).material=new T.MeshBasicMaterial({color:0xffe1a2})
    const lamp=new T.PointLight(0xffd699,78000,1220,1.85)
-   lamp.position.set(x,-28,239);panel.add(lamp)
+   lamp.position.set(x,-28,239);if(!mount)panel.add(lamp)
  }
- return (renderer,s,w,h,camera,sun,sky)=>{
-   const {scale,y}=panelSize(w,h)
-   eye.aspect=w/h;eye.fov=2*Math.atan(h/(4000*scale))/rad;eye.updateProjectionMatrix()
-   eye.position.z=2000
-   panel.position.set(-750,475+(h/2-y)/scale,0)
-   // Project the raised needles onto the engraved coordinates from the eye.
-   const depth=14,shrink=(eye.position.z-depth)/eye.position.z
-   needles.position.copy(panel.position).multiplyScalar(shrink)
-   needles.position.z=depth
-   needles.scale.setScalar(shrink)
-   daylight.position.copy(sun.position).applyQuaternion(camera.quaternion.clone().invert())
-   daylight.intensity=sun.intensity*.55
-   ambient.copy(sky);ambient.intensity*=.76
+ function update(s){
    const factor=s.alt>400?1000:100
    units('×'+factor+' m')
    altitude.rotation.z=(135-270*clamp(s.alt/(4*factor),1))*rad
@@ -328,6 +316,27 @@ export function createAltitude(){
    valves.forEach((v,i)=>v.position.y=-716+Math.max(0,1-s.gas[i]/135)*57)
    total(String(fore+aft).split('').join(' ')+' kg')
    metres(String(Math.round(s.alt)).padStart(4,'0'))
+ }
+ if(mount){
+   panel.position.set(-750,475,0)
+   needles.position.set(-750,475,14)
+   mount.add(panel,needles)
+   return update
+ }
+ return (renderer,s,w,h,camera,sun,sky)=>{
+   const {scale,y}=panelSize(w,h)
+   eye.aspect=w/h;eye.fov=2*Math.atan(h/(4000*scale))/rad;eye.updateProjectionMatrix()
+   eye.position.z=2000
+   panel.position.set(-750,475+(h/2-y)/scale,0)
+   // Project the raised needles onto the engraved coordinates from the eye.
+   const depth=14,shrink=(eye.position.z-depth)/eye.position.z
+   needles.position.copy(panel.position).multiplyScalar(shrink)
+   needles.position.z=depth
+   needles.scale.setScalar(shrink)
+   daylight.position.copy(sun.position).applyQuaternion(camera.quaternion.clone().invert())
+   daylight.intensity=sun.intensity*.55
+   ambient.copy(sky);ambient.intensity*=.76
+   update(s)
    renderer.autoClear=false
    renderer.clearDepth()
    renderer.render(room,eye)

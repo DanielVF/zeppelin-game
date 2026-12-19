@@ -131,3 +131,29 @@ dialog label select{display:block;width:100%;margin-top:6px;font:500 16px Barlow
 #skyDate{color-scheme:dark;width:auto;margin:10px 0 0 12px;font:500 14px 'IBM Plex Mono'}
 #lookMoon[hidden],#phasePreview:empty{display:none}
 #phasePreview,#moon{color:var(--gold);font-size:15px}
+#sandbox{margin-left:18px;color:var(--gold);border:1px solid #ba9d6480;padding:7px 14px}
+.flightGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+#setup .flightGrid label{width:auto;min-width:0;margin:0}
+.flightGrid input{margin-top:6px;font:500 16px Barlow}
+#setup p{font-size:14px;color:#e1d8bd}
+#setup #savedStatus{color:var(--gold)}
+#setup button{white-space:nowrap}
+@media(max-width:930px){.brand svg{display:none}#sandbox{margin-left:8px;padding:7px}}
+dialog:has(#setup){width:min(600px,94vw);color-scheme:dark}
+#setup .flightGrid label:first-child{grid-column:span 2}
+@media(min-width:600px){.flightGrid{grid-template-columns:repeat(3,1fr)}}
+#brief .track[hidden]+.distance{display:block;margin-top:6px}
+
+body:has(#disconnect:not([hidden])) nav{padding-right:max(120px,(100vw - 1360px)/2)}
+#disconnect{position:absolute;z-index:3;bottom:0;right:0;height:var(--n);width:120px;border-radius:0;border-left:1px solid var(--line);color:var(--gold);font:600 16px 'Barlow Condensed';text-transform:uppercase;letter-spacing:1px}
+@media(max-width:1050px){body:has(#disconnect:not([hidden])) nav button{gap:5px;padding:4px;font-size:13px}}
+@media(max-width:660px){
+ body:has(#disconnect:not([hidden])) nav{padding:0 72px 0 0}
+ #disconnect{width:72px;font-size:11px;letter-spacing:0}
+ body:has(#disconnect:not([hidden])) nav button{font-size:10px;letter-spacing:0;padding:0}
+}
+@media(max-width:1150px){
+ body:not(.altitude) #controls{width:27vw;padding:10px}
+ body:not(.altitude) #controls .row{gap:3px;flex-wrap:wrap}
+ body:not(.altitude) #controls button{padding:6px;font-size:13px}
+}

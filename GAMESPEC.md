@@ -1,5 +1,5 @@
 # ZEPPELIN
-## Game design specification & five-mission demo campaign
+## Game design specification
 
 **Version:** 0.1 — playable demo design  
 **Status:** Proposed specification; numerical values are initial tuning targets, not historical specifications.  
@@ -7,7 +7,7 @@
 **Genre:** Cooperative airship simulation / atmospheric adventure  
 **Players:** 1–6, solo or online cooperative PvE  
 **Setting:** An alternate-history Northern Italy, circa 1900–1925  
-**Scope:** One fixed, non-upgradable Zeppelin; one regional map; five replayable missions.
+**Scope:** One fixed, non-upgradable Zeppelin; one regional map; Sandbox now and a separate Campaign mode planned for later.
 
 ---
 
@@ -43,21 +43,11 @@ The world is not a backdrop. Mountains, valleys, clouds, winds, daylight and hos
 
 ## 2. Player experience and session structure
 
-### 2.1 Core loop
+### 2.1 Modes
 
-```mermaid
-flowchart LR
-    A[Mission briefing] --> B[Route and weather planning]
-    B --> C[Departure and trim]
-    C --> D[Cruise, navigate and observe]
-    D --> E[Respond to changing conditions]
-    E --> D
-    E --> F[Perform mission objective]
-    F --> G[Return or divert]
-    G --> H[Debrief and next mission]
-```
+A new session opens in Sandbox free flight. Fly immediately or choose a starting position, conditions and flight settings. Explore, take bearings, practice orders and jump to a new location whenever the crew is ready. Built-in presets offer optional objective flights.
 
-The player receives an objective and imperfect intelligence, selects a route and initial operating settings, flies the mission, responds to emerging conditions and returns to a designated recovery area. Each sortie should contain periods of relatively low workload and short periods of concentrated activity. The game should not manufacture a crisis every few minutes.
+Campaign is a separate future mode. References to campaign mechanics elsewhere in this document are design ideas for later work.
 
 ### 2.2 Nested gameplay loops
 
@@ -73,15 +63,11 @@ The player receives an objective and imperfect intelligence, selects a route and
 
 - Target sortie length: 20–40 minutes, excluding briefing and debrief.
 - Routine cruising may remain quiet for several minutes at a time.
-- No default fast travel or simulation time compression in multiplayer. Initial map distances and mission legs are designed around actual game time.
-- Solo play may pause; multiplayer pause requires host action and crew agreement, except for connection recovery or lobby state.
-- Briefing and debrief may be skipped on replay. Mission 1 is a playable introduction, not a mandatory lengthy tutorial overlay.
+- The solo pilot or host can pause the flight or start a fresh flight at another location.
 
-### 2.4 Rewards and replay
+### 2.4 Replay
 
-The demo rewards mission completion, safe recovery, accurate navigation, good resource management and optional objectives. Scores are descriptive, not a currency. The next mission unlocks after completion or an explicitly accepted partial outcome. The campaign menu permits replay of unlocked missions and an optional practice flight.
-
-The same ship and equipment are available from Mission 1 to Mission 5. Resources and serviceable equipment reset at the beginning of each mission according to that mission's fixed load manifest. There is no permanent loss, upgrade, or mechanical advantage earned by replaying. Ship logs and campaign results may persist locally or in the host's save.
+All Sandbox presets are available immediately. Replaying a preset resets the ship and its consumables. Sandbox has no unlocks or campaign progress.
 
 ---
 
@@ -369,7 +355,7 @@ Failure opens a debrief and offers retry from the briefing. The next attempt sta
 
 ### 8.1 Session model
 
-One player hosts a private lobby, selects an unlocked mission, sets the assistance level and invites up to five friends by join code or link. The server creates one authoritative airship simulation. Crew choose preferred initial stations but may switch during flight. There are no mandatory roles or minimum player counts above one.
+One player hosts a private lobby, selects a flight, sets the assistance level and invites up to five friends by join code or link. The server creates one authoritative airship simulation. Crew choose preferred initial stations but may switch during flight. There are no mandatory roles or minimum player counts above one.
 
 | Human players | Typical distribution (not enforced) |
 |---:|---|
@@ -399,161 +385,11 @@ The server releases the control lease after a short disconnect grace period and 
 
 ---
 
-## 9. Five-mission demo campaign — *The Lake Dispatches*
+## 9. Sandbox
 
-### 9.1 Campaign premise
+The solo pilot or LAN host can jump to a town or enter map coordinates, set altitude above lake level, heading and speed, and choose weather and local time. A jump replaces the flight for everyone. The crew keeps its stations. The clock and weather designer also work during flight.
 
-A small airship service maintains contact between settlements and isolated stations around the lake while an unnamed conflict disrupts road and rail transport. The crew of the _Meridian_ begins with ordinary dispatch work and gradually takes on more demanding assignments. No faction lore is necessary to understand the objectives.
-
-All missions use the same ship, equipment and regional terrain. New challenges are introduced through weather, time of day, mission load, objectives and initial conditions, not through upgrades. Every campaign sortie is possible with one player and the assistants.
-
-The names below are working titles. Specific facilities and hazard placements are fictional and will be adjusted during map production.
-
-| # | Mission | Primary mechanics | Target duration | Pressure |
-|---|---|---|---:|---|
-| 1 | Morning Dispatch | Steering, trim, landmarks, arrival | 15–20 min | Low |
-| 2 | The Windward Shore | 3D wind, drift, energy, terrain | 20–25 min | Moderate |
-| 3 | Above the White Sea | Clouds, dead reckoning, celestial fixes | 25–30 min | Moderate |
-| 4 | The Broken Engine | Localized damage, crew workload, rescue | 25–35 min | High |
-| 5 | Lights Across the Lake | All systems, threat, night, difficult return | 30–40 min | High |
-
-**Total first-play flight time:** approximately 115–150 minutes, plus briefings and debriefings. Durations are targets, not enforced deadlines. Mission 1 intentionally runs shorter than the general sortie target.
-
-### Mission 1 — Morning Dispatch
-
-**Briefing:** Carry a sealed dispatch and light supplies from the southern airship station to a lakeside receiving facility. The weather is clear and the local airspace is quiet. The captain's instructions are to reach the facility without wasting ballast or fuel.
-
-**Start:** Airborne, stable at roughly 150–250 m above the lake surface, engines at economical cruise, position known on the chart. Light cargo, plentiful fuel and ballast. Morning light, gentle wind, no enemies.
-
-**Required objectives:**
-
-1. Take control of the helm and altitude station, or issue the equivalent assistant orders.
-2. Identify at least two charted landmarks and obtain a visual position fix.
-3. Navigate along the lake to the receiving zone, approximately 12–16 km from departure.
-4. Stabilize the ship and complete the dispatch delivery/recovery.
-
-**Mission beats:** The crew sees a shoreline town, a distinctive church tower and a headland; all are visible and charted. A modest change in heading is needed to follow the lake. Optional prompts demonstrate how to sight a bearing and how elevator changes affect vertical speed. The navigator's final estimate can be compared with the known receiving station on arrival.
-
-**Decisions:** Follow the shoreline for easy identification or take a more direct route over the water. Fly low for scenery or gain some clearance while learning trim. No decision should require ballast release if flight is managed normally.
-
-**Optional objectives:** Obtain a third landmark bearing; deliver without venting gas or releasing ballast; record a scenic observation point.
-
-**Success:** Deliver the dispatch and recover safely. Partial success if the ship reaches the station but the navigation exercise was skipped; the player may still continue. Failure if ship is lost or the mission is abandoned without reaching recovery.
-
-**Design test:** Basic flight should be satisfying without enemies, damage or artificial pressure. A new player should understand where to go, how to steer and how to read vertical speed.
-
-### Mission 2 — The Windward Shore
-
-**Briefing:** Deliver machine parts to a northern lakeside maintenance station. The forecast calls for a steady regional wind with strong localized airflow near the mountain slopes. The direct path is short, but it passes closer to difficult terrain.
-
-**Start:** Stable daytime flight at a southern or mid-lake departure point; heavier cargo than Mission 1. A cross-lake prevailing wind and a clear altitude-dependent change in wind direction or strength. Visibility remains generally good.
-
-**Required objectives:**
-
-1. Select a route using forecast, terrain and known lift margins.
-2. Detect drift using repeated visual fixes and adjust the requested heading or altitude.
-3. Reach the receiving area, roughly 16–22 km along the chosen route.
-4. Complete delivery and recovery with the ship serviceable.
-
-**Mission beats:** Initially mild drift becomes apparent when the next visual fix differs from dead reckoning. A windward slope provides an opportunity for rising air; descending air and turbulence are possible beyond nearby ridges. The lower lake route remains feasible but longer. At the destination, local wind complicates the delivery approach.
-
-**Decisions:** Use a sheltered route, climb to a more favorable wind layer, or take a shorter route where terrain clearance and vertical airflow require closer supervision. Spend power to maintain schedule or accept a slower passage. Decide whether a small ballast release is worth preserving clearance margin.
-
-**Optional objectives:** Log a useful wind estimate; arrive with at least the mission's recommended ballast reserve; avoid excessive engine temperature. No specific route is mandated for success.
-
-**Success:** Deliver cargo and recover. Partial success for a safe diversion with cargo intact. Failure for ship loss or an unrecoverable emergency.
-
-**Design test:** Wind should be observable, spatially coherent and consequential. Different route choices should have genuine advantages. A skilled crew must be able to cross without relying on an arbitrary scripted forced descent.
-
-### Mission 3 — Above the White Sea
-
-**Briefing:** Transfer confidential mail to a receiving station beyond a broad low cloud bank. A late-afternoon departure is followed by dusk. The meteorological report predicts clear sky above the clouds, but ground visibility is expected to disappear during the middle of the crossing.
-
-**Start:** Known position, moderate altitude and load, late afternoon light. Cloud tops initially forecast at approximately 1,200–1,600 m MSL with a navigable layer above them and adequate lift margin. A favorable weather window is designed into the mission; the sky model reaches nautical-quality star visibility during the later segment. The exact lighting clock is mission-authored to fit the duration, not a universal accelerated world clock.
-
-**Required objectives:**
-
-1. Obtain an initial visual fix before entering or climbing above the cloud bank.
-2. Maintain a dead-reckoned position estimate for the obscured segment.
-3. Obtain at least one celestial line of position; combine two suitable sights or an independent constraint into an improved position estimate if conditions allow.
-4. Approach a charted clear-water descent corridor, reacquire a visual landmark, and reach the receiving facility approximately 22–28 km from the start.
-
-**Mission beats:** Familiar terrain vanishes beneath the ship. A change in wind makes the previous dead-reckoning estimate increasingly inaccurate. The Sun supplies an initial directional constraint; stars become available later if the crew remains above the layer. The final descent corridor is chosen to avoid demanding blind flight through mountainous terrain. The crew discovers the error in its estimated track when visual contact returns.
-
-**Decisions:** Climb early with a good fix or remain beneath the clouds along a longer known route until a suitable gap; conserve gas by avoiding unnecessary ascent; take extra sights or accept a larger uncertainty. The primary objective does not force a dangerously timed descent. A clearly briefed alternate receiving site is available if the weather window closes.
-
-**Optional objectives:** Obtain a celestial fix within 3 km of the true position in favorable conditions; retain the recommended gas and ballast reserve; record the difference between dead reckoning and the final visual fix. Actual position error is shown at debrief, not as a live cheat marker.
-
-**Success:** Deliver mail and recover after obtaining the required navigation observations. Partial success for safe delivery via an alternate route or diversion, or for delivery with incomplete celestial training. Failure for ship loss or abandonment without recovery.
-
-**Design test:** Loss of visibility should make navigation engaging rather than arbitrary. A Sun sight alone must not reveal an exact position, and the chart estimate should remain meaningful after visual contact is lost. No mission seed should require a celestial fix from unavailable objects.
-
-### Mission 4 — The Broken Engine
-
-**Briefing:** A small aircraft has made an emergency landing near an isolated meadow. Locate the crew and deliver relief supplies, then evacuate survivors from a nearby prepared recovery site. Enemy aircraft have been reported intermittently, but the area is not continuously hostile.
-
-**Start:** Mid-morning, moderate clouds and a light rescue manifest. One engine has a documented minor reliability concern, despite being initially serviceable. The crew has a rough distress location and a limited search area, not an exact objective marker.
-
-**Required objectives:**
-
-1. Search the assigned valley or shoreline using lookout views and chart-based navigation.
-2. Identify the distress site and report its position.
-3. Respond to an engine malfunction and, if present, damage elsewhere on the ship.
-4. Reach the prepared recovery site, perform the rescue transfer and recover at the nearest friendly station, or divert if necessary.
-
-**Mission beats:** The lookout identifies a distinctive signal associated with the distress site. During the search leg, the warned-about engine develops a readable temperature or mechanical problem. If the crew has operated it conservatively, it may be stabilized early; otherwise it requires shutdown and field maintenance. A short, seed-dependent hostile encounter may introduce additional damage, but the mission's engine problem occurs regardless. The transfer adds survivor mass, and the return leg may be flown with reduced thrust.
-
-**Decisions:** Continue at reduced speed, allocate repair capacity to the engine or a more urgent leak, or recover the survivors only after stabilizing the ship. Choose a safe return route for available lift and power. The rescue site lies on the friendly side of the most demanding terrain; the mission never requires a blind ridge crossing with a crippled ship.
-
-**Optional objectives:** Recover all survivors; restore the affected engine if possible; limit damage escalation and conserve repair supplies. No requirement to engage or destroy hostile contacts.
-
-**Success:** Locate the distress site, evacuate survivors and recover safely. Partial success for an accurate distress report plus safe recovery without evacuation, or rescue followed by an alternate landing. Failure for ship loss or no useful rescue outcome.
-
-**Design test:** A damaged ship should behave differently, not merely display a warning icon. Engineering and damage control must create useful, distinct decisions. The solo assistant system must keep the ship manageable during repairs.
-
-### Mission 5 — Lights Across the Lake
-
-**Briefing:** The communications network has failed. Carry an essential dispatch and medical supplies across the lake to a cut-off station, obtain a coded return acknowledgment, and bring it back to friendly territory. The weather is unstable, ground observation is possible in exposed areas and hostile aircraft have been sighted. Night will be an advantage in some places and a liability in others.
-
-**Start:** Dusk, known position, full serviceable ship, a moderately heavy but balanced payload. Layered wind and cloud, some moonlight or usable stars, adequate supplies. All equipment is identical to Mission 1.
-
-**Required objectives:**
-
-1. Review the weather and select outbound and recovery routes before departure.
-2. Reach the destination using a combination of visual fixes, dead reckoning and celestial observations as conditions warrant.
-3. Deliver the cargo, receive the acknowledgment and update ship weight/trim.
-4. Return to a friendly recovery station, preferably the departure station, with the acknowledgment intact.
-
-**Mission beats:** Outbound conditions create a real choice between low-level navigation and flight above intermittent cloud. Hostile activity is present in limited areas but not guaranteed to detect the ship. The destination requires a controlled approach despite local wind. On the return leg, cooling, changed wind and possible accumulated damage alter the optimal route. A friendly alternate station offers a shorter recovery if the primary return becomes unsafe. The total planned flight distance is approximately 28–40 km, depending on route.
-
-**Decisions:** Whether to favor visibility or concealment; how much altitude, power and time to spend on a route change; whether to stop and stabilize damage or continue; whether a full return is still worth the risk. Cargo unloading changes trim and may make the ship more buoyant, so the outbound flight settings cannot simply be reused.
-
-**Optional objectives:** Return to the primary station; avoid detection; retain recommended fuel and ballast reserves; obtain a useful independent navigation fix; preserve all serviceable systems. The best outcome can be achieved without firing a shot if the crew avoids contact.
-
-**Success:** Deliver supplies, obtain the acknowledgment and recover at a friendly station. Full completion requires the intended return station; safe alternate recovery is a successful diversion with a reduced mission rating. Partial success for meaningful delivery without the acknowledgment or safe return after an aborted delivery. Failure for ship loss or no useful objective outcome.
-
-**Design test:** The finale should generate a different story across repeated attempts. It must combine mechanics learned earlier without requiring a new control scheme or new ship capability. A skilled crew should be able to prevent some crises rather than being forced through a fixed disaster sequence.
-
-### 9.2 Campaign teaching matrix
-
-| Mechanic | M1 | M2 | M3 | M4 | M5 |
-|---|---|---|---|---|---|
-| Helm and altitude hold | Introduce | Practice | Apply | Apply damaged | Combine |
-| Visual fixes | Introduce | Practice | Reacquire | Search | Combine |
-| Dead reckoning | Optional | Introduce | Required | Apply | Combine |
-| 3D wind and terrain | Gentle | Introduce | Apply | Apply | Combine |
-| Buoyancy and ballast | Observe | Practice | Gas/altitude trade-off | Damage and payload | Combine |
-| Celestial navigation | — | — | Introduce | Optional | Apply |
-| Engineering | Cruise | Power choice | High-altitude effects | Main challenge | Combine |
-| Damage control | — | — | — | Introduce | Apply |
-| Lookout and gun stations | Optional lookout | Lookout | Optional lookout | Search / possible combat | Apply |
-| Mission transfers | Dispatch | Delivery | Delivery | Rescue | Delivery + return |
-
-### 9.3 Mission scripting requirements
-
-Each mission is a declarative configuration, not a separate flight model. It supplies initial state, objectives, briefing, terrain zones, weather seed/profile, time and lighting progression, cargo manifest, available navigation references, threat parameters, event conditions and recovery rules. Events should respond to observable state or broad time windows, rather than force an exact player route. Mission 4's known engine fault is the deliberate exception used to teach repairs.
-
-A mission may use a fixed seed on first play for teaching reliability and offer alternate validated seeds on replay. Every allowed seed must preserve at least one achievable route and recovery outcome with reasonable crew decisions. Do not make victory depend on random availability of an essential landmark, safe weather window or star sight.
+Custom presets store a free-flight setup in the browser. Only the built-in legacy presets have briefings, objectives, special rules and completion outcomes. Starting a custom flight from one of those setups drops all objective state. See the [flight guide](README.md) for the playable presets.
 
 ---
 
@@ -595,37 +431,15 @@ Terrain and chart derive from a consistent elevation/geographic dataset, augment
 
 Performance goal: smooth 30 fps minimum on a representative modest desktop and 60 fps on a capable desktop at default quality, subject to profiling and defining a concrete test machine. Avoid making cloud rendering a requirement for expensive hardware. Provide low-quality clouds with consistent gameplay occlusion.
 
-### 11.4 Example mission data shape
+### 11.4 Sandbox data
 
-Illustrative JSON; the final schema should be versioned and validated. Coordinates reference authored region anchors rather than invented geographic coordinates.
-
-```json
-{
-  "id": "m02_windward_shore",
-  "schemaVersion": 1,
-  "shipId": "z01_meridian",
-  "startAnchor": "mid_lake_departure",
-  "knownStartFix": true,
-  "weatherProfile": "cross_lake_layered_wind",
-  "seed": 2042,
-  "manifest": "heavy_machine_parts",
-  "lightingProfile": "day_clear",
-  "objectives": [
-    {"type": "navigation_observation", "method": "visual_fix"},
-    {"type": "transfer", "zone": "north_receiving_site"},
-    {"type": "recover", "zone": "north_receiving_site"}
-  ],
-  "alternateRecoveryZones": ["sheltered_lake_station"],
-  "threatProfile": "none",
-  "targetDurationMinutes": 25
-}
-```
+Keep reusable starting settings separate from a checkpoint of a flight in progress. The host validates starting conditions and creates a fresh ship. An objective flight must be selected by built-in ID.
 
 ---
 
 ## 12. Production sequence and acceptance criteria
 
-Build in vertical slices, using the same ship definition throughout. Do not build all five missions or a complete visual world before establishing that the airship is enjoyable to fly.
+Build in vertical slices, using the same ship definition throughout. Establish early that the airship is enjoyable to fly.
 
 | Stage | Deliverable | Exit criterion |
 |---|---|---|
@@ -633,7 +447,7 @@ Build in vertical slices, using the same ship definition throughout. Do not buil
 | B — Weather and navigation | 3D wind, landmark chart, bearings, dead reckoning, clouds | Players can detect and correct drift using real observations; terrain/wind routes differ meaningfully. |
 | C — Cooperative slice | Authoritative rooms, station leases, assistants, orders, reconnect | One and several players can fly the same delivery without station contention or hidden control resets. |
 | D — Survival and celestial slice | Gas-cell damage, engine faults, repair queue, sky observations, transfer zones, defensive encounters | Failures are readable and recoverable; celestial sights constrain position; damage has physical consequences. |
-| E — Demo campaign | Five missions, briefing/debrief, replay, accessibility and polish | All five sorties are playable in solo and multiplayer on representative browser hardware. |
+| E — Campaign | Deferred | Scope and acceptance criteria to be defined separately. |
 
 ### 12.1 Core acceptance tests
 
@@ -657,9 +471,8 @@ Build in vertical slices, using the same ship definition throughout. Do not buil
 | SP-01 | Run the damage station alone during a fault | Assistants maintain routine helm, altitude and engine orders within physical limits. |
 | DMG-01 | Damage one gas cell and assign a repair | Lift and trim respond to the leak; repair reduces the leak rather than restoring lost gas. |
 | OBJ-01 | Attempt a transfer outside its allowed operating envelope | Action is blocked or pauses with a clear reason. |
-| CAM-01 | Complete and replay each of five missions | Same fixed ship and installed equipment; mission-defined consumables reset. |
-| CAM-02 | Play all missions with one player and with a representative co-op crew | Required objectives remain possible; assistant and communication flows remain usable. |
-| CAM-03 | Use alternate validated weather seeds and recovery routes | At least one viable completion or recovery path remains; no required observation is impossible. |
+| SB-01 | Save a setup during an objective flight and launch it | Free flight starts with the selected conditions and no objectives. |
+| SB-02 | Jump to another town in co-op | Everyone sees the new flight and retains their station. |
 | PERF-01 | Run a representative cloudy, populated flight with several clients | Server maintains stable simulation and clients meet the defined minimum performance target. |
 
 ### 12.2 Playtest questions
@@ -700,5 +513,5 @@ The following are proposed defaults, not constraints supplied by the creator. Th
 
 A crew can board the same Zeppelin, depart over a beautiful Italian lake, find its way with instruments and observations, use wind and altitude intelligently, complete a meaningful mission and bring the ship home. It can do so alone or with friends. The experience remains enjoyable without progression systems, explorable interiors or a constant stream of combat.
 
-If the crew finishes the fifth mission and wants to take the _Meridian_ out again simply to see what the sky is doing, the demo has succeeded.
+If the crew wants to take the _Meridian_ out again simply to see what the sky is doing, the demo has succeeded.
 

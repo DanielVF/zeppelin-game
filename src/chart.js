@@ -1,3 +1,4 @@
+import {estates} from './towns/plans.js'
 import {railways} from './railways.js'
 import {station,instruments} from './instruments.js'
 import { destination, dock, mandello, departure, home, havens, sights, landmarks, lakes, terrainHeight, region } from './terrain.js';
@@ -60,6 +61,16 @@ function drawContours() {
   return paths.join('');
 }
 
+function drawEstates() {
+  return estates.map(({name,east,north}) =>
+    `<g transform="translate(${coordinate(east,north)})">
+      <title>${name}</title>
+      <path d="M-1.2 -.4L0 -1.15L1.2 -.4H1V1H-1V-.4Z" stroke-width=".55"/>
+      <text>${name}</text>
+    </g>`
+  ).join('');
+}
+
 function drawLandmarks() {
   return landmarks.map(({name,east,north}) =>
     `<g transform="translate(${coordinate(east,north)})">
@@ -70,21 +81,28 @@ function drawLandmarks() {
 }
 
 // Try both sides of each town before moving its label above or below the marker.
-function layoutTowns(layer, zoom) {
+function layoutSites(layer, estateLayer, zoom) {
   const size = Math.min(10, 8 / zoom ** .7);
   layer.setAttribute('font-size', size);
   const measure = document.createElement('canvas').getContext('2d');
   measure.font = '600 100px "Barlow Condensed", sans-serif';
-  const towns = landmarks.map(({name,east,north}, i) => ({
+  const labels = (sites,layer,size) => sites.map(({name,east,north}, i) => ({
+    size,
     text: layer.children[i].querySelector('text'),
     x: east * scale, y: -north * scale,
     width: measure.measureText(name).width * size / 100,
   }));
+  const towns = labels(landmarks, layer, size);
+  const small = labels(estates, estateLayer, size * .8);
+  estateLayer.setAttribute('font-size', size * .8);
+  const close = zoom >= 3;
+  for (const {text} of small) text.style.display = close ? '' : 'none';
   const occupied = towns.map(({x,y}) => ({x,y,rx:2.5,ry:2.5}));
+  for (const {x,y} of small) occupied.push({x,y,rx:1.5,ry:1.5});
   for (const {east,north} of [...havens,mandello,{east:home[0],north:home[1]}]) {
     occupied.push({x:east*scale,y:-north*scale,rx:5,ry:5});
   }
-  for (const {text,x,y,width} of towns) {
+  for (const {text,x,y,width,size} of close ? [...towns,...small] : towns) {
     const rx = width / 2 + 1, ry = size * .62;
     const side = x < 0 ? -1 : 1;
     let best, score = Infinity;
@@ -157,6 +175,10 @@ export function initChart(element, send, view) {
            fill="#304140" paint-order="stroke" stroke="#eee2c1" stroke-width="1.6" stroke-linejoin="round">
           ${drawLandmarks()}
         </g>
+        <g class="estates" font-family="Barlow Condensed, sans-serif" font-weight="600" text-anchor="middle"
+           fill="#893f29" paint-order="stroke" stroke="#eee2c1" stroke-width=".9" stroke-linejoin="round">
+          ${drawEstates()}
+        </g>
         <g class="diversion" fill="#315e85" stroke="#f4ebd0" stroke-width=".6">
           ${havens.map(p=>`<path transform="translate(${coordinate(p.east,p.north)})" d="M0 -5L5 0L0 5L-5 0Z"/>`).join('')}
         </g>
@@ -167,6 +189,9 @@ export function initChart(element, send, view) {
         </g>
         <g class="chart-fix" style="display:none" fill="none" stroke="#3b6c64" stroke-width="1.4">
           <circle r="6"/><path d="M-4 0h8M0 -4v8"/>
+        </g>
+        <g class="campaign-position" style="display:none" pointer-events="none" stroke="#992d20" fill="none">
+          <circle r="7" stroke-width="1.4"/><circle r="3.5" fill="#ad301c" stroke="#fff2ce"/>
         </g>
         <g class="chart-waypoint" style="display:none" fill="#a25135">
           <path d="M0 -6L6 0L0 6L-6 0Z" stroke="#eee2c1" stroke-width="1.3"/>
@@ -210,16 +235,16 @@ export function initChart(element, send, view) {
   const origin = get('.departure');
   const offset = { x: 0, y: 0 };
   let zoom=1,mission
-  const towns = get('.towns');
-  layoutTowns(towns, zoom);
-  document.fonts.ready.then(() => layoutTowns(towns, zoom));
+  const towns = get('.towns'), estateLayer = get('.estates');
+  layoutSites(towns, estateLayer, zoom);
+  document.fonts.ready.then(() => layoutSites(towns, estateLayer, zoom));
   let tool='',space=false
   function tempPan(active){
     space=active
     map.classList.toggle('panning',active)
   }
   window.addEventListener('keydown',e=>{
-    if(e.code!=='Space'||element.hidden||document.querySelector('dialog[open]')||e.target.matches('input,select,textarea'))return
+    if(e.code!=='Space'||element.hidden||element.closest('[inert]')||(document.querySelector('dialog[open]')&&!element.closest('dialog[open]'))||e.target.matches('input,select,textarea'))return
     e.preventDefault()
     tempPan(true)
   })
@@ -265,7 +290,7 @@ export function initChart(element, send, view) {
     offset.x=change===0?(race?150:w*(1-next)/2):center.x-(center.x-offset.x)*next/zoom
     offset.y=change===0?(race?-185:130):center.y-(center.y-offset.y)*next/zoom
     zoom=next
-    layoutTowns(towns, zoom);
+    layoutSites(towns, estateLayer, zoom);
     fit()
     pan(0,0)
   }
@@ -292,7 +317,7 @@ export function initChart(element, send, view) {
         return
       }
     }
-    if (Math.hypot(east-target.east,north-target.north)*scale*zoom < 8) {
+    if (mission!==0&&Math.hypot(east-target.east,north-target.north)*scale*zoom < 8) {
       send({ type:'waypoint', value:target.east, north:target.north });
       return;
     }
@@ -442,7 +467,21 @@ export function initChart(element, send, view) {
   share.addEventListener('click', () => send({ type: 'share', value: 0 }));
   clear.addEventListener('click', () => send({ type: 'clear', value: 0 }));
 
+  // Lend the actual table to the campaign, retaining ink, selected tool and pan.
+  const homeSlot=document.createComment('navigation table')
+  element.before(homeSlot)
+  const position=get('.campaign-position')
+  function mount(slot){
+    if(slot)slot.append(element)
+    else homeSlot.after(element)
+    position.style.display=slot?'':'none'
+    show(!!slot||view.station===5&&!view.side)
+    fit()
+  }
   function update(state, canControl) {
+    if(position.style.display!=='none'){
+      position.setAttribute('transform','translate('+coordinate(state.east,state.north)+') scale('+1/zoom+')')
+    }
     if(mission!==state.mission){
       const refit=mission===3||state.mission===3
       mission=state.mission
@@ -451,9 +490,10 @@ export function initChart(element, send, view) {
     }
     desk.update(state)
     diversion.style.display=state.mission===2?'':'none';
+    get('.arrival').style.display=mission===0?'none':''
     target=destination(state)
     get('.arrival').setAttribute('transform','translate('+coordinate(target.east,target.north)+')')
-    origin.setAttribute('transform','translate('+coordinate(...departure(state.mission))+')');
+    origin.setAttribute('transform','translate('+coordinate(...(mission===0?[state.spawn.east,state.spawn.north]:departure(mission)))+')');
     enabled = canControl && !state.paused && !state.end;
     landmark.disabled = !enabled;
     sight.disabled = !enabled;
@@ -473,7 +513,7 @@ export function initChart(element, send, view) {
     const last = plot.at(-1);
     const notes = [];
     if(state.waypoint)notes.push('Ground '+Math.round(terrainHeight(...state.waypoint))+' m')
-    if(!state.plot.length&&!state.waypoint)notes.push('Destination · '+target.name)
+    if(!state.plot.length&&!state.waypoint)notes.push(mission===0?'Free flight':'Destination · '+target.name)
 
     if (last && sights[last.i]) notes.push(sights[last.i].name + ' ' + bearing(last.b));
     if (state.fix) notes.push('Fix ' + clock(state.fix.at));
@@ -482,5 +522,5 @@ export function initChart(element, send, view) {
     if(state.sightIssue)notes.unshift(state.sightIssue)
     reading.textContent = notes.join(' · ') || 'Sight two landmarks to plot a fix.';
   };
-  return Object.assign(update,{show,leave:desk.leave,sight:desk.sight})
+  return Object.assign(update,{show,mount,leave:desk.leave,sight:desk.sight})
 }

@@ -3,12 +3,12 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {existsSync} from 'node:fs'
 import {buildingCatalog} from '../src/towns/catalog.js'
-import {landmarks} from '../src/terrain.js'
-import {plans} from '../src/towns/plans.js'
+import {sights} from '../src/terrain.js'
+import {plans,estates} from '../src/towns/plans.js'
 
 test('building index covers every settlement with independent, renderable models',()=>{
   const entries=buildingCatalog()
-  assert.deepEqual(new Set(entries.map(e=>e.town)),new Set(landmarks.map(l=>l.name)))
+  assert.deepEqual(new Set(entries.map(e=>e.town)),new Set(sights.map(l=>l.name)))
   assert.equal(new Set(entries.map(e=>e.town+'/'+e.name)).size,entries.length)
   for(const source of new Set(entries.map(e=>e.source)))assert.ok(existsSync(source),source)
   for(const {positions,colors,name} of entries){
@@ -25,6 +25,7 @@ test('building index covers every settlement with independent, renderable models
   assert.ok(entries.some(e=>e.town==='Varenna'&&e.type==='House'))
   const custom=entries.filter(e=>e.type==='Landmark'&&e.source.endsWith('-details.js'))
   const tracked=Object.entries(landmarksByTown).flatMap(([town,names])=>names.map(name=>town+'/'+name))
+  for(const {name} of estates)tracked.push(name+'/'+name)
   assert.deepEqual(custom.map(e=>e.town+'/'+e.name).sort(),tracked.sort(),
     'Update landmarksByTown in scripts/town-coverage.js to match the custom models')
   const villa=entries.find(e=>e.name==='Villa d’Este')

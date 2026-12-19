@@ -1,3 +1,4 @@
+import {detailRadius,detailStep,nessoBank} from './nesso.js'
 import {nearbyRail,railTile} from './railways.js'
 import {waterLevel,terrainHeight} from './terrain.js'
 import {quayAt,townAt} from './towns/plans.js'
@@ -58,7 +59,7 @@ export function landscapeTile(west,south){
     const h=level??terrainHeight(x,-z)
     const town=townAt(x,-z)
     const s=town&&h<(town.streetHeight??Infinity)?1:0
-    const d=sample?.distance??150
+    const d=nessoBank(x,-z)??sample?.distance??150
     const p={x,z,h,s,d,k:level===null?vertex(x,h,z,d,s):-1}
     points[key]=p
     return p
@@ -102,16 +103,45 @@ export function landscapeTile(west,south){
     refine(u,mid,w)
     refine(mid,v,w)
   }
+  // Split before clipping against the water so a narrow inlet can run
+  // through the coarse shoreline. Each shared edge makes the same decision.
+  const detailed=detailRadius(west+1000,south+1000)<1400
+  const samples=new Map()
+  function triangle(a,b,c){
+    if(!detailed)return clip(a,b,c)
+    let longest=0,split
+    for(const [u,v,w] of [[a,b,c],[b,c,a],[c,a,b]]){
+      const x=(u.x+v.x)/2,z=(u.z+v.z)/2
+      const r=detailRadius(x,-z)
+      if(r>=330)continue
+      const len=Math.hypot(u.x-v.x,u.z-v.z)
+      if(len<=longest||len<=detailStep(x,-z,r))continue
+      longest=len
+      split={u,v,w,x,z}
+    }
+    if(!split)return clip(a,b,c)
+    const {u,v,w,x,z}=split,key=x+','+z
+    let mid=samples.get(key)
+    if(!mid){
+      const d=nessoBank(x,-z)??(u.d+v.d)/2
+      const h=d<=0?0:terrainHeight(x,-z)
+      const town=townAt(x,-z),s=town&&h<(town.streetHeight??Infinity)?1:0
+      mid={x,z,d,h,s,k:d<=0?-1:vertex(x,h,z,d,s)}
+      samples.set(key,mid)
+    }
+    triangle(u,mid,w)
+    triangle(mid,v,w)
+  }
   // Rotate mixed triangles to put the isolated corner first. The bank
   // vertices are shared geometrically by land and lake, even on steep slopes.
-  function triangle(a,b,c){
+  function clip(a,b,c){
     const dry=a.k>=0
     if(dry===(b.k>=0)&&dry===(c.k>=0)){
       if(dry)refine(a,b,c)
       else {lake(a,a.h);lake(b,a.h);lake(c,a.h)}
       return
     }
-    if((b.k>=0)!==(c.k>=0))return triangle(b,c,a)
+    if((b.k>=0)!==(c.k>=0))return clip(b,c,a)
     const h=dry?b.h:a.h
     const u=cut(a,b,h),v=cut(a,c,h)
     if(dry){

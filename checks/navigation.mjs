@@ -100,7 +100,10 @@ try{
  const savedInk=await ink(),savedTransform=await transform()
  const heading=parseInt(await p.textContent('#s2'))
  for(const side of ['port','starboard']){
-   await p.click('.'+side)
+   const tab=await p.locator('.'+side).boundingBox()
+   const chart=await p.locator('#chart').boundingBox()
+   assert.ok(tab.height>=chart.height*.95)
+   await p.mouse.click(side==='port'?0:1199,side==='port'?chart.y+12:chart.y+chart.height-12)
    await p.waitForSelector('#sighting strong:not(:empty)')
    const sign=side==='port'?-1:1
    for(let i=0;i<2;i++)await drag(600+sign*300,300,-sign*600,0)
@@ -119,7 +122,16 @@ try{
  }
  await p.click('.port')
  await p.keyboard.press('Escape')
+ await p.waitForSelector('body.captain',{state:'attached'})
  assert.equal(await ink(),savedInk)
+ for(const key of ['2','3','4','5','6']){
+   await p.keyboard.press(key)
+   if(key==='5')await p.focus('#chart select')
+   await p.keyboard.press('Escape')
+   await p.waitForSelector('body.captain',{state:'attached'})
+   await p.waitForSelector('#primary:has-text("Orders")')
+   assert.equal(await p.isVisible('#disconnect'),false)
+ }
  for(const key of ['1','2','3','4']){
    await p.keyboard.press(key)
    await p.waitForSelector('#chart',{state:'hidden'})
@@ -147,6 +159,17 @@ try{
  await p.click('.starboard')
  await p.click('.return')
  assert.equal(await ink(),savedInk)
+ const estateLabels=p.locator('.estates text:visible')
+ assert.equal(await p.locator('.estates path').count(),16)
+ assert.equal(await estateLabels.count(),0)
+ for(let i=0;i<3;i++)await p.click('[data-zoom="1"]')
+ assert.equal(await estateLabels.count(),16)
+ assert.equal(await p.locator('.estates title').last().textContent(),'Villa Serbelloni')
+ const names=await estateLabels.allTextContents()
+ const choices=await p.locator('#chart select option').allTextContents()
+ assert.ok(names.every(name=>choices.includes(name)))
+ await p.click('[data-zoom="0"]')
+ assert.equal(await estateLabels.count(),0)
  console.log('Navigation tools, chart persistence, pan, zoom and both sight transfers passed.')
 }finally{
  await b.close()

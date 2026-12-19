@@ -1,15 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {landmarks,terrainHeight,waterLevel} from '../src/terrain.js'
-import {worldPoint,localPoint,plans,townAt} from '../src/towns/plans.js'
+import {landmarks,sights,terrainHeight,waterLevel} from '../src/terrain.js'
+import {estates,worldPoint,localPoint,plans,townAt} from '../src/towns/plans.js'
 import {buildTown} from '../src/towns/build.js'
 import {townViews} from '../src/towns/views.js'
 import starter from '../src/towns/starter.js'
 import comoDetails from '../src/towns/como-details.js'
 
-test('plans use settlement names and quay faces line up with the physical shoreline',()=>{
+test('plans use chart names and quay faces line up with the physical shoreline',()=>{
   for(const plan of plans.values()){
-    assert.ok(landmarks.some(l=>l.name===plan.name),plan.name)
+    assert.ok(sights.some(l=>l.name===plan.name),plan.name)
     for(const q of plan.quays??[]){
       const x=(q.left+q.right)/2
       const land=worldPoint(plan,x,q.front+.1),water=worldPoint(plan,x,q.front-.1)
@@ -17,6 +17,20 @@ test('plans use settlement names and quay faces line up with the physical shorel
       assert.equal(waterLevel(land.east,land.north),null)
       assert.equal(terrainHeight(land.east,land.north),q.height)
       assert.equal(townAt(land.east,land.north),plan)
+    }
+  }
+})
+
+test('estate bearings locate compact dry sites and preserve town indices',()=>{
+  assert.equal(estates.length,16)
+  assert.equal(landmarks.at(-1).name,'Nesso')
+  assert.deepEqual(sights,[...landmarks.slice(0,-1),...estates,landmarks.at(-1)])
+  for(const {name,east,north} of estates){
+    const plan=plans.get(name)
+    assert.equal(townAt(east,north)?.name,name)
+    assert.equal(waterLevel(east,north),null,name)
+    for(const [left,right,front,back] of plan.footprint){
+      assert.ok(right-left<200&&back-front<200,name)
     }
   }
 })
@@ -62,7 +76,7 @@ test('Como retains its ten landmarks, clear above the street blocks',()=>{
 })
 
 test('preview cameras clear the terrain and water views start on a lake',()=>{
-  for(const site of landmarks){
+  for(const site of sights){
     const views=townViews(site)
     assert.ok(views.aerial&&views.gondola)
     for(const {east,north,alt,target} of Object.values(views)){

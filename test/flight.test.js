@@ -112,15 +112,12 @@ test('captain speed hold adjusts thrust until Engineering takes over',()=>{
  assert.deepEqual(s.throttle,[15,15,15,15])
 })
 
-test('speed and altitude orders preserve a pending northward turn',()=>{
+test('speed and altitude orders preserve an ordered northward turn',()=>{
  const s=start()
  operate(s,1,{type:'order',value:360})
  operate(s,1,{type:'course',value:500})
  operate(s,1,{type:'speed',value:60})
- assert.equal(s.pendingHeading,0)
- operate(s,2,{type:'accept',value:0})
  assert.equal(s.target,0)
- assert.equal(s.pendingHeading,null)
  assert.equal(s.height,500)
  assert.equal(s.speedTarget,60)
 })

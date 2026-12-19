@@ -1,3 +1,5 @@
+import {lakeFlow} from './breeze.js'
+import {ridgeFlow} from './ridge.js'
 import {terrainHeight,noise} from './terrain.js'
 const {sin,cos,atan2,hypot,abs,PI,min,max,exp,floor}=Math
 export const wrapAngle=a=>atan2(sin(a),cos(a))
@@ -44,7 +46,12 @@ function source(i,j,air){
       exposure=min(exposure,fade(clearance/(.15*d)))
     }
     const heat=sun*exposure*(air?.beam?.(e,n,base)??1)*(.6+.4*noise(i-41,j+2))
-    p={profile:air?.profile,second:air?.second,e,n,base,heat,depth:650+850*heat,period:360+300*noise(j,i+17),
+    // A stable inversion traps convection below its lid. Sources on a
+    // mountain above the inversion still release into the upper air.
+    const {stability=.5,inversion=Infinity}=air?.profile??{}
+    const lid=base<inversion?inversion-base:Infinity
+    const depth=min(lid,(650+850*heat)*(1.4-.8*stability))
+    p={profile:air?.profile,second:air?.second,e,n,base,heat,depth,period:360+300*noise(j,i+17),
       phase:noise(i+8,j+9)}
   }
   patches.set(key,p)
@@ -52,6 +59,24 @@ function source(i,j,air){
 }
 
 function background(e,n,height,t,smooth=false,mission=1,air){
+  if(air){
+    const flow=lakeFlow(e,n,height,t,mission,air)
+    // Local slope drainage fills the gaps between the stronger valley jets.
+    // Near lake level, shoreline roughness reduces the wind on approaches
+    // to any bay, without a special case for a mission's target pier.
+    if(air.drainage||height<145){
+      const west=ground(e-420,n),east=ground(e+420,n)
+      const south=ground(e,n-420),north=ground(e,n+420)
+      const agl=max(0,height-ground(e,n))
+      const drainage=(air.drainage??0)*exp(-agl/225)/330
+      const bank=fade(max(west,east,south,north)/20)
+      const shelter=1-.78*bank*fade((145-height)/100)
+      flow.u=shelter*(flow.u+drainage*(west-east))
+      flow.v=shelter*(flow.v+drainage*(south-north))
+    }
+    return flow
+  }
+  // Unclocked flight exercises have a fixed, repeatable practice field.
   const gust=smooth?0:noise(e/310-t/54,n/420-t/65)-.5
   const phase=n/1250-t/86
   const flow=1.65*cos(phase)+.9*sin(t/41+e/750)+gust
@@ -66,26 +91,6 @@ function background(e,n,height,t,smooth=false,mission=1,air){
   const eastArm=fade((e+700)/1250)
   const shelter=1-.45*fork*(1-eastArm)
   const channel=1+.65*fork*eastArm
-  if(air){
-    const {breva,tivano,drainage}=air
-    const breeze=breva-tivano
-    const strength=.19+.35*air.heat+.045*(breva+tivano)
-    // Limit the lake circulation to the valley. Retain the training
-    // mission's crosswind below and its northward current aloft.
-    const upper=fade((height-240)/340)
-    const training=mission===2
-    const mix=training?upper:layer
-    const exposure=.55+.45*fade((n+3000)/11500)
-    const local=exposure*(1-mix)
-    const down=drainage*exp(-height/500)/300
-    const dx=down*(ground(e-500,n)-ground(e+500,n))
-    const dy=down*(ground(e,n-500)-ground(e,n+500))
-    const lane=training?(1.25+2*fade(height/160))*(.42+.58*fade((n+1800)/3300)):0
-    return {
-      u:shelter*((lane+cross*strength)*(1-mix)+local*(.13*breva-.36*tivano)+dx)+mix*(training?-.65:5+1.5*sin(n/3900-t/440)),
-      v:channel*(local*breeze+flow*strength*(1-mix)+dy)+mix*(training?3.6:2+cos(e/2800+t/370))
-    }
-  }
   if(mission===2){
     // The southern basin and the last few metres above the lake are sheltered.
     const exposure=.42+.58*fade((n+1800)/3300)
@@ -132,8 +137,14 @@ export function thermalAt(e,n,height,t,mission,air){
 
 // Velocity towards east, north and up (m/s). Height is above lake level.
 export function windAt(e,n,height,t,mission=1,air){
+  const {u,v,w=0}=background(e,n,height,t,false,mission,air)
+  if(air){
+    const flow=ridgeFlow(e,n,height,t,u,v,air,ground)
+    const thermal=thermalAt(e,n,height,t,mission,air)
+    return {east:flow.east+thermal.east,north:flow.north+thermal.north,
+      up:clamp(flow.up+w+thermal.up,-7,7)}
+  }
   const h=ground(e,n),agl=max(0,height-h)
-  const {u,v}=background(e,n,height,t,false,mission,air)
   const speed=hypot(u,v),scale=1/max(.2,speed)
   const ue=u*scale,un=v*scale
 

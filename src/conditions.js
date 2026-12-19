@@ -27,7 +27,7 @@ export function preset(time,season,period,selectedDate){
  const midnight=Date.parse(day+'T00:00Z')
  const {noon,half}=solar(ordinal(midnight))
  if(period==='Dawn'||period==='Dusk')return midnight+Math.round((noon+(period==='Dawn'?-half:half))*3600000)
- const hour=({'Morning':'09:00','Afternoon':'15:00','Night':'22:00','Late night':'02:00'})[period]??clock.slice(0,5)
+ const hour=({'Morning':'09:00','Afternoon':'15:00','Night':'22:00','Late night':'02:00'})[period]??(/^([01]\d|2[0-3]):[0-5]\d$/.test(period)?period:clock.slice(0,5))
  const wall=Date.parse(day+'T'+hour+'Z')
  // Resolve the UTC offset on the selected date, including summer time.
  const offset=Date.parse(local.format(wall).replace(' ','T')+'Z')-wall
@@ -64,7 +64,9 @@ export function conditions(ms){
  const afterSunset=utc-noon-half
  const drainage=smooth(-.5,.75,afterSunset)*(1-smooth(1.5,4,afterSunset))
  const heat=smooth(0,.65,elevation)*(.32+.68*warmth)
- return last={second,date,clock,season,east,south,elevation,daylight,twilight,darkness,occupancy,
+ const afternoonSun=sin(lat)*sin(dec)+cos(lat)*cos(dec)*cos(angle-30*rad)
+ const laggedHeat=smooth(0,.65,afternoonSun)*(.32+.68*warmth)
+ return last={second,date,clock,hour,season,east,south,elevation,daylight,twilight,darkness,occupancy,
    winter,spring,autumn,snowline:650+1550*(1-winter)-380*spring,
-   tivano,breva,drainage,heat}
+   tivano,breva,drainage,heat,laggedHeat}
 }

@@ -1,5 +1,6 @@
+import {nessoBank} from './nesso.js'
 import {railTerrain,raceStation} from './railways.js'
-import {quayAt} from './towns/plans.js'
+import {quayAt,estates} from './towns/plans.js'
 import {elevation} from './elevation.js'
 import lakes from './lakes.js'
 import towns from './settlements.js'
@@ -27,6 +28,8 @@ lakes.forEach((rings,i)=>{
 export function waterLevel(x,n){
   const quay=quayAt(x,n)
   if(quay)return quay.z<quay.q.front?0:null
+  const bank=nessoBank(x,n)
+  if(bank!==undefined)return bank<=0?0:null
   const row=rows[Math.round(n/25)+1600]
   if(row)for(let i=0;i<row.length;i+=3)if(x>=row[i]&&x<row[i+1])return row[i+2]
   return null
@@ -69,7 +72,9 @@ export const landmarks=towns.map(([name,east,north,population])=>{
   }
   throw Error('No town site for '+name)
 })
-export const sights=landmarks
+// Append estates so existing sight indices in saved flights stay stable.
+const added=landmarks.findIndex(t=>t.name==='Nesso')
+export const sights=[...landmarks.slice(0,added),...estates,...landmarks.slice(added)]
 function hash(i,j){
   let v = Math.imul(i,374761393)+Math.imul(j,668265263)
   v=Math.imul(v^(v>>>13),1274126177)

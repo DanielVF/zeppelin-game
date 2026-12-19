@@ -2,7 +2,7 @@ import {Vector3} from 'three'
 import {bridgeEye} from '../src/gondola.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {bridgePosition,walkBridge} from '../src/bridgeWalk.js'
+import {bridgePosition,walkBridge,stationExits} from '../src/bridgeWalk.js'
 import {checkpoint,restore} from '../src/checkpoint.js'
 import {start} from '../src/simulation.js'
 
@@ -39,5 +39,31 @@ test('looking down leans close to the glass between posts only',()=>{
  for(const side of [-1,1]){
    assert.ok(Math.abs(eye(3*side,1).x-2.24*side)<1e-9)
    assert.equal(eye(3*side,2.65).x,2.14*side)
+ }
+})
+
+test('the cabin aisle stays open and the three consoles stop a walking player',()=>{
+ const forward=new Set('w')
+ const view={...bridgePosition(0,3.45),yaw:0}
+ walkBridge(view,forward,4)
+ assert.equal(view.bridgeZ,-1.23)
+ for(const [x,start,min,max] of [[-1.6,3,2.51,2.61],[.59,1,.08,.18],[1.6,3,2.69,2.79]]){
+   const player={...bridgePosition(x,start),yaw:0}
+   walkBridge(player,forward,4)
+   assert.ok(player.bridgeZ>=min&&player.bridgeZ<=max)
+ }
+})
+
+test('a saved position inside a relocated console can walk back into the aisle',()=>{
+ const view={...bridgePosition(1.6,1.65),yaw:0}
+ walkBridge(view,new Set('a'),1)
+ assert.ok(Math.abs(view.bridgeX)<1e-9)
+})
+
+test('station exits leave room to step back into the aisle',()=>{
+ for(const pose of Object.values(stationExits)){
+   const view={...pose}
+   walkBridge(view,new Set('s'),.4)
+   assert.ok(Math.abs(Math.hypot(view.bridgeX-pose.bridgeX,view.bridgeZ-pose.bridgeZ)-.64)<1e-8)
  }
 })

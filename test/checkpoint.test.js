@@ -54,3 +54,9 @@ test('the manual wheel setting survives a reload from Navigation',()=>{
  operate(s,3,{type:'elevator',value:-.375})
  assert.deepEqual(restore(checkpoint(s,view)).flight,s)
 })
+
+test('manual rudder setting survives a reload away from the helm',()=>{
+ const s=start()
+ operate(s,2,{type:'rudder',value:-.5})
+ assert.deepEqual(restore(checkpoint(s,view)).flight,s)
+})

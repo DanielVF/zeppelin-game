@@ -14,7 +14,7 @@ Regenerate with `node scripts/town-coverage.js > data/town-coverage.md`.
 - [Menaggio](../src/towns/lario.js) (36 m) · [Grand Hotel Menaggio, Santo Stefano](../src/towns/lario-details.js) · [Photo study](lario.md#menaggio)
 - [Varenna](../src/towns/lario.js) (77 m) · [San Giorgio, Riva Grande arcades](../src/towns/lario-details.js) · [Photo study](varenna.md)
 
-## Custom landmarks (13)
+## Custom landmarks (14)
 
 - [Argegno](../src/towns/west.js) (30 m) · [Ponte sul Telo](../src/towns/west-details.js)
 - [Bellagio](../src/towns/resorts.js) (79 m) · [Hotel Grande Bretagne](../src/towns/resorts-details.js)
@@ -26,6 +26,7 @@ Regenerate with `node scripts/town-coverage.js > data/town-coverage.md`.
 - [Griante](../src/towns/resorts.js) (271 m) · [Church of the Ascension](../src/towns/resorts-details.js)
 - [Laglio](../src/towns/west.js) (58 m) · [Piramide di Joseph Frank](../src/towns/west-details.js)
 - [Lenno](../src/towns/tremezzo.js) (414 m) · [Battistero di San Giovanni](../src/towns/tremezzo-details.js)
+- [Nesso](../src/towns/east.js) (61 m) · [Ponte della Civera, Orrido di Nesso](../src/towns/east-details.js)
 - [Ossuccio](../src/towns/tremezzo.js) (436 m) · [Campanile di Santa Maria Maddalena](../src/towns/tremezzo-details.js)
 - [Pognana Lario](../src/towns/east.js) (450 m) · [Terrazze della Trinità](../src/towns/east-details.js)
 - [Tremezzo](../src/towns/tremezzo.js) (144 m) · [Grand Hotel Tremezzo](../src/towns/tremezzo-details.js)

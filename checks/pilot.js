@@ -1,8 +1,12 @@
 import {start,step,operate,gondolaPosition} from '../src/simulation.js'
 import {destination,tracks} from '../src/terrain.js'
 
-export function fly(mission,route,divert=false){
+export function fly(mission,route,divert=false,worldStart=null){
  const s=start(mission,route)
+ if(worldStart!=null){
+   s.worldStart=s.worldTime=worldStart
+   s.speedTarget=Math.round(s.speed*3.6)
+ }
  const cmd=(k,type,value=0)=>operate(s,k,{type,value,index:-1})
  if(divert)cmd(1,'divert')
  const d=destination(s),path=tracks[mission-1]
@@ -21,9 +25,15 @@ export function fly(mission,route,divert=false){
    const course=Math.atan2((x-s.east)/dt-s.wind.east,(y-s.north)/dt-s.wind.north)
    cmd(2,'target',course*180/Math.PI)
   }
-  if(range<(divert?330:268))cmd(4,'power',0)
+  // The clocked pilot anticipates roughly 20 seconds of headwind while
+  // coasting. Leave the original unclocked practice exercise unchanged.
+  const drift=worldStart!=null&&s.wind?(s.wind.east*de+s.wind.north*dn)/Math.max(1,range):0
+  if(range<(divert?330:268)+20*Math.min(0,drift))cmd(4,'power',0)
   if(s.stable>=3)cmd(1,'deliver')
-  for(let i=0;i<30;i++)step(s,1/30)
+  for(let i=0;i<30;i++){
+    if(worldStart!=null)s.worldTime=worldStart+Math.round(s.time*1000)
+    step(s,1/30)
+  }
  }
  return s
 }
