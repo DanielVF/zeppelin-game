@@ -28,10 +28,15 @@ export function buildTown(plan,details={},record){
     return terrainHeight(east,north)
   }
   const b=new Assembly()
+  const smokeSources=[],outlets=[],signals=[],hoists=[]
+  function hoist(x,y,z,length,kind='flag',pole=0){
+    if(pole)slab(iron,x,y-pole,z,.28,pole+.22,.28)
+    if(!record)hoists.push({x,y,z,length,kind})
+  }
   // The catalogue reads individual spans before batching. Landmark wings
   // stay together as one entry, just as they do in the scene.
   let named=false,custom=false
-  function finish(name,x=0,y=0,z=0,angle=0){
+  function finish(name,x=0,y=0,z=0,angle=0,{commercial=false}={}){
     if(!b.p.length)return
     if(record){
       // Sloping gardens can extend below the house floor in local coordinates.
@@ -39,11 +44,23 @@ export function buildTown(plan,details={},record){
       b.clear()
       return
     }
+    for(const {x:u,y:v,z:w,kind,length} of hoists){
+      const point=worldPoint(plan,x+u*cos(angle)+w*sin(angle),z+w*cos(angle)-u*sin(angle))
+      signals.push({...point,alt:y+v,kind,length})
+    }
+    hoists.length=0
     const mesh=b.mesh()
     mesh.name=name
     mesh.position.set(x,y,z)
     mesh.rotation.y=angle
     city.add(mesh)
+    for(const outlet of outlets){
+      const {x:u,y:v,z:w,kind,strength}=outlet
+      const point=worldPoint(plan,x+u*cos(angle)+w*sin(angle),z+w*cos(angle)-u*sin(angle))
+      const seed=(Math.imul(plan.seed??1,1664525)+Math.imul(smokeSources.length,1013904223))>>>0
+      smokeSources.push({...point,alt:y+v,kind,seed,strength,domestic:kind==='chimney'&&!commercial})
+    }
+    outlets.length=0
     b.clear()
   }
   function slab(c,x,y,z,w,h,d){
@@ -75,13 +92,24 @@ export function buildTown(plan,details={},record){
     b.face(c,t,p,...(a>f?[u]:[u,v]))
     b.box('#884434',x,y-.25,z,2*a,.55,2*f)
   }
+  function smokeOutlet(x,y,z,kind='chimney',strength=1){
+    if(!record)outlets.push({x,y,z,kind,strength})
+  }
+  function chimney(x,y,z,h,color='#d69a71',w=1.7,d=1.9){
+    slab(color,x,y,z,w,h,d)
+    const top=y+h+.31
+    slab('#b58b71',x,y+h,z,w+.3,.3,d+.3)
+    b.face(shadow,[x-w*.32,top,z-d*.32],[x-w*.32,top,z+d*.32],
+      [x+w*.32,top,z+d*.32],[x+w*.32,top,z-d*.32])
+    smokeOutlet(x,top,z)
+  }
   function house(x,y,z,w,d,floors,color=pick(walls),tile=pick(roofs),ornate=false,balconies=[]){
     const start=b.p.length
-    const h=floors*4.6+1,top=y+h
+    const h=floors*4.6+1,top=y+h,roofHeight=Math.min(w,d)*.21
     slab(color,x,y-9,z,w,h+9,d)
-    hip(x,top,z,w,d,Math.min(w,d)*.21,tile)
+    hip(x,top,z,w,d,roofHeight,tile)
     b.box(stone,x,top-1,z,w+.45,.7,d+.45)
-    if(ornate||random()<.42)slab('#d69a71',x+w*.27,top,z,1.7,5.5,1.9)
+    if(ornate||random()<.42)chimney(x+w*.27,top,z,Math.max(5.2,roofHeight+1.2))
     const shutters=pick(['#47594e','#526469','#614d42'])
     for(const side of [false,true]){
       const span=side?d:w,count=Math.floor(span/4.2)
@@ -110,9 +138,12 @@ export function buildTown(plan,details={},record){
     b.box(stone,x,y,z-1.5,width,.6,3)
     panel(iron,x,y+.3,z-3,width,.85)
   }
-  function tree(x,y,z,r=5){
+  function tree(x,y,z,r=5,poplar=false){
+    const start=b.p.length
     slab('#71523a',x,y,z,1,7,1)
-    b.part(crown,pick(['#548042','#6c9344','#477447','#7e9c48']),[x,y+7,z],[r,r*.86,r],upright)
+    b.part(crown,pick(['#548042','#6c9344','#477447','#7e9c48']),[x,y+(poplar?10:7),z],
+      poplar?[r*.6,r*1.62,r*.6]:[r,r*.86,r],upright)
+    b.treeFrom(start,x,y,z,poplar?10+1.62*r:7+.86*r,poplar?3.2:1.55)
   }
   function lamp(x,y,z){
     b.lights.push(x,y+7.6,z,1)
@@ -126,9 +157,10 @@ export function buildTown(plan,details={},record){
     slab('#a29480',x,-6,(front+back)/2,w,y+6,back-front)
     slab('#dbc5a3',x,y-.55,(front+back)/2,w+.2,.6,back-front+.3)
     b.box(stone,x,y,front,w,.65,1.6)
+    if(w>55&&!opening)hoist(left+12,y+13,front+2,6,'flag',13)
     for(let i=left+6;i<right;i+=12){
       b.box('#786e5d',i,y/2,front-.35,1.25,y,1)
-      if(!opening||Math.abs(i-opening[0])>opening[1])tree(i,y,front+12)
+      if(!opening||Math.abs(i-opening[0])>opening[1])tree(i,y,front+12,5,(i-left-6)%48===0)
       if((i-left-6)%36===0)lamp(i,y,front+3)
     }
   }
@@ -143,7 +175,9 @@ export function buildTown(plan,details={},record){
       const x=left+spacing*i,z=front-random()*8
       slab(i%2?iron:'#8c4531',x,.1,z,4,1.3,14)
       slab(stone,x,1.4,z,4.2,.45,14)
-      slab('#875637',x,1.8,z,.32,13+random()*6,.32)
+      const mast=13+random()*6
+      slab('#875637',x,1.8,z,.32,mast,.32)
+      hoist(x,1.8+mast,z,3.6,'pennant')
       b.rod(stone,.1,[x,14,z],[x,2,z-7])
       b.rod(stone,.1,[x,14,z],[x,2,z+7])
     }
@@ -163,6 +197,8 @@ export function buildTown(plan,details={},record){
     slab(stone,x+9,7,z,6,3,6)
     drum(x,7,z,1.6,7,'#c34126')
     drum(x,14,z,1.7,2,iron)
+    hoist(x-19,14,z,5,'pennant')
+    smokeOutlet(x,16,z,'steamer',.6)
   }
   function pier(x,z){
     const start=b.p.length
@@ -175,6 +211,7 @@ export function buildTown(plan,details={},record){
     }
     for(const s of [-1,1])for(const u of [-12,0,12])slab(iron,x+u,2,z-53+s*3,.36,4,.36)
     hip(x,6,z-53,28,8,2,'#487868')
+    hoist(x,17,z-53,6,'flag',11)
     record?.(b,start,'Pier',null,0)
   }
   // Perimeter blocks around gardens, with narrow lanes breaking up the roof lines.
@@ -272,8 +309,8 @@ export function buildTown(plan,details={},record){
     }
     finish(name,x,y,z,angle)
   }
-  const kit={b,finish,steamer,sailboats,balcony,slab,arch,hip,house,tree,lamp,drum,dome,cross,pediment,awnings,
-    panel,church,ground,plot,random,pick,plaster:walls,tiles:roofs,
+  const kit={b,finish,hoist,steamer,sailboats,balcony,slab,arch,hip,house,tree,lamp,drum,dome,cross,pediment,awnings,
+    panel,church,chimney,smokeOutlet,ground,plot,random,pick,plaster:walls,tiles:roofs,
     stone,marble,slate,shadow,clay,copper,iron,gold}
   for(const q of plan.quays??[])quay(q)
   for(const row of plan.steps??[])steps(...row)
@@ -303,5 +340,7 @@ export function buildTown(plan,details={},record){
   custom=true
   details.landmarks?.(kit)
   finish('Additional scenery')
+  if(signals.length)city.userData.windSignals=signals
+  if(smokeSources.length)city.userData.smokeSources=smokeSources
   return city
 }

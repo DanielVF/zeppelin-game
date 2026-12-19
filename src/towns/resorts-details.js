@@ -1,5 +1,5 @@
 // The hotel fronts sit on level quay terraces. Keep their gardens open to the lake.
-function villaEste({house,slab,balcony,finish,marble,clay,plot}){
+function villaEste({hoist,house,slab,balcony,finish,marble,clay,plot}){
   const {max}=plot(-399,-317,-60,-24)
   house(0,0,0,46,24,5,'#f1cb94',clay,true)
   for(const s of [-1,1]){
@@ -9,10 +9,11 @@ function villaEste({house,slab,balcony,finish,marble,clay,plot}){
   }
   for(const x of [-10,-5,0,5,10])slab(marble,x,0,-15,1.1,5,1.1)
   balcony(0,5,-12.6,23)
-  finish("Villa d’Este",-358,max,-42)
+  hoist(0,39,0,7,'flag',14)
+  finish("Villa d’Este",-358,max,-42,0,{commercial:true})
 }
 
-function grandeBretagne({house,slab,arch,hip,balcony,finish,marble,slate,plot}){
+function grandeBretagne({hoist,house,slab,arch,hip,balcony,finish,marble,slate,plot}){
   const {max}=plot(42,130,13,45)
   house(0,0,0,88,24,5,'#ffdf97',slate,true)
   for(const x of [-39,-13,13,39]){
@@ -21,7 +22,8 @@ function grandeBretagne({house,slab,arch,hip,balcony,finish,marble,slate,plot}){
     hip(x,24,-8,9,14,5,slate)
   }
   for(let i=1;i<4;i++)balcony(0,i*4.6,-12,18)
-  finish('Hotel Grande Bretagne',86,max,29)
+  hoist(0,39,0,7,'flag',14)
+  finish('Hotel Grande Bretagne',86,max,29,0,{commercial:true})
 }
 
 function ascension({b,slab,arch,hip,plot,cross,finish,stone,slate,ground}){

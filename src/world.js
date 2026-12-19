@@ -2,6 +2,7 @@ import {detailRadius} from './nesso.js'
 import {helm,engine,elevator} from './bridgeWalk.js'
 import {bridgeEye,createBridge} from './gondola.js'
 import {addRailways} from './trains.js'
+import {createSmoke} from './smoke.js'
 import {nearbyRail} from './railways.js'
 import {scattering} from './optics.js'
 import {createClouds} from './clouds.js'
@@ -13,9 +14,11 @@ import {createAltitude} from './altitude.js'
 import {frontGondola} from './simulation.js'
 import {elevation} from './elevation.js'
 import {landscapeTile} from './shore.js'
-import {hillsideMaterial,lakeMaterial,settlementMaterial} from './landscape.js'
+import {instanceHaze,hillsideMaterial,lakeMaterial,settlementMaterial} from './landscape.js'
 import {townAt} from './towns/plans.js'
-import {windAt} from './wind.js'
+import {detailView} from './detailView.js'
+import {vegetationWind,foliageGLSL,reedGeometry} from './vegetation.js'
+import {lakeWind} from './lakeWind.js'
 import * as T from 'three'
 import {terrainHeight,waterLevel,noise,landmarks} from './terrain.js'
 import {addVillages,createShip,addMooring} from './models.js'
@@ -57,11 +60,13 @@ function oakGeometry(){
 // Stream 2 km tiles. Only nearby woods need individual tree meshes.
 function hills(scene,water,light) {
   const ground=hillsideMaterial(light)
-  const stone=new T.MeshLambertMaterial({flatShading:true})
+  const stone=new T.MeshLambertMaterial({flatShading:true,fog:false})
+  stone.onBeforeCompile=shader=>instanceHaze(shader,light)
   const woods=stone.clone()
   woods.onBeforeCompile=shader=>{
-    Object.assign(shader.uniforms,light)
+    instanceHaze(shader,light)
     shader.vertexShader=`
+      ${foliageGLSL}
       uniform vec3 seasonTint;
       uniform float snowline,autumn,winter;
       #ifdef BROADLEAF
@@ -74,8 +79,19 @@ function hills(scene,water,light) {
         if(branch<.5)transformed=mix(position,vec3(0.,.6,0.),shed);
         else transformed*=smoothstep(0.,.35,winter);
       #endif
+      #ifdef REEDS
+        float flexibility=.61,rate=3.9;
+      #elif defined(BROADLEAF)
+        float flexibility=.135,rate=2.1;
+      #else
+        float flexibility=.085,rate=1.52;
+      #endif
+      float height=max(0.,(transformed.y-.2)*1.25);
+      vec2 bend=bendAt(instanceMatrix[3].xz,flow,rate+fract(instanceMatrix[3].x*.13));
+      transformed.xz+=bend*flexibility*height*height*instanceMatrix[1].y/instanceMatrix[0].x;
     `).replace('#include <color_vertex>',`
       #include <color_vertex>
+      vec3 flow=foliageFlow(instanceMatrix[3].xz);
       float snow=smoothstep(snowline-100.,snowline+100.,instanceMatrix[3].y);
       vec3 foliage=vColor.rgb*seasonTint;
       #ifdef BROADLEAF
@@ -93,12 +109,21 @@ function hills(scene,water,light) {
         // Snow lies on the tips, leaving dark gaps between the pines.
         snow*=mix(1.,.14+.86*position.y,winter);
       #endif
+      #ifdef REEDS
+        foliage=mix(vColor.rgb,vec3(.39,.25,.09),max(autumn,winter));
+      #endif
+      foliage*=1.+flow.z*.42*(1.-.77*winter);
       vColor.rgb=mix(foliage,vec3(.63,.76,.83),snow*.83);
     `)
   }
   const broadleaf=woods.clone()
   broadleaf.defines={BROADLEAF:1}
   broadleaf.onBeforeCompile=woods.onBeforeCompile
+  const reeds=woods.clone()
+  reeds.defines={REEDS:1}
+  reeds.side=T.DoubleSide
+  reeds.onBeforeCompile=woods.onBeforeCompile
+  const tuft=reedGeometry()
   const fir=new T.ConeGeometry(1,1,5).translate(0,.5,0)
   const oak=oakGeometry()
   const green=['#25564a','#376347','#426f43','#4f7a40','#688841','#7c973f','#2f5d4d'].map(c=>new T.Color(c))
@@ -159,10 +184,27 @@ function hills(scene,water,light) {
           limestone[Math.floor(random()*limestone.length)]])
       }
     }
-    if(rocks.length)trees.push(rocks)
+    // Seed beds along actual shoreline edges, never across a masonry quay.
+    const beds=[],reedRandom=randomSource(x*41+n+73)
+    const indices=tile.mesh.geometry.index
+    for(let i=0;tile.lakes.length&&i<indices.count;i+=3){
+      const a=indices.getX(i),b=indices.getX(i+1),c=indices.getX(i+2)
+      const edge=[a,b,c].filter(k=>bank.getX(k)===0)
+      if(edge.length!==2)continue
+      const [u,v]=edge,e=position.getX(u),y=-position.getZ(u),h=position.getY(u)
+      if(townAt(e,y)||noise(e/75,y/75)<.50||Math.max(position.getY(a),position.getY(b),position.getY(c))-h>9)continue
+      const dx=position.getX(v)-e,dn=-position.getZ(v)-y
+      const count=Math.ceil(Math.hypot(dx,dn)/1.45)
+      for(let j=0;j<count;j++){
+        const f=(j+reedRandom())/count,size=1.8+reedRandom()*2.3
+        beds.push([e+dx*f+reedRandom()-.5,y+dn*f+reedRandom()-.5,h,size,
+          green[Math.floor(reedRandom()*green.length)]])
+      }
+    }
+    trees.push(rocks,beds)
     tile.trees=trees.map((list,type)=>{
       if(!list.length)return null
-      const mesh=new T.InstancedMesh([fir,oak,rock][type],[woods,broadleaf,stone][type],list.length)
+      const mesh=new T.InstancedMesh([fir,oak,rock,tuft][type],[woods,broadleaf,stone,reeds][type],list.length)
       list.forEach(([e,y,h,size,c],i)=>{
         const r=size*(type?.45:.28)
         if(type===2)matrix.makeRotationY(random()*PI)
@@ -222,7 +264,7 @@ function hills(scene,water,light) {
     }
     return tile
   }
-  return (east,north)=>{
+  return (east,north,detail)=>{
     // Skip the branch vertices entirely while the summer canopy is full.
     oak.setDrawRange(0,light.winter.value>0?Infinity:oak.userData.crownCount)
     for(const [key,t] of tiles)if(Math.hypot(east-t.x,north-t.n)>14500){
@@ -238,7 +280,8 @@ function hills(scene,water,light) {
       const key=a*100+b
       if(!tiles.has(key))tiles.set(key,build(x,n))
       const tile=tiles.get(key)
-      if(d<3700&&!tile.trees)scatter(tile)
+      tile.showTrees=detail.woodedTile(x,n,d)
+      if(tile.showTrees&&!tile.trees)scatter(tile)
     }
     return tiles
   }
@@ -339,21 +382,10 @@ function lake(scene,light){
   let reflectedClouds,previousFields
   const last=new T.PerspectiveCamera()
   let lastTime=-Infinity
-  const uniforms={...light,time:{value:0},size:{value:new T.Vector2()}}
+  const flow=lakeWind()
+  const uniforms={...light,...flow.uniforms,time:{value:0},size:{value:new T.Vector2()},
+    shower:{value:null},farShower:{value:null},rainArea:{value:new T.Vector3()},farRainArea:{value:new T.Vector3()}}
   const water=new T.Group()
-  // Sample the local breeze at 200 m intervals around the viewer.
-  const field=new T.DataTexture(new Uint8Array(64*64*4),64,64)
-  field.magFilter=field.minFilter=T.LinearFilter
-  uniforms.breeze={value:field}
-  uniforms.shower={value:null}
-  uniforms.farShower={value:null}
-  uniforms.farRainArea={value:new T.Vector3()}
-  uniforms.rainArea={value:new T.Vector3()}
-  uniforms.center={value:new T.Vector2()}
-  uniforms.breezeMix={value:1}
-  const previous=new Uint8Array(field.image.data.length)
-  const waterHeights=new Float32Array(4096)
-  let sampled=-Infinity,sampledSecond=-Infinity,sampledMission
   water.materialAt=level=>{
     if(!mirrors.has(level)){
       const target=new T.WebGLRenderTarget(480,270)
@@ -365,7 +397,8 @@ function lake(scene,light){
   scene.add(water)
   // Keep the inverted lake bed from blocking the reflected shoreline.
   const belowSurface=[new T.Plane(new T.Vector3(0,-1,0),0)]
-  const reflect=(renderer,camera,time,mission,air,fields)=>{
+  const reflect=(renderer,camera,state,air,fields,weatherKey)=>{
+    const {time}=state
     if(fields!==previousFields)lastTime=-Infinity
     previousFields=fields
     const rain=fields.find(f=>f.kind==='rain'&&f.base<5&&f.rain>0)
@@ -373,40 +406,7 @@ function lake(scene,light){
     uniforms.farShower.value=rain?.far.texture??null
     if(rain)uniforms.farRainArea.value.set(rain.far.east,rain.far.north,rain.far.span)
     uniforms.rainArea.value.set(rain?.east??0,rain?.north??0,rain?.span??0)
-    const reset=time<sampled||time-sampled>1||mission!==sampledMission||abs(air.second-sampledSecond)>2
-    if(reset||time-sampled>.45){
-      sampledMission=mission
-      sampledSecond=air.second
-      lastTime=-Infinity
-      sampled=time
-      // Align the previous samples by world position as the grid scrolls.
-      const center=uniforms.center.value
-      const x0=Math.round(camera.position.x/200)*200,z0=Math.round(camera.position.z/200)*200
-      const dx=(x0-center.x)/200,dz=(z0-center.y)/200
-      center.set(x0,z0)
-      const data=field.image.data
-      previous.set(data)
-      for(let i=0;i<4096;i++){
-        const x=center.x+(i%64-31.5)*200,n=-center.y-(Math.floor(i/64)-31.5)*200
-        // A moving grid visits mostly dry land. Avoid tracing horizons
-        // there and let linear filtering ease the field toward the bank.
-        if(reset||dx||dz)waterHeights[i]=waterLevel(x,n)??NaN
-        if(Number.isNaN(waterHeights[i])){
-          data.fill(128,i*4,i*4+4)
-          continue
-        }
-        const wind=windAt(x,n,waterHeights[i]+2,time,mission,air)
-        data[i*4]=Math.round(max(0,min(255,128+7*wind.east)))
-        data[i*4+1]=Math.round(max(0,min(255,128-7*wind.north)))
-        const col=i%64+dx,row=Math.floor(i/64)+dz
-        const reuse=!reset&&col>=0&&col<64&&row>=0&&row<64
-        const j=(row*64+col)*4
-        data[i*4+2]=reuse?previous[j]:data[i*4]
-        data[i*4+3]=reuse?previous[j+1]:data[i*4+1]
-      }
-      field.needsUpdate=true
-    }
-    uniforms.breezeMix.value=min(1,(time-sampled)/.45)
+    flow.update(camera.position,state,air,weatherKey)
     uniforms.time.value=time
     renderer.getDrawingBufferSize(uniforms.size.value)
     // The lake samples the mirror in screen space, so even small view changes move it.
@@ -454,12 +454,15 @@ export function createWorld(canvas,{preview=false,placeGlasses,bindPicker}={}) {
   scene.add(sun,ambient)
   let altitude
   const {light,update}=lighting(scene,sun,ambient)
+  const vegetation=vegetationWind()
+  Object.assign(light,vegetation.uniforms)
   const sky=atmosphere(scene,light)
   const clouds=createClouds(light),maps=weatherMaps(!preview)
   const {water,reflect}=lake(scene,light)
   const terrain=hills(scene,water,light)
-  const villages=addVillages(scene,water,settlementMaterial(light))
-  const trains=addRailways(scene)
+  const smoke=createSmoke(scene,{light})
+  const villages=addVillages(scene,water,settlementMaterial(light),smoke,light)
+  const trains=addRailways(scene,smoke)
   const ship=preview?new T.Group():createShip()
   const moor=addMooring(scene)
   scene.add(ship)
@@ -491,7 +494,6 @@ export function createWorld(canvas,{preview=false,placeGlasses,bindPicker}={}) {
     update(air,site)
     light.hazeScale.value=state.weather?.haze??1
     scene.fog.density=.000173*light.hazeScale.value
-    villages(time,north,state.mission,air)
     trains(time,air.darkness,state.mission)
     const yaw=(heading+(view.yaw||0))*rad,tilt=(view.pitch||0)*rad
     ship.visible=!port&&(view.external||!!view.side)
@@ -558,11 +560,15 @@ export function createWorld(canvas,{preview=false,placeGlasses,bindPicker}={}) {
       camera.fov=57
     }
     camera.updateProjectionMatrix()
+    const detail=detailView(camera,view.binoculars)
+    villages(time,north,state.mission,air,detail,weatherKey)
+    vegetation.update(camera.position,state,air,weatherKey)
+    smoke.update(time,state.mission,air,camera.position,state.worldTime,detail)
     sky(camera,time,site)
-    const tiles=terrain(east,north)
+    const tiles=terrain(east,north,detail)
     for(const t of tiles.values())for(const tree of t.trees??[])tree.visible=false
-    reflect(renderer,camera,time,state.mission,air,fields)
-    for(const t of tiles.values())for(const tree of t.trees??[])tree.visible=Math.hypot(t.x-east,t.n-north)<3700
+    reflect(renderer,camera,state,air,fields,weatherKey)
+    for(const t of tiles.values())for(const tree of t.trees??[])tree.visible=t.showTrees
     clouds(renderer,scene,camera,fields,time)
     if((captain||seat)&&!view.binoculars){
       if(!bridge){

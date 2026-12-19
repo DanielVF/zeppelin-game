@@ -1,4 +1,5 @@
-import {scattering} from './optics.js'
+import {foliageGLSL} from './vegetation.js'
+import {atmosphere} from './optics.js'
 import {weatherSampling} from './weatherSampling.js'
 import * as T from 'three'
 import {elevation} from './elevation.js'
@@ -55,36 +56,37 @@ const terrainLight=`
     return exposure;
   }
 `
-const atmosphere=`
-  uniform float hazeScale,daylight,twilight,moonlight,winter;
-  uniform vec3 sunDir,hazeColor;
-  ${scattering}
-  vec3 haze(vec3 c,vec3 point,float dist){
-    vec3 ray=(point-cameraPosition)/max(dist,.01);
-    // Integrate an exponential lake aerosol layer between both heights.
-    vec2 h=max(vec2(cameraPosition.y,point.y),vec2(0.))/810.;
-    vec2 rho=exp(-h);
-    float column=abs(h.x-h.y)<.01?rho.x:(rho.x-rho.y)/(h.y-h.x);
-    vec3 extinction=vec3(.038,.059,.089)+column*vec3(.078,.084,.091);
-    vec3 trans=exp(-extinction*dist*.001*hazeScale*(1.-.22*winter));
-    float horizon=smoothstep(8000.,11800.,dist);
-    vec3 air=horizonColor(ray);
-    float glare=pow(max(0.,dot(ray,sunDir)),5.);
-    vec3 cool=mix(vec3(.12,.22,.39),vec3(.038,.073,.128),twilight);
-    vec3 nearAir=mix(hazeColor,cool,daylight);
-    nearAir+=directColor()*glare*(.095+.21*twilight)*daylight;
-    vec3 veil=mix(nearAir,air,smoothstep(2100.,12200.,dist));
-    return mix(mix(veil,c,trans),skyRadiance(ray),horizon);
-  }
-`
+// Match instanced geometry to the same air column as the hillside behind it.
+export function instanceHaze(shader,light){
+  Object.assign(shader.uniforms,light)
+  shader.vertexShader='varying vec3 detailPoint;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+    detailPoint=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;
+    #include <project_vertex>
+  `)
+  shader.fragmentShader=atmosphere+'varying vec3 detailPoint;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+    outgoingLight=haze(outgoingLight,detailPoint,distance(cameraPosition,detailPoint));
+    #include <opaque_fragment>
+  `)
+}
 
 // Apply the same atmospheric path as the hillside, before output encoding.
 export function settlementMaterial(light){
   const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,flatShading:true,fog:false})
   material.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,light)
-    shader.vertexShader='varying vec3 townPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    shader.vertexShader=`
+      ${foliageGLSL}
+      varying vec3 townPoint;
+      attribute vec3 treeSway;
+    `+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
+      if(treeSway.z>0.){
+        vec2 root=(modelMatrix*vec4(treeSway.x,0.,treeSway.y,1.)).xz;
+        vec3 flow=foliageFlow(root);
+        vec2 sway=bendAt(root,flow,2.3)*treeSway.z;
+        transformed.xz+=vec2(dot(modelMatrix[0].xz,sway),dot(modelMatrix[2].xz,sway));
+        vColor.rgb*=1.+.38*flow.z;
+      }
       townPoint=(modelMatrix*vec4(transformed,1.)).xyz;
     `)
     shader.fragmentShader=atmosphere+'varying vec3 townPoint;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
@@ -132,6 +134,7 @@ export function hillsideMaterial(light){
       varying vec3 p,N;
       varying vec2 zone;
       uniform float autumn;
+      ${foliageGLSL}
       uniform sampler2D canopy;
       uniform vec2 tileCentre;
       float treesAt(vec2 at){
@@ -161,6 +164,13 @@ export function hillsideMaterial(light){
         vec3 woods=mix(vec3(.095,.246,.058),vec3(.008,.089,.055),band(.55,patchwork));
         vec3 c=mix(grass,woods,band(.43,patchwork+.14*(1.-n.y)));
         c*=seasonTint;
+        // Distant crowns blend into the terrain. Modulate the same wooded
+        // patches before applying cliff, snow, road and shoreline colours.
+        float shimmer=0.;
+        if(dist<11800. && p.y<1580.){
+          float leaves=band(.43,patchwork+.14*(1.-n.y));
+          shimmer=foliageFlow(p.xz).z*leaves*(1.-.8*winter);
+        }
         // Project across the contours to avoid streaks on steep slopes.
         float seasonal=max(autumn,winter);
         if(seasonal>0.){
@@ -190,6 +200,7 @@ export function hillsideMaterial(light){
           brush=mix(brush,tuft,seasonal);
           grove=mix(grove,stand,seasonal);
         }
+        c*=1.+shimmer*(.22+.34*fleck);
         float high=p.y+220.*(field-.5)+100.*(grove-.5);
         float slope=1.-mix(n.y,normalize(N).y,.8*seasonal);
         float cliff=band(.36+.037*seasonal,slope+.15*(brush-.5)+.18*(grove-.5));
@@ -257,22 +268,18 @@ export function lakeMaterial(uniforms){
       attribute float shore;
       varying float offshore;
       varying vec3 wp;
-      uniform sampler2D breeze;
-      uniform vec2 center;
-      varying vec2 wind;
-      uniform float breezeMix;
       void main(){
         sunlight=directSun(position);
         offshore=shore;
-        vec4 flow=texture2D(breeze,(position.xz-center)/12800.+.5);
-        wind=(mix(flow.ba,flow.rg,breezeMix)*255.-128.)/7.;
         wp=position;
         gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
       }`,
     fragmentShader:`
       varying float offshore;
       varying vec3 wp;
-      varying vec2 wind;
+      uniform sampler2D breeze,swellWind;
+      uniform vec2 center,swellCenter;
+      uniform float breezeMix,swellMix,breezeSpan;
       uniform vec2 size;
       uniform float time;
       ${weatherSampling}
@@ -285,30 +292,51 @@ export function lakeMaterial(uniforms){
         return (wash(p)+wash(p+across)+wash(p-across)
           +wash(p+2.*across)+wash(p-2.*across))*.2-.5;
       }
-      vec3 waves(vec2 p,vec2 across){
-        return vec3(crest(p*.66,across),crest(p*.122,across*.84),
-          wash(p*.036)-.5);
+      // Two staggered drifts carry the crests downwind without letting
+      // turning flow stretch the surface texture indefinitely.
+      float waves(vec2 p,vec2 wind,float scale,float period){
+        vec2 across=vec2(-wind.y,wind.x)/max(.05,length(wind));
+        float phase=fract(time/period);
+        float a=crest((p-wind*(phase-.5)*period*.75)*scale,across);
+        float b=crest((p-wind*(fract(phase+.5)-.5)*period*.75)*scale,across);
+        return mix(a,b,smoothstep(0.,1.,abs(phase*2.-1.)));
+      }
+      float driftingPatch(vec2 p,vec2 wind,float scale,float period){
+        float phase=fract(time/period);
+        vec2 drift=wind*period*.72;
+        float a=wash((p-drift*(phase-.5))*scale);
+        float b=wash((p-drift*(fract(phase+.5)-.5))*scale);
+        return mix(a,b,smoothstep(0.,1.,abs(phase*2.-1.)));
       }
       void main(){
         vec3 eye=normalize(cameraPosition-wp);
         float dist=distance(cameraPosition,wp);
         vec2 p=wp.xz;
-        float speed=length(wind);
-        vec2 along=wind/max(.05,speed);
+        vec2 fieldUV=(p-center)/breezeSpan+.5;
+        vec4 shortWind=texture2D(breeze,fieldUV);
+        vec4 longWind=texture2D(swellWind,(p-swellCenter)/breezeSpan+.5);
+        vec4 flow=vec4(mix(shortWind.ba,shortWind.rg,breezeMix),
+          mix(longWind.ba,longWind.rg,swellMix));
+        flow=(flow*255.-128.)/7.;
+        float speed=length(flow.xy),oldSpeed=length(flow.zw);
+        vec2 along=flow.xy/max(.05,speed),waveDir=flow.zw/max(.05,oldSpeed);
         vec2 across=vec2(-along.y,along.x);
-        // Crossfade two short drifts so velocity gradients never stretch
-        // the waves indefinitely. Each drift resets at zero weight.
-        float phase=fract(time/8.);
-        vec3 a=waves(p-wind*(phase-.5)*6.,across);
-        vec3 b=waves(p-wind*(fract(phase+.5)-.5)*6.,across);
-        vec3 wave=mix(a,b,smoothstep(0.,1.,abs(phase*2.-1.)));
-        float strength=speed/(speed+1.35);
-        float rip=wave.x;
-        float swell=wave.y;
-        float crossChop=wave.z;
-        float chop=(1.65*rip+1.24*swell+.45*crossChop)*strength;
-        vec2 slope=along*chop*.34+across*(swell-.65*rip)*strength*.18;
-        vec2 uv=gl_FragCoord.xy/size+slope*vec2(.115,.49);
+        // Capillary ripples appear in a light breeze, well before the
+        // longer waves build. Leave glassy water below the wind grid's
+        // first speed increment (1/7 m/s).
+        float fineStrength=smoothstep(.15,.45,speed)*min(1.,1.22*speed/(speed+.76));
+        float swellStrength=smoothstep(.3,1.6,oldSpeed)*oldSpeed/(oldSpeed+1.65);
+        float fine=waves(p,flow.xy,.66,8.);
+        float swell=waves(p,flow.zw,.125,18.);
+        float rip=fine*fineStrength;
+        // Keep shorter, wind-driven chop visible when the fine ripples
+        // fall below pixel size at a shallow viewing angle.
+        float facets=(driftingPatch(p,flow.xy,.17,12.)-.5)*fineStrength;
+        float longWave=swell*swellStrength;
+        float chop=1.56*rip+1.28*longWave;
+        vec2 slope=along*.61*rip+waveDir*.57*longWave+across*(.15*facets-.17*rip);
+        vec3 tilt=mat3(viewMatrix)*vec3(slope.x,0.,slope.y);
+        vec2 uv=gl_FragCoord.xy/size+vec2(.15*tilt.x,.53*tilt.z-.18*tilt.y);
         vec3 ref=texture2D(reflection,uv).rgb;
         float bloom=wash(p*.0027+swell*.16);
         vec3 c=mix(vec3(.004,.039,.105),vec3(.005,.205,.216),bloom);
@@ -322,18 +350,38 @@ export function lakeMaterial(uniforms){
         float fresnel=.045+.88*pow(1.-clamp(dot(eye,normal),0.,1.),4.);
         c*=mix(tint,vec3(.25,.35,.46)+.65*sunlight,daylight);
         ref*=mix(vec3(.68,.79,.93),vec3(1.),sunlight);
-        c=mix(c,ref,(.22+.76*fresnel)*smoothstep(0.,26.,d));
-        // Wind-roughened patches remain visible beyond the ripple detail.
-        c*=1.+strength*(.24*crossChop+.32*swell+.42*rip-.13);
+        float roughness=max(fineStrength,.65*swellStrength);
+        c=mix(c,ref,(.22+.76*fresnel)*(1.-.37*roughness)*smoothstep(0.,26.,d));
+        // Keep the surface wind legible when the individual crests no
+        // longer resolve. The lagging waves provide a weaker background.
+        float edge=max(abs(fieldUV.x-.5),abs(fieldUV.y-.5));
+        float local=1.-smoothstep(.43,.50,edge);
+        float face=dot(eye,vec3(-sunDir.x,sunDir.y,-sunDir.z));
+        float glare=smoothstep(.94,.999,face)*sunlight*daylight;
+        float pulse=smoothstep(.12,1.1,speed-oldSpeed);
+        float mottling=driftingPatch(p,flow.xy,.007,86.);
+        float catspaw=smoothstep(.32,.69,mottling+.12*pulse);
+        float patches=fineStrength*(.57+.43*catspaw);
+        c*=1.+local*(.82*rip+.68*longWave+.34*facets-patches*(.24+.16*pulse)*(1.-1.75*glare));
+        c+=local*patches*glare*vec3(.043,.052,.053);
+
+        // A convergence line collects short, broken facets. Recover the
+        // horizontal gradient from screen derivatives to keep the cue in
+        // world space when the camera is tilted.
+        vec2 px=dFdx(p),py=dFdy(p),wx=dFdx(flow.xy),wy=dFdy(flow.xy);
+        float area=px.x*py.y-px.y*py.x;
+        float convergence=-(wx.x*py.y-wy.x*px.y+px.x*wy.y-py.x*wx.y)*sign(area)/max(abs(area),.001);
+        float seam=local*smoothstep(.005,.024,convergence)*fineStrength*smoothstep(65.,130.,offshore);
+        c=mix(c,c*.77+tint*.045*band(.48,wash(p*.061)),seam);
         // A long glancing path breaks into individual facets in the wind.
         vec3 halfway=normalize(eye+sunDir);
-        float rough=.026+.045*strength+.045*smoothstep(500.,4000.,dist);
+        float rough=.026+.063*fineStrength+.023*swellStrength+.045*smoothstep(500.,4000.,dist);
         float variance=rough*rough;
         float nh=clamp(dot(normal,halfway),0.,1.);
         float slopeError=(1.-nh*nh)/variance;
         float glitter=1./((1.+slopeError)*(1.+slopeError));
         float streak=pow(max(0.,dot(normalize(eye.xz),-normalize(sunDir.xz))),60.);
-        glitter+=streak*twilight*(.022+.34*band(.16,chop+.36*strength*crossChop));
+        glitter+=streak*twilight*(.022+.34*band(.16,chop));
         float trail=pow(max(0.,dot(eye,sunDir*vec3(-1.,1.,-1.))),42.);
         c+=directColor()*sunlight*daylight*(glitter*(2.3+7.*fresnel)+trail*(.12+.92*band(.17,chop)));
         float path=pow(max(0.,dot(eye,moonDir*vec3(-1.,1.,-1.))),90.);
@@ -343,7 +391,15 @@ export function lakeMaterial(uniforms){
           float speck=wash(p*1.3+time*vec2(6.,4.));
           c=mix(c,c*.52+tint*(vec3(.035,.062,.086)+.28*band(.73,speck)),rain);
         }
-        float lap=offshore+strength*(3.2*swell+1.5*rip);
+        // Crests break only in strong winds, then leave scattered foam on
+        // the slower wave field. Use derivatives to soften distant streaks.
+        float broken=driftingPatch(p,flow.zw,.077,18.);
+        float foam=local*smoothstep(6.4,10.,max(speed,oldSpeed*.87))
+          *smoothstep(25.,85.,offshore)*band(.22,chop+.11*longWave)
+          *band(.59,broken);
+        c=mix(c,tint*vec3(.72,.82,.86),foam*.72);
+
+        float lap=offshore+3.2*longWave+1.5*rip;
         float lace=1.-smoothstep(.3,1.7+fwidth(lap),abs(lap-1.25));
         lace+=.64*(1.-smoothstep(.0,1.3+fwidth(lap),abs(lap-5.)))*band(.09,chop);
         c=mix(c,tint*vec3(.88,1.,.9),lace*(.25+.65*wash(p*.072)));

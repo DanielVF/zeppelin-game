@@ -15,13 +15,15 @@ export default {
   Argegno:{landmarks(kit){bridge(kit,'Ponte sul Telo',-70,41,4)}},
   'Carate Urio':{landmarks(kit){bridge(kit,'Ponte di Carate',74,27,5)}},
   Brienno:{
-    landmarks({slab,hip,arch,finish,drum}){
+    landmarks({slab,hip,arch,finish,drum,smokeOutlet}){
       slab('#d6ae7a',0,-6,0,51,20,20)
       hip(0,14,0,51,20,4,'#995237')
       for(let x=-22;x<=22;x+=4)arch(x,2,-10.1,2.7,10)
       slab('#a96446',20,13,3,5,6,5)
       drum(20,19,3,1.8,19,'#ae6746')
       drum(20,37,3,2.2,1.5,'#804334')
+      drum(20,38.5,3,1.4,.03,'#343b3c')
+      smokeOutlet(20,38.53,3,'industrial')
       finish('Filanda di Brienno',-130,5,32)
     }
   },

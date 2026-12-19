@@ -1,11 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {Raycaster,Vector3} from 'three'
 import {landmarks,sights,terrainHeight,waterLevel} from '../src/terrain.js'
 import {estates,worldPoint,localPoint,plans,townAt} from '../src/towns/plans.js'
 import {buildTown} from '../src/towns/build.js'
 import {townViews} from '../src/towns/views.js'
 import starter from '../src/towns/starter.js'
 import comoDetails from '../src/towns/como-details.js'
+import westDetails from '../src/towns/west-details.js'
 
 test('plans use chart names and quay faces line up with the physical shoreline',()=>{
   for(const plan of plans.values()){
@@ -58,6 +60,34 @@ test('submerged plots are rejected before construction',()=>{
     {churches:[{name:'Chapel',x:0,z:0,angle:1}]}]){
     assert.throws(()=>buildTown({...plan,...item}),/crosses water/)
   }
+})
+
+test('stationary smoke outlets sit on exposed stacks',()=>{
+  const ray=new Raycaster(),down=new Vector3(0,-1,0)
+  function checkOutlet(town,source){
+    const {east,north,alt}=source
+    ray.set(new Vector3(east,alt+50,-north),down)
+    const hit=ray.intersectObject(town,true)[0]
+    assert.ok(hit&&Math.abs(hit.point.y-alt)<.001,town.name)
+  }
+  const argegno=buildTown(plans.get('Argegno'),westDetails.Argegno)
+  argegno.updateMatrixWorld(true)
+  const sources=argegno.userData.smokeSources
+  assert.ok(sources.filter(({domestic})=>domestic).length>=6)
+  const steamer=sources.find(({kind})=>kind==='steamer')
+  assert.equal(steamer.domestic,false)
+  assert.ok(steamer.strength>0&&steamer.strength<1)
+  for(const source of sources)checkOutlet(argegno,source)
+
+  const plan=plans.get('Brienno')
+  const brienno=buildTown(plan,westDetails.Brienno)
+  brienno.updateMatrixWorld(true)
+  const industrial=brienno.userData.smokeSources.find(({kind})=>kind==='industrial')
+  assert.equal(industrial.domestic,false)
+  const {east,north}=worldPoint(plan,-110,35)
+  assert.equal(industrial.east,east)
+  assert.equal(industrial.north,north)
+  checkOutlet(brienno,industrial)
 })
 
 test('Como retains its ten landmarks, clear above the street blocks',()=>{

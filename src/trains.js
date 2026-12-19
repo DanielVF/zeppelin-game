@@ -61,8 +61,9 @@ function halos(positions){
       void main(){
         vec4 p=modelViewMatrix*vec4(position,1.);
         gl_Position=projectionMatrix*p;
-        gl_PointSize=clamp(2200./max(1.,-p.z),3.,64.);
-        fade=1.-smoothstep(900.,4000.,-p.z);
+        float apparent=-p.z/max(1.,projectionMatrix[1][1]*.55);
+        gl_PointSize=clamp(2200./max(1.,apparent),3.,64.);
+        fade=1.-smoothstep(900.,4000.,apparent);
       }`,
     fragmentShader:`
       uniform float power;
@@ -255,54 +256,31 @@ function permanentWay(scene,line){
   }
 }
 
-// Reconstruct each puff from the shared clock so spectators and late
-// joiners see the same wake, including when the engine is standing still.
-function steam(scene,line){
-  const count=24,positions=new T.BufferAttribute(new Float32Array(count*3),3)
-  const ages=new T.BufferAttribute(new Float32Array(count),1)
-  const geometry=new T.BufferGeometry()
-  geometry.setAttribute('position',positions)
-  geometry.setAttribute('age',ages)
-  const plume=new T.Points(geometry,new T.ShaderMaterial({
-    uniforms:{light:{value:1},exhaust:{value:1}},transparent:true,depthWrite:false,
-    vertexShader:`
-      attribute float age;
-      varying float alpha;
-      void main(){
-        vec4 p=modelViewMatrix*vec4(position,1.);
-        gl_Position=projectionMatrix*p;
-        gl_PointSize=clamp((850.+7300.*age)/max(1.,-p.z),1.,160.);
-        alpha=.48*(1.-age)*(1.-smoothstep(700.,3000.,-p.z));
-      }`,
-    fragmentShader:`
-      varying float alpha;
-      uniform float light,exhaust;
-      void main(){
-        vec2 v=gl_PointCoord-.5;
-        gl_FragColor=vec4(vec3(.86,.84,.8)*light,exhaust*alpha*(1.-smoothstep(.01,.25,dot(v,v))));
-      }`
-  }))
-  plume.frustumCulled=false
-  scene.add(plume)
-  return (time,darkness,mission)=>{
-    for(let i=0;i<count;i++){
-      const age=(time+i*.2)%4.8
-      const {s,direction}=service(line,time-age)
-      const p=atDistance(line,s+direction*24.91)
-      positions.setXYZ(i,p.x+age*.6,p.h+4.25+age*2.3,-p.n+Math.sin(time-age)*age*.38)
-      ages.setX(i,p.tunnel?1:age/4.8)
-    }
-    const travel=Math.abs(service(line,time).s-service(line,time-.5).s)
-    plume.material.uniforms.exhaust.value=.14+.11*travel
-    plume.material.uniforms.light.value=1-.93*darkness
-    positions.needsUpdate=ages.needsUpdate=true
-  }
+function railCar(line,d,direction){
+  const p=atDistance(line,d)
+  const a=atDistance(line,d-3),b=atDistance(line,d+3)
+  return {...p,visible:!(a.tunnel&&b.tunnel),
+    yaw:Math.atan2(direction*(b.n-a.n),direction*(b.x-a.x)),
+    pitch:direction*Math.atan2(b.h-a.h,6)}
 }
 
-export function addRailways(scene){
+function exhaust(line,i,time,mission){
+  const clock=trainTime(i,time,mission)
+  const {s,direction}=service(line,clock)
+  const car=railCar(line,s+direction*22,direction)
+  if(!car.visible)return
+  // Match the funnel on the pitched engine, including at tunnel portals.
+  const offset=2.91*Math.cos(car.pitch)-4.28*Math.sin(car.pitch)
+  const rise=2.91*Math.sin(car.pitch)+4.28*Math.cos(car.pitch)
+  const travel=Math.abs(s-service(line,clock-.5).s)
+  return {east:car.x+offset*Math.cos(car.yaw),north:car.n+offset*Math.sin(car.yaw),alt:car.h+rise,
+    strength:.27+.73*Math.min(1,travel/6.5)}
+}
+
+export function addRailways(scene,smoke){
   const small=station(false),large=station(true)
   const engine=vehicle('engine'),coach=vehicle('coach'),goods=vehicle('goods')
-  const trains=railways.map(line=>{
+  const trains=railways.map((line,i)=>{
     permanentWay(scene,line)
     for(const stop of line.stops){
       const p=atDistance(line,stop.s)
@@ -313,7 +291,8 @@ export function addRailways(scene){
     }
     const cars=[engine,coach,coach,goods,goods].map(model=>model.clone())
     scene.add(...cars)
-    return {cars,puff:steam(scene,line)}
+    smoke?.addSource({kind:'train',seed:3701+i,locate:(time,mission)=>exhaust(line,i,time,mission)})
+    return cars
   })
   const dark=new T.Color('#273936'),lamp=new T.Color('#fff4cd'),pane=new T.Color('#ffce76')
   return (time,darkness,mission)=>{
@@ -321,19 +300,16 @@ export function addRailways(scene){
     coach.children[0].material.color.copy(dark).lerp(pane,darkness)
     engine.children[1].material.uniforms.power.value=darkness
     coach.children[1].material.uniforms.power.value=.45*darkness
-    trains.forEach(({cars,puff},i)=>{
+    trains.forEach((cars,i)=>{
       const clock=trainTime(i,time,mission)
-      puff(clock,darkness)
       const line=railways[i]
       const {s,direction}=service(line,clock)
       cars.forEach((car,j)=>{
         const d=s+direction*[22,11,-2,-13.5,-23.5][j]
-        const p=atDistance(line,d)
+        const p=railCar(line,d,direction)
         car.position.set(p.x,p.h,-p.n)
-        const a=atDistance(line,d-3),b=atDistance(line,d+3)
-        const yaw=Math.atan2(direction*(b.n-a.n),direction*(b.x-a.x))
-        car.rotation.set(0,yaw,direction*Math.atan2(b.h-a.h,6),'YXZ')
-        car.visible=!(a.tunnel&&b.tunnel)
+        car.rotation.set(0,p.yaw,p.pitch,'YXZ')
+        car.visible=p.visible
       })
     })
   }

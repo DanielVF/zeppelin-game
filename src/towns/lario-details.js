@@ -1,6 +1,6 @@
 // The long south hotel has projecting end bays and a glazed central loggia.
 // Its three awnings and top floor shutters are visible from the ferry.
-function grandHotel({slab,plot,hip,panel,balcony,finish,marble,stone,b}){
+function grandHotel({hoist,slab,plot,hip,panel,balcony,chimney,finish,marble,stone,b}){
   const {min,max}=plot(61,149,14,39)
   const wall='#f9da95',trim='#ffefce',shutter='#254849',tile='#ad553a'
   slab(wall,0,min-max-3,0,84,22+max-min,21)
@@ -31,8 +31,9 @@ function grandHotel({slab,plot,hip,panel,balcony,finish,marble,stone,b}){
     b.face('#247665',[x-2.4,y,-10.6],[x+2.4,y,-10.6],[x+2.4,y-1.1,-14],[x-2.4,y-1.1,-14])
     slab('#175f54',x,y-1.6,-14,4.8,.5,.15)
   }
-  for(const x of [-27,-10,10,27])slab(marble,x,20,1,1.7,5,2)
-  finish('Grand Hotel Menaggio',105,max,26)
+  for(const x of [-27,-10,10,27])chimney(x,20,1,5,marble)
+  hoist(0,34,0,7,'flag',14)
+  finish('Grand Hotel Menaggio',105,max,26,0,{commercial:true})
 }
 
 // A disc on the facade or the orthogonal face of the clock stage.

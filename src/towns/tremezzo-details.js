@@ -33,7 +33,7 @@ function baptistery({b,drum,arch,cross,finish,stone,clay,plot}){
   finish('Battistero di San Giovanni',25,site.max,42)
 }
 
-function grandHotel({house,slab,hip,balcony,awnings,marble,slate,finish}){
+function grandHotel({hoist,house,slab,hip,balcony,awnings,marble,slate,finish}){
   const yellow='#f8cb78'
   house(0,0,0,66,24,5,yellow,slate,true)
   for(const s of [-1,1]){
@@ -45,7 +45,8 @@ function grandHotel({house,slab,hip,balcony,awnings,marble,slate,finish}){
   slab(marble,0,24,0,19,6,24)
   hip(0,30,0,19,24,6,slate)
   awnings(62,24,'#b66236')
-  finish('Grand Hotel Tremezzo',-187,5,-45)
+  hoist(0,46,0,7,'flag',14)
+  finish('Grand Hotel Tremezzo',-187,5,-45,0,{commercial:true})
 }
 export default {
   Ossuccio:{landmarks:maddalena},

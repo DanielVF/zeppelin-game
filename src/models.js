@@ -1,3 +1,4 @@
+import {windSignals} from './windSignals.js'
 import {windAir} from './weather.js'
 import {sailWake} from './sailWake.js'
 import {Assembly} from './assembly.js'
@@ -237,7 +238,7 @@ function campanile(b,x,y,z,side,index){
 const cypress = new T.OctahedronGeometry(.5,0)
 function village(site,index,rand,record){
   const {north,side}=site
-  const b=new Assembly()
+  const b=new Assembly(),smokeSources=[]
   const colors=site.name==='Varenna'?['#c95135','#efac38','#e97548','#ffe1ad','#b24934']:['#fff0ce','#fab274','#ffdb95','#f9e0b6','#eca683','#fff3df','#ffcc96']
   const tiles=['#bc462c','#aa4734','#c96339','#d77043','#984334']
   const pick=a=>a[Math.floor(rand()*a.length)]
@@ -260,7 +261,9 @@ function village(site,index,rand,record){
   }
   for(let k=0;k<5;k++)for(const n of [-24,24]){
     const [x,y,z]=point(-48+k*8,n)
+    const start=b.p.length
     b.part(cypress,k%2?'#304f43':'#38654b',[x,y+8,z],[6,22,6],new T.Quaternion())
+    b.treeFrom(start,x,y,z,19,1.8)
   }
   // A small representative block, even for the largest cities.
   const count=Math.min(6,Math.ceil(Math.sqrt(site.population)/14))
@@ -277,7 +280,11 @@ function village(site,index,rand,record){
       const w=13+rand()*6,d=14+rand()*7
       b.box(pick(colors),x,base+h/2-7,z,w,h+14,d)
       roof(b,x,base+h,z,w+1.4,3+rand()*3,d+1.5,pick(tiles))
-      if(rand()<.5)b.box('#efd0a1',x+w*.19,base+h+3,z+4,1.6,8,2)
+      if(rand()<.5){
+        const east=x+w*.19,north=-z-4
+        b.box('#efd0a1',east,base+h+3,-north,1.6,8,2)
+        smokeSources.push({east,north,alt:base+h+7})
+      }
       for(let k=3;k<h;k+=5){
         for(let u of [-.31,0,.31]){
           const a=x-side*(w/2+.05),y=base+h-k
@@ -289,7 +296,11 @@ function village(site,index,rand,record){
       record?.(b,start,'House',null,base)
     }
   }
-  if(!record)return b.mesh()
+  if(!record){
+    const model=b.mesh()
+    model.userData.smokeSources=smokeSources
+    return model
+  }
 }
 
 function receivingPier(dock,record){
@@ -377,20 +388,6 @@ function cloth(parent,x,y,z,colors,cols=10){
   }
 }
 
-function flag(scene,x,n,top,length){
-  const fabric=cloth(scene,x,top,-n,[red,ivory,red])
-  return (t,viewer,mission,air)=>{
-    const wind=windAt(x,n,top,t,mission,air),speed=Math.hypot(wind.east,wind.north)
-    const angle=Math.atan2(wind.east,wind.north)
-    const a=Math.sin(angle),b=Math.cos(angle),lift=Math.atan(speed*1.7)
-    fabric((p,i,u,v)=>{
-      const along=u*length*Math.sin(lift)
-      const wave=length*.105*u*Math.sin(10*u-t*(3+speed*2)+n+v*.5)*Math.sin(lift)
-      p.setXYZ(i,along*a+wave*b,-length*(v*.46+u*Math.cos(lift)*.75)+wave*.35,-along*b+wave*a)
-    })
-  }
-}
-
 function rig(hull,accent){
   const main=cloth(hull,0,21,-2,['#fff7db',ivory,ivory,ivory,accent,ivory])
   const jib=cloth(hull,0,18,-2,Array(6).fill(ivory))
@@ -446,7 +443,7 @@ function boat(steamer){
 
 const details={Como:comoDetails,...resortDetails,...westDetails,...eastDetails,...tremezzoDetails,...larioDetails,...northDetails,...leccoDetails,
   ...centralEstates,...eastEstates,...westEstates,...bellagioEstates}
-export function buildSettlements(scene,recorder,material){
+export function buildSettlements(scene,recorder,material,smoke,signals){
   let seed=101
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
   sights.forEach((site,i)=>{
@@ -455,6 +452,8 @@ export function buildSettlements(scene,recorder,material){
     const model=plan?buildTown(plan,details[site.name],record):village(site,i,rand,record)
     if(material)model.traverse(item=>{if(item.isMesh)item.material=material})
     scene?.add(model)
+    if(signals)signals.push(...(model.userData.windSignals??[]))
+    if(smoke)for(const source of model.userData.smokeSources??[])smoke.addSource(source)
     if(record){
       const pier=[mandello,...havens].find(p=>p.name===site.name)
       if(pier)receivingPier(pier,record)
@@ -481,19 +480,19 @@ function townLights(scene){
   const geometry=new T.BufferGeometry()
   geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3))
   geometry.setAttribute('threshold',new T.Float32BufferAttribute(threshold,1))
-  const uniforms={darkness:{value:0},occupancy:{value:0}}
+  const uniforms={magnification:{value:1},darkness:{value:0},occupancy:{value:0}}
   const material=new T.ShaderMaterial({
     uniforms,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
     vertexShader:`
       attribute float threshold;
-      uniform float occupancy,darkness;
+      uniform float occupancy,darkness,magnification;
       varying float brightness;
       void main(){
         vec4 mv=modelViewMatrix*vec4(position,1.);
         gl_Position=projectionMatrix*mv;
         float lit=threshold<0.?min(1.,occupancy*2.):smoothstep(threshold,threshold+.07,occupancy);
-        brightness=darkness*lit*(1.-smoothstep(600.,5400.,-mv.z));
-        gl_PointSize=clamp(5600./max(1.,-mv.z),3.,42.);
+        brightness=darkness*lit*(1.-smoothstep(600.,5400.,-mv.z/magnification));
+        gl_PointSize=clamp(5600.*magnification/max(1.,-mv.z),3.,42.);
       }`,
     fragmentShader:`
       varying float brightness;
@@ -506,7 +505,8 @@ function townLights(scene){
   })
   const lamps=new T.Points(geometry,material)
   scene.add(lamps)
-  return air=>{
+  return (air,zoom)=>{
+    uniforms.magnification.value=zoom
     lamps.visible=!!air?.darkness&&air.occupancy>0
     if(!lamps.visible)return
     uniforms.darkness.value=air.darkness
@@ -514,11 +514,14 @@ function townLights(scene){
   }
 }
 
-export function addVillages(scene,water,material){
-  const fleet=[]
-  for(const h of [mandello,...havens])for(const dz of [-44,44])
-    fleet.push(flag(scene,h.east+h.side*(h.halfWidth+3),h.north+dz,24,12))
-  buildSettlements(scene,null,material)
+export function addVillages(scene,water,material,smoke,light){
+  const fleet=[],sites=[]
+  for(const h of [mandello,...havens])for(const dz of [-44,44]){
+    sites.push({east:h.east+h.side*(h.halfWidth+3),north:h.north+dz,alt:24,
+      length:12,kind:'station',diversion:h!==dock&&h!==mandello})
+  }
+  buildSettlements(scene,null,material,smoke,sites)
+  const signals=windSignals(scene,sites,light)
   const illuminate=townLights(scene)
   // Short stretches of deep water, clear of the new piers.
   for(const center of [[-5800,-1700],[-5450,-6600],[-9700,-11400],[3270,7150],[5550,900],[6100,-2350]]){
@@ -527,18 +530,28 @@ export function addVillages(scene,water,material){
       const m=boat(k===0)
       const n=north-220+k*114
       const dir=k%2?-1:1
-      const velocity=5
       const x=east+(k-2)*95
       scene.add(m)
       if(k===0){
-        fleet.push(t=>{
-          const phase=(velocity*t+700)%2800
+        const funnelHeight=8.5*1.7,funnelOffset=2.45
+        function location(time){
+          const phase=((5*time+700)%2800+2800)%2800
           const heading=phase<1400?dir:-dir
           const north=n+dir*(Math.min(phase,2800-phase)-700)
-          m.visible=waterLevel(x,north)===0
-          m.position.set(x,.15*Math.sin(t*1.5+n),-north)
+          const heave=.15*Math.sin(time*1.5+n),roll=.034*Math.cos(time+n)
+          return {north,heading,heave,roll,visible:waterLevel(x,north)===0}
+        }
+        smoke?.addSource({kind:'steamer',seed:Math.round(n),locate:time=>{
+          const {north,heading,heave,roll,visible}=location(time)
+          if(visible)return {east:x-heading*funnelHeight*Math.sin(roll),north:north-heading*funnelOffset,
+            alt:heave+funnelHeight*Math.cos(roll)}
+        }})
+        fleet.push(time=>{
+          const {north,heading,heave,roll,visible}=location(time)
+          m.visible=visible
+          m.position.set(x,heave,-north)
           m.rotation.y=heading<0?Math.PI:0
-          m.rotation.z=.034*Math.cos(t+n)
+          m.rotation.z=roll
         })
         continue
       }
@@ -554,8 +567,9 @@ export function addVillages(scene,water,material){
         const offset=(state.east-x)*state.dir
         sailStep(state,windAt(state.east,state.north,10,time,mission,air),course,offset,dt)
       }
-      fleet.push((t,viewer,mission,air)=>{
-        m.visible=Math.abs(viewer-n)<3600
+      fleet.push((t,viewer,mission,air,detail)=>{
+        m.visible=Math.abs(viewer-n)<3600||
+          (detail?.zoom>1&&detail.inFrame(x,n,10,650))
         wake.mesh.visible=m.visible
         if(!m.visible)return
         const start=air?air.second-Math.floor(t):0
@@ -580,9 +594,10 @@ export function addVillages(scene,water,material){
       })
     }
   }
-  const update=(time=0,viewer=0,mission=1,air)=>{
-    illuminate(air)
-    fleet.forEach(move=>move(time,viewer,mission,air))
+  const update=(time=0,viewer=0,mission=1,air,detail,weatherKey)=>{
+    illuminate(air,detail?.zoom??1)
+    if(detail)signals(time,detail,mission,air,weatherKey)
+    fleet.forEach(move=>move(time,viewer,mission,air,detail))
   }
   update()
   return update

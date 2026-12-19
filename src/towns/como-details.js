@@ -29,7 +29,7 @@ function streets({house,ground,pick,plaster,tiles}){
   }
 }
 
-function landmarks({b,finish,slab,hip,arch,drum,dome,cross,panel,pediment,house,awnings,tree,
+function landmarks({hoist,b,finish,slab,hip,arch,drum,dome,cross,panel,pediment,house,awnings,tree,
   marble,stone,slate,clay,iron,shadow,gold}){
   // Duomo. East-west nave, ribbed crossing dome and three rounded apses.
   slab(stone,-11,0,0,88,27,40)
@@ -145,7 +145,8 @@ function landmarks({b,finish,slab,hip,arch,drum,dome,cross,panel,pediment,house,
     for(const y of [6,11,16,21])b.box(marble,x,y,-22,13,.7,3)
   }
   awnings(32,33,'#984632')
-  finish('Hotel Metropole Suisse',-123,7,44)
+  hoist(0,41,0,7,'flag',14)
+  finish('Hotel Metropole Suisse',-123,7,44,0,{commercial:true})
 
   house(0,0,0,41,49,4,'#e59064',clay,true)
   for(let i=0;i<3;i++){
@@ -153,7 +154,8 @@ function landmarks({b,finish,slab,hip,arch,drum,dome,cross,panel,pediment,house,
     panel(iron,0,6.4+i*4.6,-28,36,.85)
   }
   awnings(40,49,'#36766b')
-  finish('Hotel Barchetta',32,7,52)
+  hoist(0,38,0,7,'flag',14)
+  finish('Hotel Barchetta',32,7,52,0,{commercial:true})
 
   house(0,0,0,104,32,5,'#edd8b6','#665952',true)
   for(const x of [-43,43])house(x,0,-3,20,36,5,stone,'#726357',true)
@@ -164,7 +166,8 @@ function landmarks({b,finish,slab,hip,arch,drum,dome,cross,panel,pediment,house,
   pediment(24,-17,24,5)
   b.box('#38605c',0,5,-20,22,1,9)
   for(const x of [-10,10])slab(iron,x,0,-23,.5,5,.5)
-  finish('Palace Hotel',231,8,-38)
+  hoist(0,41,0,7,'flag',14)
+  finish('Palace Hotel',231,8,-38,0,{commercial:true})
 
   house(0,0,0,110,29,3,'#f9dca9',clay,true)
   for(const s of [-1,1])house(s*64,0,8,20,45,4,stone,clay,true)

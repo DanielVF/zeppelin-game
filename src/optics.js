@@ -89,3 +89,26 @@ export function createFilm(light,vertexShader){
   }
  }
 }
+
+export const atmosphere=`
+  uniform float hazeScale,daylight,twilight,moonlight,winter;
+  uniform vec3 sunDir,hazeColor;
+  ${scattering}
+  vec3 haze(vec3 c,vec3 point,float dist){
+    vec3 ray=(point-cameraPosition)/max(dist,.01);
+    // Integrate an exponential lake aerosol layer between both heights.
+    vec2 h=max(vec2(cameraPosition.y,point.y),vec2(0.))/810.;
+    vec2 rho=exp(-h);
+    float column=abs(h.x-h.y)<.01?rho.x:(rho.x-rho.y)/(h.y-h.x);
+    vec3 extinction=vec3(.038,.059,.089)+column*vec3(.078,.084,.091);
+    vec3 trans=exp(-extinction*dist*.001*hazeScale*(1.-.22*winter));
+    float horizon=smoothstep(8000.,11800.,dist);
+    vec3 air=horizonColor(ray);
+    float glare=pow(max(0.,dot(ray,sunDir)),5.);
+    vec3 cool=mix(vec3(.12,.22,.39),vec3(.038,.073,.128),twilight);
+    vec3 nearAir=mix(hazeColor,cool,daylight);
+    nearAir+=directColor()*glare*(.095+.21*twilight)*daylight;
+    vec3 veil=mix(nearAir,air,smoothstep(2100.,12200.,dist));
+    return mix(mix(veil,c,trans),skyRadiance(ray),horizon);
+  }
+`

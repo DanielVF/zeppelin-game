@@ -1,0 +1,332 @@
+import * as T from 'three'
+import {atmosphere} from './optics.js'
+import {windAir} from './weather.js'
+import {windAt} from './wind.js'
+
+const {abs,cos,exp,floor,hypot,max,min,round,sin}=Math
+const step=.5, windTicks=6, plumeRange=2350, maxSources=28
+const styles={
+  chimney:{span:38,interval:2,rise:3.2,radius:.75,spread:.40,density:.44,tone:.40},
+  industrial:{span:48,interval:1,rise:5.1,radius:1.7,spread:.52,density:.50,tone:.27},
+  train:{span:26,interval:step,rise:4.2,radius:.80,spread:.72,density:.50,tone:.59},
+  steamer:{span:35,interval:step,rise:4.4,radius:1.5,spread:.67,density:.44,tone:.41}
+}
+const maxSpan=Math.max(...Object.values(styles).map(style=>style.span))
+const clamp=x=>min(1,max(0,x))
+function smooth(x){
+  x=clamp(x)
+  return x*x*(3-2*x)
+}
+
+function hash(seed){
+  let h=Math.imul(seed^(seed>>>16),0x45d9f3b)
+  h=Math.imul(h^(h>>>16),0x45d9f3b)
+  return ((h^(h>>>16))>>>0)/4294967296
+}
+
+export function chimneyFire(seed,air){
+  const cold=air?.profile?.temperature===undefined
+    ? air?.winter??0
+    : smooth((20-air.profile.temperature)/18)
+  return hash(seed)<.14+.40*cold
+}
+
+// Each puff carries its own history and samples the wind at its travelled
+// position and height. Buoyancy decays as cooler air mixes into the plume.
+export function smokeVelocity(puff,style,wind,age,profile){
+  const speed=hypot(wind.east,wind.north)
+  const lift=style.rise*(.82+.36*puff.phase)*exp(-age/(.48*style.span))/(1+.095*speed)
+  const lid=profile?.inversion??Infinity
+  const stable=smooth((profile?.stability??.5)*1.8)
+  const trapped=puff.base<lid?stable*(1-smooth((lid-puff.alt)/12)):0
+  const rise=wind.up+lift
+  return {east:wind.east,north:wind.north,up:rise-max(0,rise)*trapped,spread:trapped}
+}
+
+function smokeGeometry(capacity){
+  const base=new T.PlaneGeometry(2,2)
+  const geometry=new T.InstancedBufferGeometry().copy(base)
+  base.dispose()
+  for(const [name,size] of [['center',3],['shape',4],['shade',2]]){
+    geometry.setAttribute(name,new T.InstancedBufferAttribute(new Float32Array(capacity*size),size).setUsage(T.DynamicDrawUsage))
+  }
+  return geometry
+}
+
+function smokeMesh(light){
+  const geometry=smokeGeometry(maxSources*(maxSpan/step+64))
+  const material=new T.ShaderMaterial({
+    transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
+    uniforms:{...light,daylight:{value:1}},
+    vertexShader:`
+      varying vec3 plumePoint;
+      attribute vec3 center;
+      attribute vec4 shape;
+      attribute vec2 shade;
+      varying vec2 disk;
+      varying vec2 appearance;
+      varying float pattern;
+      void main(){
+        vec4 mvPosition=modelViewMatrix*vec4(center,1.);
+        float c=cos(shape.z),s=sin(shape.z);
+        mvPosition.xy+=mat2(c,s,-s,c)*(position.xy*shape.xy);
+        gl_Position=projectionMatrix*mvPosition;
+        disk=position.xy;
+        appearance=shade;
+        pattern=shape.w;
+        plumePoint=(modelMatrix*vec4(center,1.)).xyz;
+      }`,
+    fragmentShader:`
+      ${atmosphere}
+      varying vec3 plumePoint;
+      varying vec2 disk;
+      varying vec2 appearance;
+      varying float pattern;
+      float hash(vec2 p){
+        return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);
+      }
+      float billow(vec2 p){
+        vec2 cell=floor(p),u=fract(p);
+        u=u*u*(3.-2.*u);
+        return mix(mix(hash(cell),hash(cell+vec2(1,0)),u.x),
+          mix(hash(cell+vec2(0,1)),hash(cell+vec2(1,1)),u.x),u.y);
+      }
+      void main(){
+        vec2 cell=disk*3.5+12.*pattern;
+        float turbulence=.7*billow(cell)+.3*billow(cell*2.3-3.);
+        float body=1.-smoothstep(.04,1.,dot(disk,disk)+.42*turbulence);
+        float fadeEdge=1.-smoothstep(.68,1.,length(disk));
+        float tone=appearance.x*(.83+.35*turbulence+.15*disk.y);
+        vec3 color=vec3(tone,tone*.965,tone*.918)*mix(.055,1.,daylight);
+        gl_FragColor=vec4(haze(color,plumePoint,distance(cameraPosition,plumePoint)),body*fadeEdge*appearance.y);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        }`
+  })
+  const mesh=new T.Mesh(geometry,material)
+  mesh.frustumCulled=false
+  mesh.visible=false
+  return mesh
+}
+
+export function createSmoke(scene,{sampleWind=windAt,ambient=windAir,light}={}){
+  const mesh=smokeMesh(light)
+  scene.add(mesh)
+  const sources=[],visible=[],particles=[],bridges=[],airCache=new Map(),windCache=new Map()
+  let lastTick,origin,missionId,profile,profileKey,hasAir
+
+  function addSource(spec){
+    const {kind='chimney',domestic=kind==='chimney',seed=round(spec.east*7+spec.north*11)}=spec
+    const base=styles[kind],variety=hash(seed+47)
+    const style=domestic?{...base,rise:base.rise*(.66+.66*variety),density:base.density*(.56+.52*variety)}:base
+    sources.push({...spec,kind,domestic,seed,style,puffs:[],active:false})
+  }
+
+  function weatherAt(tick){
+    if(!hasAir)return
+    let air=airCache.get(tick)
+    if(!air){
+      const time=tick*step
+      air=ambient({time,worldTime:origin+time*1000,worldStart:origin,mission:missionId,weather:profile})
+      airCache.set(tick,air)
+    }
+    return air
+  }
+
+  // Puffs share fine wind samples while near one another. A half-second
+  // simulation clock also bounds work when the camera cuts to another town.
+  function integrate(first,last,backfill){
+    for(let tick=first;tick<=last;tick++){
+      const time=tick*step
+      const snapshot=floor(tick/windTicks)*windTicks
+      const air=weatherAt(snapshot)
+      let winds=windCache.get(snapshot)
+      if(!winds){
+        winds=new Map()
+        windCache.set(snapshot,winds)
+      }
+      function flow(puff){
+        const x=round(puff.east/40),n=round(puff.north/40),h=max(1,round(puff.alt/12))
+        const key=(x*16384+n)*4096+h
+        let wind=winds.get(key)
+        if(!wind){
+          wind=sampleWind(x*40,n*40,h*12,snapshot*step,missionId,air)
+          winds.set(key,wind)
+        }
+        return wind
+      }
+
+      for(const source of visible){
+        if(backfill===source.active)continue
+        const {style,puffs}=source
+        while(puffs.length&&(tick-puffs[0].tick)*step>=style.span)puffs.shift()
+        // During a three-dimensional camera cut, ages are rebuilt using
+        // only births with enough lifetime to survive to the new frame.
+        if(backfill&&time<(last*step-style.span))continue
+        const interval=style.interval/step
+        if((tick+abs(source.seed))%interval===0&&(!source.domestic||chimneyFire(source.seed,air))){
+          const birth=source.locate?source.locate(time,missionId):source
+          if(birth){
+            const {east,north,alt,strength=1}=birth
+            const phase=hash(source.seed+tick*11)
+            puffs.push({east,north,alt,base:alt,tick,phase,strength})
+          }
+        }
+        for(const puff of puffs){
+          const age=(tick-puff.tick)*step
+          // Velocities start at the birth position. Later steps use the
+          // position resulting from the previous local atmosphere sample.
+          if(age){
+            puff.east+=puff.velocity.east*step
+            puff.north+=puff.velocity.north*step
+            puff.alt+=puff.velocity.up*step
+          }
+          puff.velocity=smokeVelocity(puff,style,flow(puff),age,air?.profile)
+        }
+      }
+    }
+  }
+
+  function update(time,mission,air,viewer,worldTime,view){
+    const end=floor(time/step), remainder=time-end*step
+    const start=worldTime==null?(air?.second??0)*1000-floor(time)*1000:round(worldTime-time*1000)
+    const key=JSON.stringify(air?.profile)
+    if(lastTick===undefined||lastTick>end||abs(start-origin)>1800||mission!==missionId||key!==profileKey||!!air!==hasAir){
+      lastTick=undefined
+      origin=start
+      missionId=mission
+      profile=air?.profile
+      profileKey=key
+      hasAir=!!air
+      airCache.clear()
+      windCache.clear()
+      for(const source of sources){
+        source.puffs.length=0
+        source.active=false
+      }
+    }
+    visible.length=0
+    for(const source of sources){
+      const point=source.locate?source.locate(time,mission):source
+      const anchor=point??source.lastPoint
+      source.outlet=point
+      if(point&&source.locate)source.lastPoint=point
+      // Keep past smoke visible as a train enters a tunnel. At a late
+      // join, find the most recent exposed portion of its route.
+      if(!anchor&&source.locate){
+        for(let age=step;age<source.style.span;age+=step){
+          const previous=source.locate(time-age,mission)
+          if(previous){
+            source.lastPoint=previous
+            break
+          }
+        }
+      }
+      const current=anchor??source.lastPoint
+      if(!current||source.domestic&&!chimneyFire(source.seed,air)&&!source.puffs.length)continue
+      source.distance=hypot(viewer.x-current.east,viewer.z+current.north,viewer.y-current.alt)
+      // Keep all plumes in the binocular field, including the edge of a
+      // plume whose chimney is just outside it. Depth testing still applies.
+      if(view?.binoculars){
+        if(view.inFrame(current.east,current.north,current.alt+32,240))visible.push(source)
+      }else if(source.distance<plumeRange*(view?.zoom??1))visible.push(source)
+    }
+    visible.sort((a,b)=>a.distance-b.distance)
+    if(!view?.binoculars)visible.length=min(maxSources,visible.length)
+    for(const source of sources){
+      if(source.active&&!visible.includes(source)){
+        source.active=false
+        source.puffs.length=0
+      }
+    }
+    const first=end-maxSpan/step+1
+    if(lastTick!==undefined&&lastTick>=first)integrate(lastTick+1,end,false)
+    else for(const source of visible){
+      source.active=false
+      source.puffs.length=0
+    }
+    if(visible.some(source=>!source.active))integrate(first,end,true)
+    for(const source of visible)source.active=true
+    lastTick=end
+    const oldestSnapshot=floor(first/windTicks)*windTicks
+    for(const tick of airCache.keys())if(tick<oldestSnapshot)airCache.delete(tick)
+    for(const tick of windCache.keys())if(tick<oldestSnapshot)windCache.delete(tick)
+
+    particles.length=0
+    let bridgeCount=0
+    function draw(puff){
+      puff.depth=(puff.drawX-viewer.x)**2+(puff.drawY-viewer.y)**2+(puff.drawZ-viewer.z)**2
+      particles.push(puff)
+    }
+    function fillGap(a,b){
+      const gap=hypot(a.drawX-b.drawX,a.drawY-b.drawY,a.drawZ-b.drawZ)
+      const count=min(4,Math.ceil(gap/(a.radius+b.radius)*1.5)-1)
+      for(let j=1;j<=count;j++){
+        const puff=bridges[bridgeCount]??(bridges[bridgeCount]={})
+        bridgeCount++
+        const f=j/(count+1)
+        const between=(x,y)=>x+(y-x)*f
+        puff.drawX=between(a.drawX,b.drawX)
+        puff.drawY=between(a.drawY,b.drawY)
+        puff.drawZ=between(a.drawZ,b.drawZ)
+        puff.radius=between(a.radius,b.radius)*1.05
+        puff.trapping=between(a.trapping,b.trapping)
+        puff.tone=between(a.tone,b.tone)
+        puff.opacity=.62*between(a.opacity,b.opacity)
+        puff.phase=(a.phase+.37*j)%1
+        draw(puff)
+      }
+    }
+    for(const source of visible){
+      const {style,puffs,distance,outlet}=source
+      const apparent=distance/(view?.zoom??1)
+      const detail=view?.binoculars?1:1-smooth((apparent-850)/(plumeRange-850))
+      let previous
+      for(const puff of puffs){
+        const age=(end-puff.tick)*step+remainder
+        if(age>=style.span)continue
+        const {phase,velocity}=puff
+        const expansion=style.spread*age*(.76+.49*phase)
+        puff.radius=style.radius+expansion
+        puff.drawX=puff.east+remainder*velocity.east+sin(age*.75+phase*9)*expansion*.14
+        puff.drawY=puff.alt+remainder*velocity.up+cos(age*.55+phase*13)*expansion*.10
+        puff.drawZ=-puff.north-remainder*velocity.north+cos(age*.64+phase*9)*expansion*.14
+        puff.opacity=puff.strength*style.density*detail*(1-smooth(age/style.span))*(.72+.28*phase)
+        puff.tone=style.tone*(.86+.26*phase)
+        puff.trapping=velocity.spread
+        draw(puff)
+        // Bridge the dense core between consecutive emissions. Leave older,
+        // diffusing sections free to separate as they encounter local gusts.
+        if(previous&&age<8&&(puff.tick-previous.tick)*step===style.interval)fillGap(previous,puff)
+        previous=puff
+      }
+      if(outlet&&previous&&(end-previous.tick)*step+remainder<style.interval){
+        fillGap(previous,{drawX:outlet.east,drawY:outlet.alt,drawZ:-outlet.north,
+          radius:style.radius,trapping:0,tone:style.tone,opacity:previous.opacity})
+      }
+    }
+    particles.sort((a,b)=>b.depth-a.depth)
+    if(particles.length>mesh.geometry.attributes.center.count){
+      mesh.geometry.dispose()
+      mesh.geometry=smokeGeometry(2**Math.ceil(Math.log2(particles.length)))
+    }
+    const {center,shape,shade}=mesh.geometry.attributes
+    particles.forEach((puff,i)=>{
+      const trapping=puff.trapping
+      const angle=(puff.phase-.5)*2
+      center.setXYZ(i,puff.drawX,puff.drawY,puff.drawZ)
+      shape.setXYZW(i,puff.radius*(1+.65*trapping),puff.radius*(.82-.28*trapping),angle*(1-trapping),puff.phase)
+      shade.setXY(i,puff.tone,puff.opacity)
+    })
+    for(const attribute of [center,shape,shade]){
+      attribute.clearUpdateRanges()
+      attribute.addUpdateRange(0,particles.length*attribute.itemSize)
+      attribute.needsUpdate=true
+    }
+    mesh.geometry.instanceCount=particles.length
+    mesh.material.uniforms.daylight.value=air?.daylight??1
+    mesh.visible=particles.length>0
+  }
+
+  return {addSource,update}
+}
