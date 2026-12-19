@@ -128,11 +128,41 @@ function exposure(across,j,along,morning){
  return .49+.91*centre-lee*(morning?.11:.19)
 }
 
+// Distance behind the Breva nose on this particular branch, in metres.
+function behindFront(branch,along,state){
+ return (state.hour-branch.arrival-.18*state.pressure)*3600*branch.speed-along
+}
+
+function behindTivano(k,along,state){
+ const distance=k===2?branches[k].length-along:branches[2].length+branches[k].length-along
+ return (state.hour-4.25)*3600*7.6-distance
+}
+
+// Aerosols gather at the shallow leading edge. Sample the same channel
+// support and travel distances as the velocity field, including the fork.
+export function windVeil(e,n,air,morning=false){
+ const state=atmosphere(air)
+ const x=e/tile,y=n/tile,i=floor(x),j=floor(y),a=x-i,b=y-j
+ const sw=node(i,j),se=node(i+1,j),nw=node(i,j+1),ne=node(i+1,j+1)
+ let density=0
+ for(let k=0;k<branches.length;k++){
+   const sample=m=>mix(mix(sw[k][m],se[k][m],a),mix(nw[k][m],ne[k][m],a),b)
+   const support=sample(0)
+   if(support<.001)continue
+   const along=sample(1)/support
+   const front=morning?behindTivano(k,along,state):behindFront(branches[k],along,state)
+   const speed=morning?-state.tivano[k]:state.breva[k]
+   const nose=morning?smooth((front+600)/1250)*(1-smooth((front-650)/1750)):smooth((front+420)/730)*(1-smooth((front-310)/1550))
+   density=max(density,support*nose*smooth(speed/1.8))
+ }
+ return density
+}
+
 function channelVelocity(e,n,height,state){
  const x=e/tile,y=n/tile,i=floor(x),j=floor(y),a=x-i,b=y-j
  const sw=node(i,j),se=node(i+1,j),nw=node(i,j+1),ne=node(i+1,j+1)
  const swWeight=(1-a)*(1-b),seWeight=a*(1-b),nwWeight=(1-a)*b,neWeight=a*b
- const {hour,depth,coolDepth,pressure}=state
+ const {depth,coolDepth}=state
  const low=1-smooth((height-.23*coolDepth)/(.77*coolDepth))
  let u=0,v=0,weight=0
  for(let k=0;k<branches.length;k++){
@@ -144,12 +174,11 @@ function channelVelocity(e,n,height,state){
    const branch=branches[k]
    const along=sample(1)/support
    // Front has a shallow nose. Behind it the mixed layer deepens.
-   const front=(hour-branch.arrival-.18*pressure)*3600*branch.speed-along
+   const front=behindFront(branch,along,state)
    const frontDepth=depth*(.46+.54*smooth(front/3800))
    const deep=1-smooth((height-.23*frontDepth)/(.77*frontDepth))
    const breva=state.breva[k]*deep*smooth((front+420-height*.8)/1050)
-   const morningDistance=k===2?branch.length-along:branches[2].length+branch.length-along
-   const morningFront=(hour-4.25)*3600*7.6-morningDistance
+   const morningFront=behindTivano(k,along,state)
    const tivano=state.tivano[k]*low*smooth((morningFront+600-height*2.4)/1900)
    u+=breva*sample(2)+tivano*sample(4)
    v+=breva*sample(3)+tivano*sample(5)

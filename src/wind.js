@@ -136,10 +136,10 @@ export function thermalAt(e,n,height,t,mission,air){
 }
 
 // Velocity towards east, north and up (m/s). Height is above lake level.
-export function windAt(e,n,height,t,mission=1,air){
+export function windAt(e,n,height,t,mission=1,air,trace){
   const {u,v,w=0}=background(e,n,height,t,false,mission,air)
   if(air){
-    const flow=ridgeFlow(e,n,height,t,u,v,air,ground)
+    const flow=ridgeFlow(e,n,height,t,u,v,air,ground,trace)
     const thermal=thermalAt(e,n,height,t,mission,air)
     return {east:flow.east+thermal.east,north:flow.north+thermal.north,
       up:clamp(flow.up+w+thermal.up,-7,7)}

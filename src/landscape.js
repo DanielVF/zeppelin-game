@@ -169,7 +169,17 @@ export function hillsideMaterial(light){
         float shimmer=0.;
         if(dist<11800. && p.y<1580.){
           float leaves=band(.43,patchwork+.14*(1.-n.y));
-          shimmer=foliageFlow(p.xz).z*leaves*(1.-.8*winter);
+          vec3 flow=foliageFlow(p.xz);
+          // Grass tips bend in smaller patches within the passing gust.
+          // Move only the fine grass texture, leaving the ground in place.
+          float meadow=(1.-leaves)*(1.-smoothstep(650.,2350.,dist));
+          float ripple=0.;
+          if(meadow>.01){
+            vec2 tip=bendAt(p.xz*.36,flow,3.6);
+            vec2 blade=q*vec2(.56,1.16);
+            ripple=wash(blade-tip*1.25)-wash(blade);
+          }
+          shimmer=(flow.z*(.92+.36*leaves)+1.45*ripple*meadow)*(1.-.8*winter);
         }
         // Project across the contours to avoid streaks on steep slopes.
         float seasonal=max(autumn,winter);

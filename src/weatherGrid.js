@@ -1,3 +1,4 @@
+import {windCloudMaps} from './windClouds.js'
 import {weatherAt,column} from './weather.js'
 
 // Keep small wisps near the ship while covering the full 26 km ray range
@@ -21,8 +22,9 @@ function grid(state,l,size,cell){
 }
 
 export function sampleMaps(state){
- return weatherAt(state).map(l=>{
+ const authored=weatherAt(state).map(l=>{
   const cell=Math.max(18,Math.min(145,Math.round(l.scale/10)))
   return {...l,...grid(state,l,192,cell),far:grid(state,l,224,250)}
  })
+ return authored.concat(windCloudMaps(state))
 }

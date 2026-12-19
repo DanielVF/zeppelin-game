@@ -59,14 +59,16 @@ export const foliageGLSL=`
                    leafBand(p-air*(fract(phase+.5)-.5)*24.),
                    smoothstep(0.,1.,abs(2.*phase-1.)));
     float speed=length(air);
-    float load=speed/(speed+4.);
-    return vec3(air/(speed+4.)*(1.+.42*band),band*load);
+    float load=speed/(speed+3.);
+    return vec3(air/(speed+3.)*(1.+.56*band),band*load);
   }
   vec2 bendAt(vec2 p,vec3 flow,float rate){
     float phase=dot(p,vec2(.73,.39));
     float t=rate*leafTime;
-    float sway=sin(t+phase)+.38*sin(1.7*t+phase*.31);
-    return flow.xy*(.69+.31*sway)+vec2(-flow.y,flow.x)*(.16*sin(1.32*t+phase));
+    // Neighbouring crowns take the same gust but spring back independently.
+    float sway=sin(t+phase)+.36*sin(1.7*t+phase*.31);
+    float flutter=sin(3.7*t+phase*.93)*length(flow.xy);
+    return flow.xy*(.76+.46*sway)+vec2(-flow.y,flow.x)*(.24*sin(1.32*t+phase)+.06*flutter);
   }
 `
 

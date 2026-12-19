@@ -118,7 +118,7 @@ function movingGust(x,y,z,u,v,t,seed,shadow,edge,friction,active){
 
 // The caller provides a cached height function. Positions and heights are
 // metres, t is flight seconds, and the velocity components are m/s.
-export function ridgeFlow(e,n,height,t,u,v,air,ground){
+export function ridgeFlow(e,n,height,t,u,v,air,ground,trace){
   const h=ground(e,n),agl=max(0,height-h),speed=hypot(u,v)
   if(speed<.02)return {east:u,north:v,up:0}
   const ue=u/speed,un=v/speed
@@ -184,6 +184,13 @@ export function ridgeFlow(e,n,height,t,u,v,air,ground){
     eddies.along=blend(previous.along,eddies.along,dateBlend)
     eddies.across=blend(previous.across,eddies.across,dateBlend)
     eddies.up=blend(previous.up,eddies.up,dateBlend)
+  }
+  // The cloud renderer needs to distinguish standing lift from transient
+  // vertical gusts. Expose existing components without changing the forces.
+  if(trace){
+    trace.wave=waves
+    trace.rotor=rotor*max(0,rollUp)
+    trace.crest=h+rise
   }
   const gain=friction*(1+crest-.70*shadow+.16*edge)
   const along=speed*gain+roll*ramp(agl/30)+eddies.along

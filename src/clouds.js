@@ -65,12 +65,33 @@ const depth=`
 const fieldUniforms=`
   ${weatherSampling}
   uniform sampler2D bank0,bank1,bank2,far0,far1,far2;
-  uniform vec3 farRegion[3];
-  uniform vec4 region[3],slab[3];
+  uniform sampler2D veilMap,scudMap,capMap;
+  uniform vec3 farRegion[6];
+  uniform vec4 region[6],slab[6];
+  uniform int order[6];
   uniform int count;
   uniform float elapsed,daylight,twilight,moonlight;
   uniform vec3 sunDir,moonDir,hazeColor,tint,origin;
-  uniform mat4 unproject;`
+  uniform mat4 unproject;
+  // Negative region codes are the three diagnostic maps. Authored layers
+  // retain both their fine and wide grids, including all three editor slots.
+  vec3 profileAt(int i,vec2 point){
+    vec3 area=region[i].xyz;
+    float type=region[i].w;
+    if(type<0.){
+      vec2 offset=(point-area.xy)/area.z;
+      float r=max(abs(offset.x),abs(offset.y));
+      if(r>=.49)return vec3(0.);
+      vec2 uv=offset+.5;
+      vec3 c=type== -1.?texture2D(veilMap,uv).rgb:
+             type== -2.?texture2D(scudMap,uv).rgb:texture2D(capMap,uv).rgb;
+      c.b*=1.-smoothstep(.39,.49,r);
+      return c;
+    }
+    if(i==0)return weatherColumn(bank0,far0,area,farRegion[i],point);
+    if(i==1)return weatherColumn(bank1,far1,area,farRegion[i],point);
+    return weatherColumn(bank2,far2,area,farRegion[i],point);
+  }`
 // Height of the shadow cast by the surrounding skyline. Cache it in
 // world coordinates so every sample along a ray can test the same ridges.
 const skyline=`
@@ -104,7 +125,9 @@ const march=`
     return mix(1.,smoothstep(-38.,54.,p.y-shadow),inside);
   }
   uniform highp sampler3D grain3;
-  uniform vec2 drift[3],wind[3];
+  uniform vec2 drift[6],wind[6];
+  uniform sampler2D currents;
+  uniform vec3 windRegion;
   uniform sampler2D lamps;
   uniform float occupancy;
 
@@ -124,7 +147,7 @@ const march=`
 
   // Integrate the segment between the camera and the first opaque surface.
   // RGB is premultiplied in-scattering. Alpha carries remaining transmission.
-  void layer(sampler2D field,sampler2D wide,int i,vec3 ray,float limit,float jitter,inout vec4 result){
+  void layer(int i,vec3 ray,float limit,float jitter,inout vec4 result){
     float slope=abs(ray.y)<.00001?.00001:ray.y;
     vec2 hit=(slab[i].xy-origin.y)/slope;
     float start=max(0.,min(hit.x,hit.y));
@@ -135,7 +158,13 @@ const march=`
     float thickness=slab[i].y-slab[i].x;
     float detail=slab[i].w;
     float scale=clamp(thickness*.38,14.,170.);
+    bool veil=region[i].w== -1.;
+    bool fragment=region[i].w< -1.;
+    if(veil||fragment)end=min(end,12500.);
+    if(end<=start)return;
+    if(fragment)scale=region[i].w== -2.?55.:108.;
     float steps=clamp(ceil((end-start)/max(5.,scale*.22)),10.,48.);
+    if(veil)steps=clamp(ceil((end-start)/220.),8.,48.);
     float ds=(end-start)/steps;
     vec3 lamp=mix(moonDir,sunDir,smoothstep(.02,.35,daylight));
     float mu=max(0.,dot(ray,lamp));
@@ -147,7 +176,7 @@ const march=`
     bool raining=region[i].w>0.;
     if(raining&&start<14.){
       vec2 local=(origin.xz*vec2(1.,-1.)-source)/span+.5;
-      vec3 profile=texture2D(field,local).rgb;
+      vec3 profile=profileAt(i,origin.xz*vec2(1.,-1.));
       vec2 bounds=mix(vec2(slab[i].x),vec2(slab[i].y),profile.rg);
       float wet=profile.b*smoothstep(0.,3.,min(origin.y-bounds.x,bounds.y-origin.y));
       if(wet>0.&&all(lessThan(abs(local-.5),vec2(.5)))){
@@ -161,18 +190,53 @@ const march=`
       if(float(k)>=steps||result.a<.008)break;
       // Quadratic spacing near the eye resolves ropes inside a deep bank.
       float fraction=(float(k)+jitter)/steps;
-      float curve=1.-smoothstep(0.,450.,start);
+      float curve=veil?0.:1.-smoothstep(0.,450.,start);
       float dist=start+(end-start)*mix(fraction,fraction*fraction,curve);
       float segment=ds*mix(1.,(2.*float(k)+1.)/steps,curve);
       vec3 p=origin+ray*dist;
       vec2 point=p.xz*vec2(1.,-1.);
-      vec3 profile=weatherColumn(field,wide,region[i].xyz,farRegion[i],point);
+      vec3 profile=profileAt(i,point);
       float height=(profile.g-profile.r)*thickness;
       if(profile.b<.001||height<=0.)continue;
       float h=(p.y-slab[i].x-profile.r*thickness)/height;
       if(h<-.13||h>1.13)continue;
 
+      if(veil){
+        // Keep the body translucent with a rolling, feathered upper edge.
+        // The branch map carries the front, grain breaks up its silhouette.
+        vec3 cell=p/vec3(175.,64.,175.);
+        float curl=grain(cell+vec3(0.,-.024*elapsed,.013*elapsed));
+        float edge=1.-smoothstep(.56,1.06,h+curl*.24);
+        float depth=profile.b*slab[i].z*segment*edge*(1.+curl*.36)*smoothstep(-.1,.06,h);
+        float scatter=1.-exp(-depth);
+        result.rgb+=result.a*scatter*(ambient*.73+distant*.48+beam*.13*glow);
+        result.a*=1.-scatter;
+        continue;
+      }
       vec3 q=(p-vec3(drift[i].x,0.,-drift[i].y))/scale;
+      if(fragment){
+        vec4 localFlow=(texture2D(currents,(point-windRegion.xy)/windRegion.z+.5)-.5)*40.;
+        float shear=smoothstep(180.,1300.,p.y);
+        vec2 velocity=mix(localFlow.xy,localFlow.zw,shear);
+        // Small billows follow the local current; the condensation envelope
+        // stays attached to terrain. Two trajectories meet without a jump.
+        float cycle=fract(elapsed/52.);
+        vec2 shift=velocity*vec2(1.,-1.)*52./scale;
+        q.xz-=shift*(cycle-.5);
+        vec3 other=q;
+        other.xz+=shift*(cycle<.5?-.5:.5);
+        float blend=smoothstep(0.,1.,abs(cycle*2.-1.));
+        float curl=mix(grain(q),grain(other),blend);
+        float fine=mix(grain(q*2.7),grain(other*2.7),blend);
+        float shape=smoothstep(.0,.24,min(h,1.-h)+curl*.27);
+        float density=profile.b*shape*clamp(.76+1.75*curl+.85*fine,0.,1.4);
+        float absorbed=1.-exp(-density*slab[i].z*segment);
+        vec3 lit=ambient*(.64+.46*h)+beam*mountainSun(p)*(.22+.32*h+.16*curl+.45*glow);
+        lit=mix(lit,distant,.76*smoothstep(2400.,11500.,dist));
+        result.rgb+=result.a*absorbed*lit;
+        result.a*=1.-absorbed;
+        continue;
+      }
       q.y*=1.6;
       float billow=grain(q);
       float curl=grain(q.zxy*2.8+vec3(.008,-.013,.021)*elapsed);
@@ -198,8 +262,8 @@ const march=`
       // of a billow, the second looks for larger banks blocking the sun.
       float reach=min(height*.34,scale*.74);
       vec2 along=lamp.xz*vec2(1.,-1.);
-      vec3 neighbour=weatherColumn(field,wide,region[i].xyz,farRegion[i],point+along*reach);
-      vec3 bank=weatherColumn(field,wide,region[i].xyz,farRegion[i],point+along*reach*3.8);
+      vec3 neighbour=profileAt(i,point+along*reach);
+      vec3 bank=profileAt(i,point+along*reach*3.8);
       vec3 delta=lamp*vec3(1.,1.6,1.)*(reach/scale);
       float next=grain(q+delta)+.44*grain((q+delta).zxy*2.8+vec3(.008,-.013,.021)*elapsed);
       float overhead=slab[i].x+neighbour.g*thickness-p.y-lamp.y*reach;
@@ -242,19 +306,18 @@ const march=`
     float limit=min(26000.,eyeDepth(coord)*length(v));
     float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
     vec4 c=vec4(0.,0.,0.,1.);
-    if(ray.y>=0.){
-      layer(bank0,far0,0,ray,limit,jitter,c);
-      if(count>1)layer(bank1,far1,1,ray,limit,jitter,c);
-      if(count>2)layer(bank2,far2,2,ray,limit,jitter,c);
-    }else{
-      if(count>2)layer(bank2,far2,2,ray,limit,jitter,c);
-      if(count>1)layer(bank1,far1,1,ray,limit,jitter,c);
-      layer(bank0,far0,0,ray,limit,jitter,c);
+    for(int k=0;k<6;k++){
+      if(k>=count||c.a<.008)break;
+      layer(order[ray.y>=0.?k:count-1-k],ray,limit,jitter,c);
     }
     // Shafts of sunlight in the intervening aerosol layer. Estimate the
     // lit fraction along the view ray, terminating at the actual surface.
     float alignment=max(dot(sunDir,ray),0.);
-    if(sunDir.y>.005&&alignment>.25&&origin.y>0.&&limit>80.){
+    // Fade to zero before skipping the shaft samples. A hard angular
+    // cutoff draws a seam across both the sky and distant terrain.
+    float shafts=smoothstep(0.,.5,alignment)*smoothstep(0.,.035,sunDir.y)
+                 *smoothstep(0.,2.,origin.y)*smoothstep(0.,160.,limit);
+    if(shafts>0.){
       float path=min(limit,7800.);
       float scatter=0.;
       for(int j=0;j<8;j++){
@@ -262,7 +325,7 @@ const march=`
         scatter+=mountainSun(x)*exp(-max(x.y,0.)*.00079);
       }
       float phase=.019/(1.066-alignment);
-      c.rgb+=directColor()*phase*scatter*(path/30000.)*daylight*c.a;
+      c.rgb+=directColor()*phase*scatter*(path/30000.)*daylight*c.a*shafts;
     }
     // Preserve dark moonlit gradients in an 8-bit target.
     gl_FragColor=vec4(sqrt(max(c.rgb,vec3(0.))*.25),c.a);
@@ -275,7 +338,7 @@ const composite=`
   uniform vec2 grid;
   // Approximate sunlight extinction at three points across the slab.
   // Clip to the local cloud column so peaks and ships above it stay lit.
-  float shade(sampler2D field,sampler2D wide,int i,vec3 p,vec3 lamp){
+  float shade(int i,vec3 p,vec3 lamp){
     if(p.y>=slab[i].y)return 0.;
     float bottom=max(p.y,slab[i].x);
     float dz=(slab[i].y-bottom)/3.;
@@ -283,7 +346,7 @@ const composite=`
     for(int j=0;j<3;j++){
       float y=bottom+float(j)*dz;
       vec2 q=p.xz+lamp.xz*((y+.5*dz-p.y)/lamp.y);
-      vec3 profile=weatherColumn(field,wide,region[i].xyz,farRegion[i],q*vec2(1.,-1.));
+      vec3 profile=profileAt(i,q*vec2(1.,-1.));
       vec2 bounds=mix(vec2(slab[i].x),vec2(slab[i].y),profile.rg);
       column+=profile.b*max(0.,min(bounds.y,y+dz)-max(bounds.x,y));
     }
@@ -297,9 +360,11 @@ const composite=`
     if(strength<=0.)return color;
     vec3 offset=(unproject*vec4(coord*2.-1.,1.,1.)).xyz*z;
     vec3 point=origin+offset;
-    float tau=shade(bank0,far0,0,point,lamp);
-    if(count>1)tau+=shade(bank1,far1,1,point,lamp);
-    if(count>2)tau+=shade(bank2,far2,2,point,lamp);
+    float tau=0.;
+    for(int i=0;i<6;i++){
+      if(i>=count)break;
+      if(region[i].w!= -1.)tau+=shade(i,point,lamp);
+    }
     float diffuse=1.-smoothstep(1800.,11000.,length(offset));
     float dim=strength*diffuse*(1.-exp(-tau));
     return color*mix(vec3(1.),vec3(.265,.37,.52),dim);
@@ -309,10 +374,12 @@ const composite=`
     float z=eyeDepth(coord);
     vec4 sum=vec4(0.);
     float total=0.;
-    for(int j=0;j<2;j++)for(int i=0;i<2;i++){
-      vec2 offset=vec2(float(i),float(j));
-      vec2 uv=(floor(cell)+offset+.5)/grid;
-      vec2 f=1.-abs(fract(cell)-offset);
+    // Thin ridge condensations can occupy only one ray step. Filter the
+    // jitter over neighbouring rays while retaining hard terrain silhouettes.
+    for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
+      vec2 sampleCell=floor(cell+.5)+vec2(float(i),float(j));
+      vec2 uv=(sampleCell+.5)/grid;
+      vec2 f=1.-smoothstep(vec2(0.),vec2(1.5),abs(cell-sampleCell));
       float dz=abs(eyeDepth(uv)-z)/max(2.,z*.08);
       float weight=f.x*f.y/(1.+dz*dz);
       vec4 sampleCloud=texture2D(volume,uv);
@@ -335,12 +402,14 @@ export function createClouds(light){
   const volume=new T.WebGLRenderTarget(1,1,{
     depthBuffer:false,minFilter:T.NearestFilter,magFilter:T.NearestFilter
   })
-  const vectors=Type=>({value:Array.from({length:3},()=>new Type())})
+  const vectors=Type=>({value:Array.from({length:6},()=>new Type())})
   const u={
     centre:{value:new T.Vector2()},relief:{value:relief},ridge:{value:horizon.texture},
     ...light,sceneDepth:{value:opaque.depthTexture},planes:{value:new T.Vector2()},
     sceneColor:{value:opaque.texture},volume:{value:volume.texture},grid:{value:new T.Vector2()},
     origin:{value:new T.Vector3()},unproject:{value:new T.Matrix4()},grain3:{value:cloudNoise()},
+    order:{value:new Int32Array(6)},currents:{value:null},windRegion:{value:new T.Vector3()},
+    veilMap:{value:null},scudMap:{value:null},capMap:{value:null},
     bank0:{value:null},bank1:{value:null},bank2:{value:null},
     far0:{value:null},far1:{value:null},far2:{value:null},farRegion:vectors(T.Vector3),
     region:vectors(T.Vector4),slab:vectors(T.Vector4),drift:vectors(T.Vector2),wind:vectors(T.Vector2),
@@ -362,7 +431,8 @@ export function createClouds(light){
   return (renderer,scene,camera,fields,time,mirror=null)=>{
     if(mirror)size.set(mirror.width,mirror.height)
     else renderer.getDrawingBufferSize(size)
-    const scale=mirror?.5:Math.min(1,Math.sqrt(420000/(size.x*size.y)))
+    const budget=420000*Math.min(1,3/Math.max(1,fields.length))
+    const scale=mirror?.5:Math.min(1,Math.sqrt(budget/(size.x*size.y)))
     const hdr=renderer.extensions.has('EXT_color_buffer_float')
     if(hdr){
       opaque.texture.type=T.HalfFloatType
@@ -391,17 +461,29 @@ export function createClouds(light){
     u.occupancy.value=air?air.occupancy*air.darkness:0
     u.elapsed.value=time
     u.count.value=fields.length
-    for(let i=0;i<3;i++){
-      const f=fields[i]
-      u['bank'+i].value=f?.texture??null
-      u['far'+i].value=f?.far.texture??null
-      if(!f)continue
-      u.farRegion.value[i].set(f.far.east,f.far.north,f.far.span)
-      u.region.value[i].set(f.east,f.north,f.span,f.kind==='rain'?f.rain:0)
+    const indices=fields.map((_,i)=>i).sort((a,b)=>fields[a].low-fields[b].low)
+    u.order.value.set(indices)
+    for(const name of ['bank0','bank1','bank2','far0','far1','far2','veilMap','scudMap','capMap','currents'])u[name].value=null
+    fields.forEach((f,i)=>{
+      let code=f.kind==='rain'?f.rain:0
+      if(f.generated){
+        const slot={breva:1,tivano:1,scud:2,orographic:3}[f.kind]
+        code=-slot
+        u[['','veilMap','scudMap','capMap'][slot]].value=f.texture
+        if(f.currents){
+          u.currents.value=f.currents.texture
+          u.windRegion.value.set(f.currents.east,f.currents.north,f.currents.span)
+        }
+      }else{
+        u['bank'+i].value=f.texture
+        u['far'+i].value=f.far.texture
+        u.farRegion.value[i].set(f.far.east,f.far.north,f.far.span)
+      }
+      u.region.value[i].set(f.east,f.north,f.span,code)
       u.wind.value[i].set(f.windEast,-f.windNorth)
       u.slab.value[i].set(f.low,f.high,3/f.visibility,f.detail)
       u.drift.value[i].set(f.windEast*time,f.windNorth*time)
-    }
+    })
     renderer.setRenderTarget(opaque)
     renderer.render(scene,camera)
     u.origin.value.setFromMatrixPosition(camera.matrixWorld)
