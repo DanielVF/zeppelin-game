@@ -1,4 +1,4 @@
-import {nesso} from './east.js'
+import {nesso,nessoQuays,bridgeDeck,quayDoors,quayHeight} from './east.js'
 import {bed,channel} from '../nesso.js'
 
 // Use the downhill face as a cellar and leave a narrow garden above the wall.
@@ -12,13 +12,9 @@ function terrace({slab,arch,tree,random,ground},x,z,w,d,low,high){
   }
   if(random()<.68)tree(x+w*.37,top,front-1.5,2+random()*2.5)
 }
-function gardens({ground,slab,tree,random}){
+function gardens({ground,slab,tree,random,arch}){
   // Follow the waterfront with short runs of masonry and stone steps.
-  for(const [x,front,back,w,h,steps] of [
-    [-18,-8,4,14,5.5],[-34,-7,7,18,5.2,true],[-52,-4,7,18,5.1],[-68,-1,12,14,4],
-    [15,-21,3,10,5.4,true],[25,-26,-4,10,5.1],[35,-31,-8,10,5.3],
-    [45,-38,-13,10,5.15,true],[53,-46,-21,6,4.8]
-  ]){
+  for(const [x,front,back,w,h,steps] of nessoQuays){
     const z=(front+back)/2,d=back-front
     slab('#a7967c',x,-2,z,w,h+2,d)
     slab('#d3c3a3',x,h,z,w+.15,.38,d+.3)
@@ -31,6 +27,13 @@ function gardens({ground,slab,tree,random}){
       }
     }
   }
+  // Street entrances in the retaining walls below the raised villas.
+  for(const [x,z] of quayDoors){
+    const y=quayHeight(x)
+    if(x===-21)slab('#938371',x,y,z+1.4,2.65,3.25,2.7)
+    arch(x,y,z,2.25,3,false,'#bd9f7c')
+    arch(x,y,z-.04,1.9,2.8,false,'#392d27')
+  }
   for(let i=0;i<185;i++){
     const x=(random()-.5)*310,z=random()*175-35
     if(Math.abs(x)<25||ground(x,z)<6||nesso.houses.some(p=>Math.abs(p.x-x)<8&&Math.abs(p.z-z)<7))continue
@@ -41,7 +44,7 @@ function gardens({ground,slab,tree,random}){
 function civera({b,finish,slab,ground,tree}){
   // Rough masonry, radial voussoirs and low coping around the single span.
   const arch=x=>.45+6.3*Math.sqrt(Math.max(0,1-(x/8.4)**2))
-  const path=x=>8.2-.26*Math.abs(x)
+  const path=bridgeDeck
   for(let i=-24;i<24;i++){
     const x=i*.5,u=x+.5,h=arch(x),k=arch(u),y=path(x),v=path(u)
     b.face('#706452',[x,h,-1.45],[u,k,-1.45],[u,k,1.45],[x,h,1.45])

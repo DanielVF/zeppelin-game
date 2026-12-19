@@ -81,6 +81,17 @@ export default {
 
 Build one landmark around local zero and call `finish(name,x,y,z,angle)` to place it and start a fresh mesh. Use `slab` for a box measured from its base and `b.box` for one measured from its center. Use the supplied `random` and `pick` functions for repeatable variation. Custom geometry needs manual checks for dry foundations, overlaps and clearance.
 
+## Add residents
+
+Use [Nesso](src/towns/east.js) as the first example. In the [town survey](http://localhost:9341/towns.html?town=Nesso&view=crowd) choose **Watch arrival**. The survey treats the camera position as a hovering airship. Change views during the visit to move it, or choose **Reset visit** to restore the initial population.
+
+Add a `crowd` object to a town plan. Set `outside` for the ordinary daytime population, `total` for the full crowd and `radius` in metres to enclose every walk from the plan origin. The shared [simulation](src/towns/crowd.js) and [renderer](src/towns/people.js) discover the plan automatically. Each entry in `paths` describes a separate walk in local coordinates.
+
+- Give the walk a `start` and `end` parameter in metres, and a `point(s,lane)` function returning `{x,y,z}` at pavement height. Lane 0 follows the front of the crowd and lane 1 runs behind it. Leave clearance at both edges for arms and parapets.
+- List entrances as `doors` pairs of `[s,doorZ]`. The last stretch to each doorway runs along increasing local z at constant x and height. Keep the pavement level there, with the doorway behind every lane. Match door centres to the facade geometry.
+- List clear stretches as `gathering` pairs of `[from,to]` within the walk. People can cross connecting sections such as a bridge without stopping there to watch. Keep each bank wide enough for groups of three.
+- Inspect the route at water level for gaps under feet and from above for clipped corners. Exercise the flight from both directions and check that groups move as the ship passes. Run `node --test test/crowd.test.js` for the Nesso example.
+
 ## Record progress
 
 The [town checklist](data/town-coverage.md) records a registered plan as **Layout complete**. Add individually modelled structures to `landmarksByTown` in `scripts/town-coverage.js` using their exact `finish` names. Link a study in `studies` when the historical and modern views have been inspected and the design decisions recorded. Run `node scripts/town-coverage.js > data/town-coverage.md` and `npm test`.

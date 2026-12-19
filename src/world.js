@@ -1,3 +1,4 @@
+import {addPeople} from './towns/people.js'
 import {farmTile,cascina} from './farms.js'
 import {detailRadius} from './nesso.js'
 import {helm,engine,elevator} from './bridgeWalk.js'
@@ -497,6 +498,7 @@ export function createWorld(canvas,{preview=false,placeGlasses,bindPicker}={}) {
   const terrain=hills(scene,water,light)
   const smoke=createSmoke(scene,{light})
   const villages=addVillages(scene,water,settlementMaterial(light),smoke,light)
+  const people=addPeople(scene)
   const trains=addRailways(scene,smoke)
   const ship=preview?new T.Group():createShip()
   const moor=addMooring(scene)
@@ -597,6 +599,7 @@ export function createWorld(canvas,{preview=false,placeGlasses,bindPicker}={}) {
     camera.updateProjectionMatrix()
     const detail=detailView(camera,view.binoculars)
     villages(time,north,state.mission,air,detail,weatherKey)
+    people(state,air,detail,camera,height,preview?view.visit??0:undefined)
     vegetation.update(camera.position,state,air,weatherKey)
     smoke.update(time,state.mission,air,camera.position,state.worldTime,detail)
     sky(camera,time,site)

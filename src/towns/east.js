@@ -123,7 +123,38 @@ const lezzeno={
 
 // The narrow houses step up either side of the Coatesa gorge. Individual
 // foundations follow the slope without grading a whole block across the stream.
+export const nessoQuays=[
+    [-18,-8,4,14,5.5],[-34,-7,7,18,5.2,true],[-52,-4,7,18,5.1],[-68,-1,12,14,4],
+    [15,-21,3,10,5.4,true],[25,-26,-4,10,5.1],[35,-31,-8,10,5.3],
+    [45,-38,-13,10,5.15,true],[53,-46,-21,6,4.8]
+  ]
+export const bridgeDeck=x=>8.2-.26*Math.abs(x)
+export const quayDoors=[[-53,3.90],[-37,2.90],[-21,-1.08],[19.45,-8.58],[37,-17.08],[51,-25.58]]
+export function quayHeight(x){
+  if(Math.abs(x)<12)return Math.max(bridgeDeck(x),Math.abs(x)>9.7?6:0)
+  const q=nessoQuays.find(([centre,,,width])=>Math.abs(x-centre)<=width/2)
+  return q[4]+.38
+}
+
+// Local x along the waterfront, with enough clearance for passing walkers.
+// Each knot gives x, the lake-side walking line and usable depth towards town.
+const promenade=[
+  [-59,-3,3],[-43,-3,3],[-42,-5.9,5],[-26,-5.9,5],[-24,-6.8,5],
+  [-16,-6.8,5],[-13,-.8,1.6],[13,-.8,1.6],[15,-6,3],[18,-19,7],
+  [21,-19,7],[24,-24,7],[31,-24,6],[34,-29,7],[41,-29,6],[44,-36,7],
+  [51,-36,7],[54,-44,7]
+]
+function waterfront(x,lane){
+  const i=promenade.findIndex(([end],i)=>i>0&&x<=end)
+  const [a,z,w]=promenade[i-1],[b,v,d]=promenade[i],t=(x-a)/(b-a)
+  return {x,y:quayHeight(x),z:z+(v-z)*t+lane*(w+(d-w)*t)}
+}
+
 export const nesso={
+  crowd:{outside:17,total:70,radius:85,paths:[
+    {start:-59,end:54,point:waterfront,doors:quayDoors,
+      gathering:[[-58,-17],[19,53]]}
+  ]},
   name:'Nesso',east:bridgeEast,north:bridgeNorth,angle,seed:1911,
   footprint:[[-128,-10,0,85],[10,85,-30,85],[-22,22,-6,148],[80,138,-84,30]],
   streetHeight:6,
@@ -142,7 +173,7 @@ export const nesso={
     ].map(([x,z],i)=>({x,z,width:11+i%3,depth:9+i%4,levels:2+i%2}))
   ],
   trees:[[-16,38,4],[-24,55,6],[-74,72,5],[21,43,5],[57,43,4],[86,-7,5],[111,-22,5]],
-  views:{water:[2,-103,9,2,28,20,1.38],gondola:[-70,-260,116,0,30,28,1.45],
+  views:{crowd:[29,-128,39,2,-12,9,1.52],water:[2,-103,9,2,28,20,1.38],gondola:[-70,-260,116,0,30,28,1.45],
     aerial:[26,-115,290,0,40,17,1.4]}
 }
 

@@ -1,3 +1,4 @@
+import {plans} from './plans.js'
 import {start} from '../simulation.js'
 import {sights} from '../terrain.js'
 import {createWorld} from '../world.js'
@@ -5,8 +6,23 @@ import {townViews} from './views.js'
 
 const select=document.querySelector('select'),nav=document.querySelector('nav')
 const zoom=document.querySelector('input'),output=document.querySelector('output')
+const visit=document.createElement('button')
+visit.textContent='Watch arrival'
+nav.after(visit)
+let started=null,frame
+function animate(){
+  drawVisit()
+  frame=requestAnimationFrame(animate)
+}
+visit.onclick=()=>{
+  cancelAnimationFrame(frame)
+  started=started===null?performance.now():null
+  visit.textContent=started===null?'Watch arrival':'Reset visit'
+  if(started===null)render()
+  else animate()
+}
 const url=new URL(location.href)
-const labels={viaduct:'Viaduct',rail:'Station',night:'Night train',water:'Water level',gondola:'Gondola',aerial:'Aerial',villa:'Villa Olmo',church:'Church',basilica:'Basilica',hotel:'Hotel',arcades:'Arcades'}
+const labels={crowd:'Crowd',viaduct:'Viaduct',rail:'Station',night:'Night train',water:'Water level',gondola:'Gondola',aerial:'Aerial',villa:'Villa Olmo',church:'Church',basilica:'Basilica',hotel:'Hotel',arcades:'Arcades'}
 const sites=new Map(sights.map(site=>[site.name,site]))
 for(const name of [...sites.keys()].sort())select.add(new Option(name,name))
 const initial=url.searchParams.get('town')
@@ -14,9 +30,13 @@ select.value=sites.has(initial)?initial:'Como'
 const draw=createWorld(document.querySelector('canvas'),{preview:true})
 const state=start()
 let views,current=url.searchParams.get('view')||'water'
-function render(){
+function drawVisit(){
   const {east,north,alt,target,time=state.time,worldTime=state.worldTime}=views[current]
-  draw({...state,east,north,alt,time,worldTime},{target,zoom:Number(zoom.value),external:false})
+  draw({...state,east,north,alt,time,worldTime},{target,zoom:Number(zoom.value),external:false,visit:started===null?0:(performance.now()-started)/1000})
+}
+function render(){
+  drawVisit()
+  const {east,north,alt}=views[current]
   output.textContent=[select.value,Math.round(east)+' E',Math.round(north)+' N',Math.round(alt)+' m above lake',Number(zoom.value).toFixed(2)+'×'].join(' · ')
   url.searchParams.set('town',select.value)
   url.searchParams.set('view',current)
@@ -30,6 +50,10 @@ function choose(key,initialZoom){
   render()
 }
 function loadTown(initialZoom){
+  cancelAnimationFrame(frame)
+  started=null
+  visit.hidden=!plans.get(select.value)?.crowd
+  visit.textContent='Watch arrival'
   views=townViews(sites.get(select.value))
   nav.replaceChildren()
   for(const key of Object.keys(views)){
