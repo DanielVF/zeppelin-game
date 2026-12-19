@@ -37,7 +37,9 @@ function gardens({ground,slab,tree,random,arch}){
   for(let i=0;i<185;i++){
     const x=(random()-.5)*310,z=random()*175-35
     if(Math.abs(x)<25||ground(x,z)<6||nesso.houses.some(p=>Math.abs(p.x-x)<8&&Math.abs(p.z-z)<7))continue
-    tree(x,ground(x,z)-2,z,3+random()*5)
+    const size=3+random()*5
+    if(nesso.crowd.streets.some(street=>street.near(x,z,size*.65+1)))continue
+    tree(x,ground(x,z)-2,z,size)
   }
 }
 

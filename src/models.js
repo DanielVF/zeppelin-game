@@ -1,3 +1,4 @@
+import {population} from './towns/population.js'
 import {windSignals} from './windSignals.js'
 import {windAir} from './weather.js'
 import {sailWake} from './sailWake.js'
@@ -249,6 +250,9 @@ function village(site,index,rand,record){
   const plazaX=site.east
   const elevation=terrainHeight(plazaX,plazaN)
   campanile(b,plazaX,elevation,-plazaN,side,index)
+  for(const [x,z,y] of population.get(site.name).crowd.paths[0].doors){
+    b.box('#433831',plazaX+side*z,y+1.35,-plazaN-side*x,.22,2.7,1.95)
+  }
   record?.(b,0,'Church','Village church',elevation)
   // Sloping stone piazza with an avenue from the quay to the church.
   const point=(d,n)=>{
@@ -453,7 +457,7 @@ export function buildSettlements(scene,recorder,material,smoke,signals){
   sights.forEach((site,i)=>{
     const plan=plans.get(site.name)
     const record=recorder?.(site,plan)
-    const model=plan?buildTown(plan,details[site.name],record):village(site,i,rand,record)
+    const model=plan?buildTown(plan,details[site.name],record,population.get(site.name)?.crowd):village(site,i,rand,record)
     if(material)model.traverse(item=>{if(item.isMesh)item.material=material})
     scene?.add(model)
     if(signals)signals.push(...(model.userData.windSignals??[]))

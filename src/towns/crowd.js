@@ -18,17 +18,18 @@ function resident(i,route,config,r){
   const role=child?pick(['boy','girl'],r):pick(['fisherman','porter','gentleman','lady'],r)
   const dress=role==='girl'||role==='lady'
   const {start,end,point,doors,gathering}=route
-  const entrance=doors[Math.floor(i/config.paths.length)%doors.length]
-  const [door,doorZ]=entrance
-  const outside=i<config.outside
-  const s=outside?mix(start,end,(i+.4)/config.outside):door
+  const entrance=doors?.[Math.floor(i/config.paths.length)%doors.length]
+  const [door,doorZ]=entrance??[]
+  const outside=!entrance||i<config.outside
+  const fraction=entrance?(i+.4)/config.outside:r()
+  const s=outside?mix(start,end,fraction):door
   const lane=.25+r()*.6
   const gap=([a,b])=>Math.abs(s-clamp(s,a,b))
-  const bank=gathering.reduce((a,b)=>gap(a)<gap(b)?a:b)
+  const bank=gathering?.reduce((a,b)=>gap(a)<gap(b)?a:b)
   const curiosity=r(),energy=r()
   return {
     child,role,dress,route,bank,entrance,door,doorZ,s,lane,...point(s,lane),
-    height:child?1.12+r()*.5:1.78+r()*.27,
+    height:child ? .86+r()*.91 : 1.78+r()*.27,
     coat:pick(coats[role],r),cloth:pick(['#ede0bc','#fff2d9','#c5ad89','#b8c3b7'],r),
     legs:pick(['#343344','#483931','#494841','#323745'],r),
     skin:pick(['#d59a70','#f2bf8c','#bc7b52'],r),
@@ -70,14 +71,41 @@ function doorway(p,dt,entering){
   const target=entering?p.doorZ+.45:curb.z
   const dz=clamp(target-p.z,-p.speed*dt,p.speed*dt)
   p.z+=dz
+  const t=clamp((p.z-curb.z)/(p.doorZ-curb.z))
+  p.y=p.route.approach?.(p.door,p.z)??mix(curb.y,p.entrance[2]??curb.y,t)
   p.heading=entering?0:Math.PI
   p.walking=true
   p.pace+=Math.abs(dz)*5
   if(Math.abs(target-p.z)<.001)p.mode=entering?'inside':'stroll'
 }
 
-// Find the closest part of each bank. Keep friends in loose groups of three
-// with space behind them for adults, even at either end of the promenade.
+// Give friends a shared patch of pavement. Keep their spacing stable as the
+// group moves, with room for an occasional single spectator between families.
+function arrange(group,random){
+  const [a,b]=group[0].bank
+  for(const child of [true,false]){
+    const members=group.filter(p=>p.child===child)
+    let offset=0
+    for(let i=0;i<members.length;){
+      const friends=members.slice(i,i+1+Math.floor(random()*(child?6:4)))
+      const spacing=.54+random()*.53
+      if(i)offset+=1.35+random()*2.2
+      for(const [j,p] of friends.entries()){
+        if(j)offset+=spacing*(.78+random()*.44)
+        p.offset=offset
+        p.row=(child?.035:.53)+random()*.42
+        p.friends=friends
+      }
+      i+=friends.length
+    }
+    const width=Math.min(offset,(b-a)*.76)
+    for(const p of members){
+      p.offset*=width/Math.max(.01,offset)
+      p.width=width
+    }
+  }
+}
+
 function follow(group,ship){
   const {bank:[a,b],route}=group[0]
   let nearest=a,best=Infinity
@@ -85,14 +113,17 @@ function follow(group,ship){
     const d=distance(ship,route.point(s,0))
     if(d<best){best=d;nearest=s}
   }
-  for(const child of [true,false]){
-    const members=group.filter(p=>p.child===child)
-    const width=Math.min(b-a,Math.ceil(members.length/3)*2.65)
-    const left=clamp(nearest-width/2,a,b-width)
-    members.forEach((p,i)=>{
-      p.slot=clamp(left+Math.floor(i/3)*2.65+[.4,1.3,.85][i%3],a,b)
-      p.row=(child?.04:.56)+(i%3===2?.22:0)+.07*(1+Math.sin(p.phase))
-    })
+  for(const p of group)p.slot=clamp(nearest-p.width/2,a,b-p.width)+p.offset
+}
+
+// People with errands look up briefly, then carry on along their own street.
+function stroll(p,dt,random){
+  if((p.wait-=dt)>0)return
+  if(move(p,p.destination,p.side,dt,p.child?p.speed*.68:p.speed)){
+    p.wait=random()*(p.child?2:5)
+    const {start,end}=p.route
+    p.destination=mix(start,end,p.s<(start+end)/2 ? .65+.35*random() : .35*random())
+    p.side=.18+random()*.64
   }
 }
 
@@ -104,15 +135,23 @@ export function makeCrowd(config,seed){
     if(!groups.has(p.bank))groups.set(p.bank,[])
     groups.get(p.bank).push(p)
   }
-  // A child who spots the ship alerts the other two in the same play group.
-  for(const group of groups.values()){
-    const kids=group.filter(p=>p.child)
-    kids.forEach((p,i)=>p.friends=kids.slice(i-i%3,i-i%3+3))
+  for(const group of groups.values())arrange(group,random)
+  for(const street of config.streets??[]){
+    for(let i=0;i<street.count;i++){
+      const p=resident(people.length,street,config,random)
+      p.responsive=p.child||random()<.45
+      p.glance=p.child?1+random()*3:.6+random()*1.6
+      people.push(p)
+    }
   }
+  // Town origins can be hundreds of metres below hilltop squares. Measure
+  // the pass relative to the actual gathering places, including elevation.
+  const centres=config.paths.flatMap(path=>path.gathering.map(([a,b])=>path.point((a+b)/2,.5)))
   const doorTimers=new Map()
   let excitement=0,refresh=0
   function step(dt,ship,activity){
-    const range=Math.hypot(ship.x,ship.z,ship.y)
+    let range=Infinity
+    for(const c of centres)range=Math.min(range,Math.hypot(ship.x-c.x,ship.z-c.z,ship.y-c.y))
     const interest=clamp((720-range)/580)
     const base=config.outside/config.total
     // A close pass draws a first wave immediately, then word spreads indoors.
@@ -128,34 +167,35 @@ export function makeCrowd(config,seed){
     for(const p of people){
       p.walking=false
       const near=Math.hypot(distance(ship,p),ship.y-p.y)<p.range
-      const alerted=p.child&&p.mode==='stroll'&&range<875&&
+      const alerted=p.child&&p.friends&&p.mode==='stroll'&&range<875&&
         p.friends.some(q=>q!==p&&q.mode==='stroll'&&q.watching&&distance(p,q)<14)
       const interested=(near||alerted)&&p.responsive
       p.attention=clamp(p.attention+(interested?dt:-dt),0,p.delay+p.linger)
+      if(!p.entrance){
+        p.watching=interested&&p.attention>=p.delay&&p.attention<p.delay+p.glance
+        if(p.watching)p.heading=Math.atan2(ship.x-p.x,ship.z-p.z)
+        else stroll(p,dt,random)
+        continue
+      }
       p.watching=interested?p.attention>=p.delay:p.watching&&p.attention>0
       if(p.mode==='inside'){
         if(p.threshold>turnout||!near||p.attention<p.delay||doorTimers.get(p.entrance)>0)continue
         doorTimers.set(p.entrance,.65+random()*.55)
         p.mode='emerging'
         p.s=p.door
+        if(p.entrance[2]!=null)p.lane=1
         Object.assign(p,p.route.point(p.s,p.lane))
         p.z=p.doorZ+.45
       }
       if(p.mode==='emerging'||p.mode==='entering'){
         doorway(p,dt,p.mode==='entering')
       }else if(!p.watching&&(p.threshold>turnout+.002||(!interested&&p.threshold>base))){
-        if(move(p,p.door,.45,dt,p.speed*.8))p.mode='entering'
+        if(move(p,p.door,p.entrance[2]!=null ? 1 : .45,dt,p.speed*.8))p.mode='entering'
       }else if(p.watching){
         const goal=p.slot
         if(Math.abs(goal-p.s)>.08||Math.abs(p.lane-p.row)>.03)move(p,goal,p.row,dt,p.speed)
         else p.heading=Math.atan2(ship.x-p.x,ship.z-p.z)
-      }else if((p.wait-=dt)<=0){
-        if(move(p,p.destination,p.side,dt,p.child?p.speed*.68:p.speed)){
-          p.wait=random()*(p.child?2:9)
-          p.destination=mix(p.route.start,p.route.end,random())
-          p.side=.23+random()*.6
-        }
-      }
+      }else stroll(p,dt,random)
     }
   }
   return {people,advance(seconds,ship,activity=1){

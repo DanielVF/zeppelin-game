@@ -1,3 +1,4 @@
+import {population} from './population.js'
 import {railways,previewTime} from '../railways.js'
 import {waterLevel,terrainHeight} from '../terrain.js'
 import {plans,worldPoint} from './plans.js'
@@ -33,6 +34,18 @@ export function townViews(site){
   for(const [key,[x,z,y,tx,tz,ty,zoom]] of Object.entries(plan?.views??{})){
     const point=worldPoint(plan,tx,tz)
     views[key]={...worldPoint(plan,x,z),alt:y,target:[point.east,ty,-point.north],zoom}
+  }
+  const residents=population.get(site.name)
+  if(residents){
+    const {plan,crowd,centre}=residents
+    function overlook({x,y,z},setback,height){
+      const eye=worldPoint(plan,x,z-setback),point=worldPoint(plan,x,z)
+      const alt=Math.max(y+height,terrainHeight(eye.east,eye.north)+25)
+      return {...eye,alt,target:[point.east,y+2,-point.north],zoom:1.45}
+    }
+    views.crowd??=overlook(centre,64,52)
+    const walk=crowd.streets?.find(route=>route.count>0)
+    if(walk)views.streets??=overlook(walk.point((walk.start+walk.end)/2,.5),18,69)
   }
   railways.forEach(line=>{
     const index=line.stops.findIndex(stop=>stop.name===site.name)

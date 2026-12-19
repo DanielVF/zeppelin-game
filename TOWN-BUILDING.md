@@ -85,12 +85,16 @@ Build one landmark around local zero and call `finish(name,x,y,z,angle)` to plac
 
 Use [Nesso](src/towns/east.js) as the first example. In the [town survey](http://localhost:9341/towns.html?town=Nesso&view=crowd) choose **Watch arrival**. The survey treats the camera position as a hovering airship. Change views during the visit to move it, or choose **Reset visit** to restore the initial population.
 
-Add a `crowd` object to a town plan. Set `outside` for the ordinary daytime population, `total` for the full crowd and `radius` in metres to enclose every walk from the plan origin. The shared [simulation](src/towns/crowd.js) and [renderer](src/towns/people.js) discover the plan automatically. Each entry in `paths` describes a separate walk in local coordinates.
+The [population registry](src/towns/population.js) assigns residents to every settlement. The [western](src/towns/crowds-west.js), [northern](src/towns/crowds-north.js) and [inland](src/towns/crowds-inland.js) layouts use local street and doorway coordinates. Generic villages use their [church piazza](src/towns/piazza.js). Standalone estates have no town population.
+
+For a custom layout, add a `crowd` object to a town plan. Set `outside` for the ordinary daytime population, `total` for the full crowd and `radius` in metres to enclose every walk from the plan origin. The shared [simulation](src/towns/crowd.js) and [renderer](src/towns/people.js) discover the plan automatically. Each entry in `paths` describes a separate walk in local coordinates.
 
 - Give the walk a `start` and `end` parameter in metres, and a `point(s,lane)` function returning `{x,y,z}` at pavement height. Lane 0 follows the front of the crowd and lane 1 runs behind it. Leave clearance at both edges for arms and parapets.
-- List entrances as `doors` pairs of `[s,doorZ]`. The last stretch to each doorway runs along increasing local z at constant x and height. Keep the pavement level there, with the doorway behind every lane. Match door centres to the facade geometry.
-- List clear stretches as `gathering` pairs of `[from,to]` within the walk. People can cross connecting sections such as a bridge without stopping there to watch. Keep each bank wide enough for groups of three.
-- Inspect the route at water level for gaps under feet and from above for clipped corners. Exercise the flight from both directions and check that groups move as the ship passes. Run `node --test test/crowd.test.js` for the Nesso example.
+- List entrances as `doors` pairs of `[s,doorZ]`. The last stretch runs along increasing local z with the doorway behind every lane. Specify a third value for a raised threshold to use lane 1 and interpolate the approach elevation, or supply a route-specific `approach(s,z)` for a sloping ramp. Match door centres to the facade geometry.
+- List clear stretches as `gathering` pairs of `[from,to]` within the walk. People can cross connecting sections such as a bridge without stopping there to watch. Leave space for small groups with varying gaps between them.
+- Inspect the route at water level for gaps under feet and from above for clipped corners. Exercise the flight from both directions and check that groups move as the ship passes. Run `node --test test/crowd.test.js test/population.test.js` for behaviour and map coverage.
+
+For walkers who stay inland during a visit, add optional `streets` to the crowd plan. Each [street](src/towns/street.js) takes a walker count and a line of local `[x,z,height]` points. These walkers are additional to the waterfront population. The town builder paves these streets automatically. Use `hillsideStreet` for a line of local `[x,z]` points that follows terrain. Zero walkers reserves the surface for a gathering route or an entrance ramp. Check terrain clearance, house foundations and tree spacing along both edges. See the [Nesso Streets view](http://localhost:9341/towns.html?town=Nesso&view=streets) and choose **Watch arrival** to see walkers pause briefly and resume their errands.
 
 ## Record progress
 

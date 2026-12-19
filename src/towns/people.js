@@ -1,18 +1,20 @@
 import * as T from 'three'
 import {column} from '../weather.js'
-import {localPoint,plans} from './plans.js'
+import {localPoint} from './plans.js'
+import {population} from './population.js'
 import {makeCrowd} from './crowd.js'
 
 // Batch identical shapes across every visible resident, including moving limbs.
-function figures(scene,plan){
+function figures(scene,plan,capacity){
   const root=new T.Group()
+  root.name=plan.name+" pedestrians"
   root.position.set(plan.east,0,-plan.north)
   root.rotation.y=plan.angle??0
   scene.add(root)
   const material=new T.MeshLambertMaterial({flatShading:true})
   const batches=[]
   function batch(shape,n){
-    const mesh=new T.InstancedMesh(shape,material,plan.crowd.total*n)
+    const mesh=new T.InstancedMesh(shape,material,capacity*n)
     mesh.frustumCulled=false
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
     root.add(mesh)
@@ -39,7 +41,9 @@ function figures(scene,plan){
     const hop=p.watching&&!p.walking&&p.jump?Math.max(0,Math.sin(phase*1.65)-.58)*.36:0
     body.position.set(p.x,p.y+hop+.035*Math.abs(stride),p.z)
     body.rotation.y=p.heading
-    body.scale.setScalar(h)
+    // Shorter children have proportionally broader silhouettes.
+    const breadth=p.child ? .72*h+.4 : h
+    body.scale.set(breadth,h,breadth)
     body.updateMatrix()
     const top=p.role==='porter'||p.role==='gentleman'
     part(box,p.coat,0,.61,0,.29,.37,.19)
@@ -80,23 +84,26 @@ function figures(scene,plan){
 }
 
 export function addPeople(scene){
-  const towns=[...plans.values()].filter(plan=>plan.crowd).map(plan=>({plan}))
+  const towns=Array.from(population.values(),entry=>({...entry}))
   return (state,air,detail,camera,height,previewSeconds)=>{
     const time=previewSeconds??state.time
     const focal=height*camera.projectionMatrix.elements[5]/2
     for(const town of towns){
-      const {plan}=town
+      const {plan,crowd,centre}=town
       if(town.models)town.models.root.visible=false
-      const range=Math.hypot(plan.east-state.east,plan.north-state.north,state.alt)
-      const distance=Math.hypot(plan.east-camera.position.x,plan.north+camera.position.z,camera.position.y)
-      const pixels=focal/Math.max(1,distance-plan.crowd.radius)
-      if(range>1700&&pixels<1.6){
+      const range=Math.hypot(plan.east-state.east,plan.north-state.north,state.alt-centre.y)
+      const distance=Math.hypot(plan.east-camera.position.x,plan.north+camera.position.z,camera.position.y-centre.y)
+      const pixels=focal/Math.max(1,distance-crowd.radius)
+      const visible=pixels>=1.6&&detail.inFrame(plan.east,plan.north,centre.y,crowd.radius)
+      // Simulate nearby towns even while the pilot looks away. Binoculars can
+      // reveal more distant towns without waking every village behind us.
+      if(!visible&&range>1050+crowd.radius){
         town.sim=null
         continue
       }
       const ship={...localPoint(plan,state.east,state.north),y:state.alt}
       if(!town.sim||time<town.time||time-town.time>120){
-        town.sim=makeCrowd(plan.crowd,plan.seed)
+        town.sim=makeCrowd(crowd,plan.seed)
         town.time=previewSeconds==null?time:Math.max(0,time-90)
       }
       const rain=Math.max(0,...(air.layers??[]).filter(l=>l.kind==='rain')
@@ -104,8 +111,8 @@ export function addPeople(scene){
       const activity=(1-.8*air.darkness)*(1-.7*rain)
       town.sim.advance(time-town.time,ship,activity)
       town.time=time
-      if(pixels<1.6||!detail.inFrame(plan.east,plan.north,6,plan.crowd.radius))continue
-      town.models??=figures(scene,plan)
+      if(!visible)continue
+      town.models??=figures(scene,plan,town.sim.people.length)
       town.models.root.visible=true
       town.models.render(town.sim.people,time,pixels,ship)
     }

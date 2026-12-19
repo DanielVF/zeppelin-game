@@ -1,3 +1,4 @@
+import {street} from './street.js'
 import {angle,bridgeEast,bridgeNorth} from '../nesso.js'
 // The settlements on the inner shore climb quickly above their landings.
 // Keep the deep, wooded intervals between the upper hamlets out of the footprint.
@@ -151,7 +152,17 @@ function waterfront(x,lane){
 }
 
 export const nesso={
-  crowd:{outside:17,total:70,radius:85,paths:[
+  crowd:{outside:17,total:70,radius:145,streets:[
+    street(2,[[-108,36,24.3],[-100,36,25],[-92,36,25.2],[-85,38,26.4]]),
+    street(4,[[-89,65,45],[-70,65,47],[-60,62.6,46.5],[-53,61,45.4],[-41,59,42.5],[-27,58,40.4]]),
+    street(2,[[-74,42,29.2],[-61,41,28.8],[-48,40,28.3]]),
+    street(2,[[-50,34,22.8],[-35,34,23.7],[-24,34,25.2]]),
+    street(3,[[26,63,32],[31,51,31.1],[39,49,34.3],[55,46,40.7]]),
+    street(3,[[24,28,19.8],[31,28,24],[37,27.8,27],[44,25,29.6],[50,22,31.1],
+      [51,13,27.8],[61,12,32.2],[62,5,29]]),
+    street(3,[[69,36,42],[69,29,40],[76,26.5,43.2],[82,24,46.8],[85,13,43.6],[92,11,47.3]]),
+    street(2,[[109,3,55.2],[110,-14,45.3],[115,-25,41.3],[114,-35,34.7]])
+  ],paths:[
     {start:-59,end:54,point:waterfront,doors:quayDoors,
       gathering:[[-58,-17],[19,53]]}
   ]},
@@ -173,7 +184,7 @@ export const nesso={
     ].map(([x,z],i)=>({x,z,width:11+i%3,depth:9+i%4,levels:2+i%2}))
   ],
   trees:[[-16,38,4],[-24,55,6],[-74,72,5],[21,43,5],[57,43,4],[86,-7,5],[111,-22,5]],
-  views:{crowd:[29,-128,39,2,-12,9,1.52],water:[2,-103,9,2,28,20,1.38],gondola:[-70,-260,116,0,30,28,1.45],
+  views:{crowd:[29,-128,39,2,-12,9,1.52],streets:[-54,28,122,-62,47,32,1.38],water:[2,-103,9,2,28,20,1.38],gondola:[-70,-260,116,0,30,28,1.45],
     aerial:[26,-115,290,0,40,17,1.4]}
 }
 

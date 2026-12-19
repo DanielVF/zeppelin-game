@@ -1,3 +1,4 @@
+import {paveStreet} from './street.js'
 import {Assembly} from '../assembly.js'
 import * as T from 'three'
 import {terrainHeight,waterLevel} from '../terrain.js'
@@ -10,7 +11,7 @@ const tiles=['#bb5034','#a14532','#d26b40','#c45b39','#9d4936']
 const crown=new T.IcosahedronGeometry(1,0), upright=new T.Quaternion()
 const {sin,cos,PI}=Math
 
-export function buildTown(plan,details={},record){
+export function buildTown(plan,details={},record,crowd=plan.crowd){
   const city=new T.Group()
   city.name=plan.name
   city.position.set(plan.east,0,-plan.north)
@@ -333,6 +334,12 @@ export function buildTown(plan,details={},record){
   for(const [x,z,r] of plan.trees??[])tree(x,ground(x,z),z,r)
   custom=true
   details.streets?.(kit)
+  for(const route of crowd?.streets??[])if(route.sections)paveStreet(b,route)
+  for(const [x,y,z] of crowd?.shelters??[]){
+    slab('#ceb18a',x,y-2,z+1.6,3.6,4.85,3.2)
+    hip(x,y+2.85,z+1.6,3.6,3.2,.55)
+    arch(x,y,z-.06,1.85,2.45,false,'#433831')
+  }
   custom=false
   finish(plan.district??'Town blocks')
   named=true

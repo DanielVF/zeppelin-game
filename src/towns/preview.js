@@ -1,4 +1,4 @@
-import {plans} from './plans.js'
+import {population} from './population.js'
 import {start} from '../simulation.js'
 import {sights} from '../terrain.js'
 import {createWorld} from '../world.js'
@@ -22,7 +22,7 @@ visit.onclick=()=>{
   else animate()
 }
 const url=new URL(location.href)
-const labels={crowd:'Crowd',viaduct:'Viaduct',rail:'Station',night:'Night train',water:'Water level',gondola:'Gondola',aerial:'Aerial',villa:'Villa Olmo',church:'Church',basilica:'Basilica',hotel:'Hotel',arcades:'Arcades'}
+const labels={streets:'Streets',crowd:'Crowd',viaduct:'Viaduct',rail:'Station',night:'Night train',water:'Water level',gondola:'Gondola',aerial:'Aerial',villa:'Villa Olmo',church:'Church',basilica:'Basilica',hotel:'Hotel',arcades:'Arcades'}
 const sites=new Map(sights.map(site=>[site.name,site]))
 for(const name of [...sites.keys()].sort())select.add(new Option(name,name))
 const initial=url.searchParams.get('town')
@@ -52,7 +52,7 @@ function choose(key,initialZoom){
 function loadTown(initialZoom){
   cancelAnimationFrame(frame)
   started=null
-  visit.hidden=!plans.get(select.value)?.crowd
+  visit.hidden=!population.has(select.value)
   visit.textContent='Watch arrival'
   views=townViews(sites.get(select.value))
   nav.replaceChildren()
