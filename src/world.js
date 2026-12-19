@@ -137,7 +137,7 @@ function hills(scene,water,light) {
       const h=terrainHeight(e,y)
       const track=nearbyRail(e,y,48)
       if(h>1430||track&&(track.station||track.distance<15)||townAt(e,y)||waterLevel(e,y)!==null||towns.some(l=>abs(e-l.east)<150&&abs(y-l.north)<150))continue
-      if(tile.lake && (waterLevel(e+25,y)!==null||waterLevel(e-25,y)!==null||
+      if(tile.lakes.length && (waterLevel(e+25,y)!==null||waterLevel(e-25,y)!==null||
         waterLevel(e,y+25)!==null||waterLevel(e,y-25)!==null))continue
       const density=noise(e/142,y/135)*.65+noise(e/47,y/47)*.35
       if(density<.44||random()>density*1.6)continue
@@ -192,15 +192,29 @@ function hills(scene,water,light) {
     geometry.setIndex(indices)
     const mesh=new T.Mesh(geometry,ground)
     scene.add(mesh)
-    let lake
-    if(surface.length){
-      const g=new T.BufferGeometry()
-      g.setAttribute('position',new T.Float32BufferAttribute(surface,3))
-      g.setAttribute('shore',new T.Float32BufferAttribute(depth,1))
-      lake=new T.Mesh(g,water.material)
-      water.add(lake)
+    // A single tile can contain shores at different elevations. Each
+    // triangle from landscapeTile lies entirely on one water plane.
+    const layers=new Map()
+    for(let i=0;i<surface.length;i+=9){
+      const level=surface[i+1]
+      if(!layers.has(level))layers.set(level,{positions:[],shore:[]})
+      const {positions,shore}=layers.get(level)
+      for(let j=i;j<i+9;j+=3){
+        positions.push(surface[j],level,surface[j+2])
+        shore.push(depth[j/3])
+      }
     }
-    const tile={mesh,lake,x,n}
+    const lakes=[]
+    for(const [level,{positions,shore}] of layers){
+      const g=new T.BufferGeometry()
+      g.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+      g.setAttribute('shore',new T.Float32BufferAttribute(shore,1))
+      g.computeBoundingBox()
+      const lake=new T.Mesh(g,water.materialAt(level))
+      water.add(lake)
+      lakes.push(lake)
+    }
+    const tile={mesh,lakes,x,n}
     mesh.onBeforeRender=()=>{
       ground.uniforms.canopy.value=tile.canopy??null
       ground.uniforms.tileCentre.value.set(x,n)
@@ -212,7 +226,7 @@ function hills(scene,water,light) {
     // Skip the branch vertices entirely while the summer canopy is full.
     oak.setDrawRange(0,light.winter.value>0?Infinity:oak.userData.crownCount)
     for(const [key,t] of tiles)if(Math.hypot(east-t.x,north-t.n)>14500){
-      for(const m of [t.mesh,t.lake])if(m){m.removeFromParent();m.geometry.dispose()}
+      for(const m of [t.mesh,...t.lakes])if(m){m.removeFromParent();m.geometry.dispose()}
       for(const m of t.trees??[]){m.removeFromParent();m.dispose()}
       t.canopy?.dispose()
       tiles.delete(key)
@@ -320,11 +334,12 @@ function atmosphere(scene,light) {
 }
 
 function lake(scene,light){
-  const mirror=new T.WebGLRenderTarget(480,270)
+  const mirrors=new Map()
+  const frustum=new T.Frustum(),projection=new T.Matrix4()
   let reflectedClouds,previousFields
   const last=new T.PerspectiveCamera()
   let lastTime=-Infinity
-  const uniforms={...light,reflection:{value:mirror.texture},time:{value:0},size:{value:new T.Vector2()}}
+  const uniforms={...light,time:{value:0},size:{value:new T.Vector2()}}
   const water=new T.Group()
   // Sample the local breeze at 200 m intervals around the viewer.
   const field=new T.DataTexture(new Uint8Array(64*64*4),64,64)
@@ -339,7 +354,14 @@ function lake(scene,light){
   const previous=new Uint8Array(field.image.data.length)
   const waterHeights=new Float32Array(4096)
   let sampled=-Infinity,sampledSecond=-Infinity,sampledMission
-  water.material=lakeMaterial(uniforms)
+  water.materialAt=level=>{
+    if(!mirrors.has(level)){
+      const target=new T.WebGLRenderTarget(480,270)
+      const material=lakeMaterial({...uniforms,reflection:{value:target.texture}})
+      mirrors.set(level,{target,material})
+    }
+    return mirrors.get(level).material
+  }
   scene.add(water)
   // Keep the inverted lake bed from blocking the reflected shoreline.
   const belowSurface=[new T.Plane(new T.Vector3(0,-1,0),0)]
@@ -392,17 +414,26 @@ function lake(scene,light){
       camera.quaternion.equals(last.quaternion)&&camera.projectionMatrix.equals(last.projectionMatrix))return
     last.copy(camera)
     lastTime=time
+    camera.updateMatrixWorld()
+    frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
     water.visible=false
     scene.scale.y=-1
     const planes=renderer.clippingPlanes
     renderer.clippingPlanes=belowSurface
-    if(fields.length){
-      reflectedClouds??=createClouds(light)
-      reflectedClouds(renderer,scene,camera,fields,time,mirror)
-    }else{
-      renderer.setRenderTarget(mirror)
-      renderer.render(scene,camera)
+    for(const [level,{target,material}] of mirrors){
+      if(!water.children.some(m=>m.material===material&&frustum.intersectsBox(m.geometry.boundingBox)))continue
+      // Reflect y to 2h - y, keeping every point on the shore fixed.
+      scene.position.y=2*level
+      belowSurface[0].constant=level
+      if(fields.length){
+        reflectedClouds??=createClouds(light)
+        reflectedClouds(renderer,scene,camera,fields,time,target)
+      }else{
+        renderer.setRenderTarget(target)
+        renderer.render(scene,camera)
+      }
     }
+    scene.position.y=0
     renderer.clippingPlanes=planes
     renderer.setRenderTarget(null)
     scene.scale.y=1

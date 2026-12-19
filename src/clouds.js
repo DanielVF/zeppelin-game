@@ -406,10 +406,10 @@ export function createClouds(light){
     renderer.render(scene,camera)
     u.origin.value.setFromMatrixPosition(camera.matrixWorld)
     u.unproject.value.extractRotation(camera.matrixWorld).multiply(camera.projectionMatrixInverse)
-    // The lake pass reflects the entire scene across y=0. Trace the
-    // corresponding rays from a virtual eye beneath the surface.
+    // The lake pass translates the inverted scene by twice the lake
+    // elevation. Trace the corresponding rays from a virtual eye beneath the surface.
     if(mirror){
-      u.origin.value.y*=-1
+      u.origin.value.y=scene.position.y-u.origin.value.y
       for(const j of [1,5,9,13])u.unproject.value.elements[j]*=-1
     }
     renderer.setRenderTarget(volume)
