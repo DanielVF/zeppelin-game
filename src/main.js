@@ -48,7 +48,7 @@ function saveFlight(){
  const hash=checkpoint(state,view)
  if(hash!==location.hash)history.replaceState(history.state,'',hash)
 }
-function solo(saved){
+function solo(saved,firstFlight=false){
  if(saved)Object.assign(view,saved.view)
  else view.station=1
  if(view.station===1||view.station===6)view.external=view.station===6
@@ -61,7 +61,7 @@ function solo(saved){
   if(changed||state.paused||state.end)saveFlight()
   if(mode==='host')net.broadcast(e.data)
  }
- host('host',{type:'join',name:'Host',saved})
+ host('host',{type:'join',name:'Host',saved,firstFlight})
 }
 function connect(){
  return createNetwork({
@@ -554,6 +554,13 @@ document.addEventListener('focusin',e=>{
 })
 document.onvisibilitychange=()=>{if(document.hidden&&mode!=='guest'&&state&&!state.paused)act('pause')}
 const showWindward=location.hash==='#mission-2'
-solo(restore(location.hash))
+const saved=restore(location.hash)
+const visitKey='zeppelin.visited'
+let firstFlight=!saved&&!showWindward
+try{firstFlight=firstFlight&&!localStorage.getItem(visitKey)}catch{}
+solo(saved,firstFlight)
+worker.addEventListener('message',()=>{
+ try{localStorage.setItem(visitKey,'1')}catch{}
+},{once:true})
 if(showWindward)worker.addEventListener('message',()=>briefing(2),{once:true})
 requestAnimationFrame(render)

@@ -42,6 +42,7 @@ onmessage=({data:{id,c}})=>{
    p=crew[id]={id,name:String(c.name).slice(0,20),station:0,gen:0}
    if(id==='host'){
      if(c.saved)s=c.saved.flight
+     else if(c.firstFlight)s=newFlight(1)
      claim(p,c.saved?.view.station??1)
    }
  }

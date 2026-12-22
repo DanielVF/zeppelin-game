@@ -102,7 +102,7 @@ Steam trains serve 16 stations on Lecco–Bellano–Colico, Varese–Porto Ceres
 
 ## Sandbox
 
-A new flight begins over the water at Argegno. Open **Sandbox** from any station to choose a town, jump to a plotted chart waypoint, or enter east and north coordinates in metres. Set altitude above lake level, heading, speed, season, local date, exact time or time of day and weather. Check the terrain ahead before flying. **Jump & fly** starts a fresh free flight for the whole crew, with no delivery or timer. Only the host can change the shared setup.
+On your first visit, **Morning Dispatch** starts in flight over Argegno with you facing forward from the back of the gondola. Click the route for the briefing. Reopening the base URL starts Free Flight, while a saved flight link restores your position and view. Open **Sandbox** from any station to choose a town, jump to a plotted chart waypoint, or enter east and north coordinates in metres. Set altitude above lake level, heading, speed, season, local date, exact time or time of day and weather. Check the terrain ahead before flying. **Jump & fly** starts a fresh free flight for the whole crew, with no delivery or timer. Only the host can change the shared setup.
 
 For a custom sky, use **Edit live weather** and return to Sandbox with **Current** weather selected. Enter a name and choose **Save** to keep a setup in this browser. Pick it from **My presets** and choose **Jump & fly** to reuse it. Live time follows the clock each time you launch.
 
