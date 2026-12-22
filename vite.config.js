@@ -1,13 +1,21 @@
+import {readdirSync,unlinkSync} from 'node:fs'
+import {join} from 'node:path'
 import {gzipSync} from 'node:zlib'
 import {defineConfig} from 'vite'
 
 export default defineConfig(({mode})=>mode==='pages' ? {
   base:'./',
-  build:{outDir:'pages'},
+  build:{outDir:'docs',emptyOutDir:false},
   plugins:[{
-    name:'disable-jekyll',
+    name:'github-pages',
     generateBundle(){
       this.emitFile({type:'asset',fileName:'.nojekyll',source:''})
+    },
+    writeBundle({dir},bundle){
+      // Only assets/ belongs to Vite. Preserve the research files alongside the site.
+      for(const file of readdirSync(join(dir,'assets'),{withFileTypes:true})){
+        if(file.isFile() && !bundle['assets/'+file.name])unlinkSync(join(dir,'assets',file.name))
+      }
     }
   }]
 } : {

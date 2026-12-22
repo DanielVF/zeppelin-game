@@ -6,9 +6,11 @@ Free flight and four built-in presets for one to six desktop browsers with six p
 
 ## GitHub Pages (solo)
 
-Run `npm ci` once, then `npm run build:pages`. Publish the **contents** of `pages/` with `index.html`, `.nojekyll`, `elevation-credits.txt` and `assets/` together at the publishing root. Relative paths work at both a domain root and a project URL such as `https://username.github.io/zeppelins/`.
+In the repository’s **Settings → Pages**, choose **Deploy from a branch**, select `master` and `/docs`, then save. The checked-in site works at a project URL such as `https://username.github.io/zeppelins/`.
 
-Preview locally with `python3 -m http.server 9341 --directory pages` and open [localhost](http://localhost:9341/). Free flight, all four presets and controller settings work in the browser. Hosting and joining rooms require the LAN server below.
+After changing the game, run `npm ci` once per checkout and `npm run build:pages` for each release. Commit and push the updated `docs/` files. The build refreshes `index.html`, `.nojekyll`, `elevation-credits.txt` and the generated `assets/` directory. Pages also serves the existing research files in `docs/`.
+
+Preview locally with `python3 -m http.server 9341 --directory docs` and open [localhost](http://localhost:9341/). Free flight, all four presets and controller settings work in the browser. Hosting and joining rooms require the LAN server below.
 
 ## Run a flight
 
