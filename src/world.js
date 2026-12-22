@@ -505,7 +505,7 @@ export function createWorld(canvas,{preview=false,placeGlasses,bindPicker,profil
   scene.add(ship)
   const focus=new T.Vector3()
   let previousFrame,followTime,followHeading
-  return (state,view)=>{
+  return (state,view,meter)=>{
     if(profile)renderer.info.reset()
     const {east,north,alt,heading,pitch,roll,time,speed}=state
     const w=canvas.clientWidth,h=canvas.clientHeight
@@ -520,6 +520,7 @@ export function createWorld(canvas,{preview=false,placeGlasses,bindPicker,profil
     const fields=maps(state,weatherKey)
     const frame=[fields,weatherKey,air.second,view.station,view.sky,captain,state.target,state.freeHelm,state.rudder,state.rudderAngle,state.elevatorAngle,state.throttle?.join(),view.bridgeX,view.bridgeZ,view.binoculars,port,(port||captain)&&state.elevator,(port||captain)&&state.freePitch,(port||captain)&&state.ballast.join(),(port||captain)&&state.gas.join(),width,height,east,north,alt,heading,pitch,roll,time,speed,state.mission,state.mooring,state.mailRope,view.external,view.yaw,view.pitch,view.zoom,view.side]
     if(!preview&&previousFrame&&frame.every((v,i)=>v===previousFrame[i]))return
+    meter?.begin(renderer)
     previousFrame=frame
     if(width!==canvas.width||height!==canvas.height)renderer.setSize(width,height,false)
     camera.aspect=w/h
@@ -599,22 +600,28 @@ export function createWorld(canvas,{preview=false,placeGlasses,bindPicker,profil
     }
     camera.updateProjectionMatrix()
     const detail=detailView(camera,view.binoculars)
+    meter?.stage("Towns & people")
     villages(time,north,state.mission,air,detail,weatherKey)
     const loadingPeople=people(state,air,detail,camera,height,preview?view.visit??0:undefined)
     if(loadingPeople)previousFrame=undefined
+    meter?.stage("Birds, wind & smoke")
     birds(state,air)
     vegetation.update(camera.position,state,air,weatherKey)
     smoke.update(time,state.mission,air,camera.position,state.worldTime,detail)
+    meter?.stage("Sky & terrain")
     sky(camera,time,site)
     const tiles=terrain(east,north,detail)
     for(const t of tiles.values())for(const tree of t.trees??[])tree.visible=false
+    meter?.stage("Lake reflections",true)
     // The half-resolution mirror retains the skyline and shaded canopy.
     camera.layers.disable(forestDetailLayer)
     reflect(renderer,camera,state,air,fields,weatherKey)
     camera.layers.enable(forestDetailLayer)
     for(const t of tiles.values())for(const tree of t.trees??[])tree.visible=t.showTrees
-    clouds(renderer,scene,camera,fields,time)
+    meter?.stage("World",true)
+    clouds(renderer,scene,camera,fields,time,null,meter)
     if((captain||seat)&&!view.binoculars){
+      meter?.stage("Bridge",true)
       if(!bridge){
         bridge=createBridge()
         bindPicker?.(bridge.pick)
@@ -622,9 +629,12 @@ export function createWorld(canvas,{preview=false,placeGlasses,bindPicker,profil
       bridge.render(renderer,camera,ship,ambient,captain?placeGlasses:null,stepOffset,state)
     }
     if(port){
+      meter?.stage("Altitude station",true)
       altitude??=createAltitude()
       altitude(renderer,state,w,h,camera,sun,ambient)
     }
+    meter?.end(renderer)
     profile?.(renderer.info)
+    return true
   }
 }

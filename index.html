@@ -7,8 +7,9 @@
 <button id="sandbox">Sandbox</button>
 <button id="campaign">Campaign</button><button id="logbook" title="Captain’s notes and cargo" hidden></button>
 <button class="time" id="conditions" title="Lake Como · Time and season"><i data-icon="Clock3"></i><span><small id="season">Lake Como</small><span id="clock">00:00:00</span></span>⌄</button>
-<div class="actions"><button id="crew"><i data-icon="Users"></i> Crew <b id="count">1 / 6</b></button><button id="pause" title="Pause flight (P)"><i data-icon="Pause"></i></button><button id="help" title="Flight handbook"><i data-icon="CircleHelp"></i></button></div>
+<div class="actions"><button id="fps" title="Cycle FPS and render timings (F)" aria-keyshortcuts="F" aria-pressed="false">FPS</button><button id="crew"><i data-icon="Users"></i> Crew <b id="count">1 / 6</b></button><button id="pause" title="Pause flight (P)"><i data-icon="Pause"></i></button><button id="help" title="Flight handbook"><i data-icon="CircleHelp"></i></button></div>
 </header>
+<aside id="timings" hidden></aside>
 <section id="objective"><span class="eyebrow"><i data-icon="Flag"></i> <span id="missionNumber">Sandbox</span></span><select id="mission" aria-label="Sandbox flight" disabled>
 <option value="0">Free flight</option><optgroup label="Built-in presets">
 <option value="1">Morning Dispatch</option>

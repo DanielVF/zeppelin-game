@@ -16,6 +16,7 @@ import {checkpoint,restore} from './checkpoint.js'
 import {raceDuration} from './railways.js'
 import {destination,departure,havens} from './terrain.js'
 import './ui.css'
+import {frameMeter} from './frameMeter.js'
 import {createWorld} from './world'
 import {createNetwork} from './network'
 import {initChart} from './chart'
@@ -89,6 +90,7 @@ function receive(s){
  if(!prev||Math.abs(prev.east-s.east)>100||Math.abs(prev.north-s.north)>100||prev.mission!==s.mission||prev.time>s.time||s.time-prev.time>.5)prev=s
  update()
 }
+const meter=frameMeter($('#fps'),$('#timings'))
 let draw,lastFrame,noWebGL=false
 function render(t){
  const seconds=Math.min(.15,(t-(lastFrame??t))/1000)
@@ -117,8 +119,9 @@ function render(t){
      }
    }
    s.mailRope=desk.ropeProgress(t)
-   draw(s,view)
-  }
+   if(meter.active)meter.frame(draw,s,view)
+   else draw(s,view)
+  }else if(meter.active)meter.frame()
  }
  requestAnimationFrame(render)
 }
@@ -578,6 +581,7 @@ onkeydown=e=>{
  if(e.target.matches('input:not([type=range]),select'))return
  const key=e.key.toLowerCase()
  if(/^[1-6]$/.test(key))select(+key)
+ if(key==='f'&&!e.ctrlKey&&!e.metaKey&&!e.altKey)$('#fps').click()
  if(key==='p')$('#pause').click()
  if(view.station===1&&!view.sky&&['w','a','s','d'].includes(key))walking.add(key)
  if(key==='b'&&view.station===1&&!view.sky)bridge.toggle()

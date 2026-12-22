@@ -428,7 +428,7 @@ export function createClouds(light){
   let film
   const flat=new T.OrthographicCamera()
   const size=new T.Vector2()
-  return (renderer,scene,camera,fields,time,mirror=null)=>{
+  return (renderer,scene,camera,fields,time,mirror=null,meter)=>{
     if(mirror)size.set(mirror.width,mirror.height)
     else renderer.getDrawingBufferSize(size)
     const budget=420000*Math.min(1,3/Math.max(1,fields.length))
@@ -446,6 +446,7 @@ export function createClouds(light){
     if(!fields.length){
       film.begin(renderer,size.x,size.y,opaque.texture.type,samples)
       renderer.render(scene,camera)
+      meter?.stage("Film",true)
       film.finish(renderer)
       return
     }
@@ -490,6 +491,7 @@ export function createClouds(light){
     })
     renderer.setRenderTarget(opaque)
     renderer.render(scene,camera)
+    meter?.stage("Clouds",true)
     u.origin.value.setFromMatrixPosition(camera.matrixWorld)
     u.unproject.value.extractRotation(camera.matrixWorld).multiply(camera.projectionMatrixInverse)
     // The lake pass translates the inverted scene by twice the lake
@@ -500,6 +502,7 @@ export function createClouds(light){
     }
     renderer.setRenderTarget(volume)
     renderer.render(clouds,flat)
+    meter?.stage("Composite & film",true)
     if(mirror)renderer.setRenderTarget(mirror)
     else film.begin(renderer,size.x,size.y,opaque.texture.type)
     renderer.render(resolve,flat)

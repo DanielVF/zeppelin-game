@@ -106,6 +106,12 @@ For a custom sky, use **Edit live weather** and return to Sandbox with **Current
 
 The three built-in presets below retain their objectives. Choose one at the top of **Sandbox** to read its briefing. Saving a setup during a preset creates a free flight without the objectives. Campaign is planned for later.
 
+### Render performance
+
+Click **FPS** in the header or press **F** to cycle through the counter, detailed timings and off. Each client measures its own 3D draws. Paused or chart-only views can show zero when the scene stays unchanged.
+
+The panel averages CPU work, draw calls and triangles per rendered frame over roughly half a second. GPU times show the last completed sample where supported. CPU and GPU work can overlap. Frame intervals also include browser scheduling and time outside the 3D renderer. Lake reflections include their own scenery and clouds.
+
 ### Finding your way around the lake
 
 Presets 01 and 02 depart over the water at **Argegno**. Preset 03 begins beside **Lomazzo** station. The 80 × 80 km map uses a 50 m elevation grid. The altimeter measures from the centre of the front cab’s underside, accounting for pitch and roll. Altitude orders and sandbox starts use the same point. The altimeter and chart use Lake Como as zero. Town sizes reflect selected 1910–1911 population figures. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) via OpenFreeMap. See the bundled map data and credits for sources.
