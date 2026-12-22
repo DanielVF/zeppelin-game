@@ -14,5 +14,5 @@ export default defineConfig({
       }
     }
   }],
-  build:{rollupOptions:{input:{index:'index.html',towns:'towns.html',buildings:'buildings.html'}}}
+  build:{rollupOptions:{input:{index:'index.html',forest:'forest.html',towns:'towns.html',buildings:'buildings.html'}}}
 })

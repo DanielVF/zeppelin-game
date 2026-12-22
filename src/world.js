@@ -6,7 +6,7 @@ import {helm,engine,elevator} from './bridgeWalk.js'
 import {bridgeEye,createBridge} from './gondola.js'
 import {addRailways} from './trains.js'
 import {createSmoke} from './smoke.js'
-import {nearbyRail} from './railways.js'
+import {woodland,forestRenderer,forestDetailLayer} from './forest.js'
 import {configureSceneTarget,scattering} from './optics.js'
 import {createClouds} from './clouds.js'
 import {weatherMaps} from './weatherMaps.js'
@@ -23,7 +23,7 @@ import {detailView} from './detailView.js'
 import {vegetationWind,foliageGLSL,reedGeometry} from './vegetation.js'
 import {lakeWind} from './lakeWind.js'
 import * as T from 'three'
-import {terrainHeight,waterLevel,noise,landmarks} from './terrain.js'
+import {terrainHeight,noise} from './terrain.js'
 import {addVillages,createShip,addMooring} from './models.js'
 
 const {min,max,sin,cos,abs,PI}=Math
@@ -62,7 +62,9 @@ function oakGeometry(){
 
 // Stream 2 km tiles. Only nearby woods need individual tree meshes.
 function hills(scene,water,light) {
-  const ground=hillsideMaterial(light)
+  const forestZoom={value:1}
+  const ground=hillsideMaterial({...light,forestZoom})
+  const forest=forestRenderer(scene,{...light,forestZoom},ground.uniforms.grain.value)
   const stone=new T.MeshLambertMaterial({flatShading:true,fog:false})
   stone.onBeforeCompile=shader=>instanceHaze(shader,light)
   const courtyard=cascina(),farmMaterial=stone.clone()
@@ -131,7 +133,6 @@ function hills(scene,water,light) {
   reeds.side=T.DoubleSide
   reeds.onBeforeCompile=woods.onBeforeCompile
   const tuft=reedGeometry()
-  const fir=new T.ConeGeometry(1,1,5).translate(0,.5,0)
   const oak=oakGeometry()
   const green=['#25564a','#376347','#426f43','#4f7a40','#688841','#7c973f','#2f5d4d'].map(c=>new T.Color(c))
   const rock=new T.DodecahedronGeometry(1)
@@ -143,7 +144,7 @@ function hills(scene,water,light) {
   function canopy(tile,trees){
     const size=384,scale=size/2000
     const heights=new Uint8Array(size*size)
-    for(const group of trees)for(const [e,n,,h] of group){
+    function stamp(e,n,h){
       const x=(e-tile.x+1000)*scale-.5,y=(n-tile.n+1000)*scale-.5
       const r=h*.38*scale
       for(let j=Math.max(0,Math.ceil(y-r));j<=Math.min(size-1,y+r);j++){
@@ -154,6 +155,8 @@ function hills(scene,water,light) {
         }
       }
     }
+    for(const [e,n,,h] of trees)stamp(e,n,h)
+    tile.forest.shadows(stamp)
     const map=new T.DataTexture(heights,size,size,T.RedFormat)
     map.minFilter=map.magFilter=T.LinearFilter
     map.needsUpdate=true
@@ -162,23 +165,10 @@ function hills(scene,water,light) {
   function scatter(tile){
     const {x,n}=tile
     const random=randomSource(x*913+n+42)
-    const towns=landmarks.filter(l=>abs(l.east-x)<1300&&abs(l.north-n)<1300)
-    const trees=[[],[]]
-    for(let i=0;i<2300;i++){
-      const e=x+random()*2000-1000,y=n+random()*2000-1000
-      const h=terrainHeight(e,y)
-      const track=nearbyRail(e,y,48)
-      if(h>1430||tile.farms.cover(e,y,h)>.33||track&&(track.station||track.distance<15)||townAt(e,y)||waterLevel(e,y)!==null||towns.some(l=>abs(e-l.east)<150&&abs(y-l.north)<150))continue
-      if(tile.lakes.length && (waterLevel(e+25,y)!==null||waterLevel(e-25,y)!==null||
-        waterLevel(e,y+25)!==null||waterLevel(e,y-25)!==null))continue
-      const density=noise(e/142,y/135)*.65+noise(e/47,y/47)*.35
-      if(density<.44||random()>density*1.6)continue
-      const type=h<340&&random()>.36?1:0
-      trees[type].push([e,y,h,12+random()*21,green[Math.floor(random()*green.length)]])
-    }
+    const trees=[]
     const courts=[]
     tile.farms.scatter(
-      (e,y,h)=>trees[1].push([e,y,h,8+random()*4,green[3+Math.floor(random()*3)]]),
+      (e,y,h)=>trees.push([e,y,h,8+random()*4,green[3+Math.floor(random()*3)]]),
       (e,y,h,angle)=>courts.push([e,y,h,angle]))
     tile.canopy=canopy(tile,trees)
     // Small groups of limestone outcrops at natural banks, clear of quays.
@@ -212,13 +202,12 @@ function hills(scene,water,light) {
           green[Math.floor(reedRandom()*green.length)]])
       }
     }
-    trees.push(rocks,beds)
-    tile.trees=trees.map((list,type)=>{
+    tile.trees=[trees,rocks,beds].map((list,type)=>{
       if(!list.length)return null
-      const mesh=new T.InstancedMesh([fir,oak,rock,tuft][type],[woods,broadleaf,stone,reeds][type],list.length)
+      const mesh=new T.InstancedMesh([oak,rock,tuft][type],[broadleaf,stone,reeds][type],list.length)
       list.forEach(([e,y,h,size,c],i)=>{
-        const r=size*(type?.45:.28)
-        if(type===2)matrix.makeRotationY(random()*PI)
+        const r=size*.45
+        if(type===1)matrix.makeRotationY(random()*PI)
           .scale(new T.Vector3(size,.35*size+random()*.4*size,size*.78)).setPosition(e,h,-y)
         else matrix.makeScale(r,size,r).setPosition(e,h-size*.2,-y)
         mesh.setMatrixAt(i,matrix)
@@ -236,16 +225,19 @@ function hills(scene,water,light) {
   }
   function build(x,n){
     const {land,bank,street,indices,water:surface,depth}=landscapeTile(x-1000,n-1000)
-    const gradient=[],fields=[],farms=farmTile(x,n)
+    const gradient=[],fields=[],cover=[],farms=farmTile(x,n),woods=woodland(x,n)
     for(let i=0;i<land.length;i+=3){
       const e=land[i],y=-land[i+2]
       fields.push(farms.cover(e,y,land[i+1]))
       const step=detailRadius(e,y)<300?2:25
-      gradient.push((elevation(e+step,y)-elevation(e-step,y))/(2*step),
-        (elevation(e,y-step)-elevation(e,y+step))/(2*step))
+      const dx=(elevation(e+step,y)-elevation(e-step,y))/(2*step)
+      const dz=(elevation(e,y-step)-elevation(e,y+step))/(2*step)
+      gradient.push(dx,dz)
+      cover.push(...woods.cover(e,y,land[i+1],Math.hypot(dx,dz),bank[i/3],fields[i/3]))
     }
     const geometry=new T.BufferGeometry()
     geometry.setAttribute('position',new T.Float32BufferAttribute(land,3))
+    geometry.setAttribute('wood',new T.Float32BufferAttribute(cover,2))
     geometry.setAttribute('gradient',new T.Float32BufferAttribute(gradient,2))
     geometry.setAttribute('bank',new T.Float32BufferAttribute(bank,1))
     geometry.setAttribute('cultivation',new T.Float32BufferAttribute(fields,1))
@@ -275,7 +267,8 @@ function hills(scene,water,light) {
       water.add(lake)
       lakes.push(lake)
     }
-    const tile={mesh,lakes,x,n,farms}
+    const tile={mesh,lakes,x,n,farms,woods}
+    tile.forest=forest(tile)
     if(fields.some(value=>value>0)){
       const canvas=document.createElement('canvas')
       canvas.width=canvas.height=384
@@ -292,15 +285,18 @@ function hills(scene,water,light) {
     return tile
   }
   return (east,north,detail)=>{
+    forestZoom.value=min(3,detail.zoom)
     // Skip the branch vertices entirely while the summer canopy is full.
     oak.setDrawRange(0,light.winter.value>0?Infinity:oak.userData.crownCount)
     for(const [key,t] of tiles)if(Math.hypot(east-t.x,north-t.n)>14500){
       for(const m of [t.mesh,...t.lakes])if(m){m.removeFromParent();m.geometry.dispose()}
       for(const m of t.trees??[]){m.removeFromParent();m.dispose()}
+      t.forest.dispose()
       t.canopy?.dispose()
       t.parcels?.dispose()
       tiles.delete(key)
     }
+    for(const t of tiles.values())t.showTrees=false
     const i=Math.floor(east/2000),j=Math.floor(north/2000)
     for(let a=i-7;a<=i+7;a++)for(let b=j-7;b<=j+7;b++){
       const x=a*2000+1000,n=b*2000+1000,d=Math.hypot(x-east,n-north)
@@ -308,6 +304,7 @@ function hills(scene,water,light) {
       const key=a*100+b
       if(!tiles.has(key))tiles.set(key,build(x,n))
       const tile=tiles.get(key)
+      tile.forest.update(detail)
       tile.showTrees=detail.woodedTile(x,n,d)
       if(tile.showTrees&&!tile.trees)scatter(tile)
     }
@@ -479,10 +476,11 @@ export function lake(scene,light){
   return {water,reflect}
 }
 
-export function createWorld(canvas,{preview=false,placeGlasses,bindPicker}={}) {
+export function createWorld(canvas,{preview=false,placeGlasses,bindPicker,profile}={}) {
   let bridge
   const stepOffset=new T.Vector3()
   const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false})
+  if(profile)renderer.info.autoReset=false
   const scene=new T.Scene(), camera=new T.PerspectiveCamera(49,1,1,49000)
   scene.fog=new T.FogExp2(0xbdd9e8,0.000173)
   const sun=new T.DirectionalLight(0xffeed3,2.05)
@@ -508,6 +506,7 @@ export function createWorld(canvas,{preview=false,placeGlasses,bindPicker}={}) {
   const focus=new T.Vector3()
   let previousFrame,followTime,followHeading
   return (state,view)=>{
+    if(profile)renderer.info.reset()
     const {east,north,alt,heading,pitch,roll,time,speed}=state
     const w=canvas.clientWidth,h=canvas.clientHeight
     if(!w||!h)return
@@ -609,7 +608,10 @@ export function createWorld(canvas,{preview=false,placeGlasses,bindPicker}={}) {
     sky(camera,time,site)
     const tiles=terrain(east,north,detail)
     for(const t of tiles.values())for(const tree of t.trees??[])tree.visible=false
+    // The half-resolution mirror retains the skyline and shaded canopy.
+    camera.layers.disable(forestDetailLayer)
     reflect(renderer,camera,state,air,fields,weatherKey)
+    camera.layers.enable(forestDetailLayer)
     for(const t of tiles.values())for(const tree of t.trees??[])tree.visible=t.showTrees
     clouds(renderer,scene,camera,fields,time)
     if((captain||seat)&&!view.binoculars){
@@ -623,5 +625,6 @@ export function createWorld(canvas,{preview=false,placeGlasses,bindPicker}={}) {
       altitude??=createAltitude()
       altitude(renderer,state,w,h,camera,sun,ambient)
     }
+    profile?.(renderer.info)
   }
 }

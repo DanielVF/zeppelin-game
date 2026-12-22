@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Forest study · Zeppelin</title>
+<style>
+*{box-sizing:border-box}
+body{background:#111b1b;color:#e5ebe6;font:15px system-ui;margin:0}
+main{width:min(1280px,94vw);margin:4vh auto}
+header,nav,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font:normal 32px Georgia;margin:0}
+button,select,a{border:1px solid #607470;border-radius:5px;background:#1e302f;padding:10px 14px;color:inherit;font:inherit;text-decoration:none}
+button{background:#d5bc85;color:#101817;cursor:pointer}
+button:disabled,select:disabled{opacity:.65}
+#progress{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;font-size:13px}
+#progress span{border-bottom:2px solid #536964;padding:4px 8px}
+#progress [data-state="saved"]{border-color:#80c8a7;color:#a7dfc5}
+#progress [data-state="working"]{border-color:#eed6a2;color:#eed6a2}
+#progress [data-state="failed"]{border-color:#ec8b76;color:#ffc0ac}
+figure{margin:20px 0;aspect-ratio:16/9;background:#192727;display:grid;place-items:center}
+img{width:100%;display:block}
+img:not([src]){display:none}
+#stage{position:fixed;left:-3000px;top:0;width:1280px;height:720px}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:15px;margin:24px 0}
+dt,small{color:#abc2bb;font-size:13px}
+dd{margin:5px 0;font:20px monospace}
+#status{color:#eed6a2}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Forest study</h1><nav>
+<select aria-label="View" id="view"></select>
+<button id="run" disabled>Capture view</button>
+<button id="all" disabled>Capture all</button>
+<a id="save" hidden>Download JPEG</a>
+</nav></header>
+<div id="progress"></div>
+<figure><img id="still" alt="Captured Lake Como forest"><span id="waiting">Preparing WebGL…</span></figure>
+<footer><span id="status" role="status"></span><small id="resolution"></small></footer>
+<dl id="metrics"></dl>
+<small>Frame times include a one-pixel GPU readback. Warm samples advance the simulation clock. Draw counts include reflections and post-processing. Only this WebGL canvas and its measurements are sent to the local preview server.</small>
+<canvas id="stage"></canvas>
+</main>
+<script type="module" src="/src/forestPreview.js"></script>
+</body>
+</html>

@@ -21,6 +21,33 @@ function pigment(){
   return tex
 }
 const grain=pigment()
+
+// Bake a seamless stand of overlapping crowns once. Mipmaps blend the
+// normals away as individual trees become smaller than a pixel.
+function crownMap(){
+  const size=256,data=new Uint8Array(size*size*4)
+  let seed=7309
+  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+  for(let i=0;i<32;i++)for(let j=0;j<32;j++){
+    const x=8*(i+random()),y=8*(j+random()),radius=4+random()*3
+    for(let a=Math.floor(x)-7;a<=x+7;a++)for(let b=Math.floor(y)-7;b<=y+7;b++){
+      const dx=(a-x)/radius,dz=(b-y)/radius
+      const h=Math.sqrt(Math.max(0,1-dx*dx-dz*dz))
+      const k=4*((a&255)+size*(b&255))
+      if(h*255<=data[k+2])continue
+      data[k]=127+127*dx
+      data[k+1]=127+127*dz
+      data[k+2]=255*h
+      data[k+3]=255
+    }
+  }
+  const map=new T.DataTexture(data,size,size)
+  map.wrapS=map.wrapT=T.RepeatWrapping
+  map.magFilter=T.LinearFilter
+  map.minFilter=T.LinearMipmapLinearFilter
+  map.generateMipmaps=map.needsUpdate=true
+  return map
+}
 // The 80 km elevation map runs south to north, opposite the scene z axis.
 // One byte per 100 m cell keeps the sun visibility lookup under 650 kB.
 function reliefMap(){
@@ -112,17 +139,22 @@ const paint=`
 
 export function hillsideMaterial(light){
   return new T.ShaderMaterial({
-    uniforms:{parcels:{value:null},canopy:{value:null},tileCentre:{value:new T.Vector2()},hazeScale:{value:1},...light,grain:{value:grain},relief:{value:relief}},side:T.DoubleSide,
+    uniforms:{crowns:{value:crownMap()},parcels:{value:null},canopy:{value:null},tileCentre:{value:new T.Vector2()},hazeScale:{value:1},...light,grain:{value:grain},relief:{value:relief}},side:T.DoubleSide,
     vertexShader:`
       ${terrainLight}
       #include <clipping_planes_pars_vertex>
       attribute float bank,street,cultivation;
-      attribute vec2 gradient;
+      attribute vec2 gradient,wood;
+      varying vec2 woodland;
+      uniform float forestZoom,winter;
       varying vec3 p,N;
       varying vec3 zone;
       void main(){
         sunlight=directSun(position);
         p=position;
+        woodland=wood;
+        float distant=smoothstep(1500.,3850.,distance(cameraPosition,p)/forestZoom);
+        p.y+=distant*wood.x*(11.+4.*wood.y)*(1.-.65*winter*(1.-wood.y));
         N=normalize(vec3(-gradient.x,1.,-gradient.y));
         zone=vec3(bank,street,cultivation);
         vec4 mvPosition=modelViewMatrix*vec4(p,1.);
@@ -133,9 +165,10 @@ export function hillsideMaterial(light){
       #include <clipping_planes_pars_fragment>
       varying vec3 p,N;
       varying vec3 zone;
-      uniform float autumn;
+      varying vec2 woodland;
+      uniform float forestZoom,autumn;
       ${foliageGLSL}
-      uniform sampler2D canopy;
+      uniform sampler2D canopy,crowns;
       uniform vec2 tileCentre;
       float treesAt(vec2 at){
         if(max(abs(at.x),abs(at.y))>996.)return 0.;
@@ -162,14 +195,16 @@ export function hillsideMaterial(light){
 
         // Citrus meadows, olive groves and cool cypress woods.
         vec3 grass=mix(vec3(.22,.36,.067),vec3(.65,.60,.165),band(.64,1.-field));
-        vec3 woods=mix(vec3(.095,.246,.058),vec3(.008,.089,.055),band(.55,patchwork));
-        vec3 c=mix(grass,woods,band(.43,patchwork+.14*(1.-n.y)));
+        float forest=smoothstep(.16,.79,woodland.x+.34*(brush-.5)+.24*(grove-.5));
+        float conifer=woodland.y;
+        vec3 woods=mix(vec3(.105,.208,.042),vec3(.014,.083,.049),.7*conifer+.3*patchwork);
+        vec3 c=mix(grass,woods,forest);
         c*=seasonTint;
         // Distant crowns blend into the terrain. Modulate the same wooded
         // patches before applying cliff, snow, road and shoreline colours.
         float shimmer=0.;
         if(dist<11800. && p.y<1580.){
-          float leaves=band(.43,patchwork+.14*(1.-n.y));
+          float leaves=forest;
           vec3 flow=foliageFlow(p.xz);
           // Grass tips bend in smaller patches within the passing gust.
           // Move only the fine grass texture, leaving the ground in place.
@@ -189,9 +224,6 @@ export function hillsideMaterial(light){
           float tuft=dot(axis,vec3(wash(p.zy*.145),wash(p.xz*.145),wash(p.xy*.145)));
           float stand=dot(axis,vec3(wash(p.zy*.042),wash(p.xz*.042),wash(p.xy*.042)));
           float crown=.32*stand+.58*tuft+.10*fleck;
-          float mixed=.25*patchwork+.2*wash(p.xz*.014)+.34*stand+.21*tuft;
-          float conifer=smoothstep(.5,.67,mixed+.075*smoothstep(650.,1350.,p.y));
-          float forest=smoothstep(.36,.45,mixed+.12*(1.-n.y));
           if(autumn>0.){
             float turn=.46*wash(p.xz*.01)+.32*stand+.22*tuft;
             vec3 meadow=mix(vec3(.09,.16,.034),vec3(.35,.30,.087),smoothstep(.24,.69,field+.22*(grove-.5)));
@@ -212,6 +244,12 @@ export function hillsideMaterial(light){
           grove=mix(grove,stand,seasonal);
         }
 
+        // Filter crown-scale relief into the distant hillside as individual
+        // silhouettes thin out. Light comes from the same sun as the trees.
+        float standIn=smoothstep(1550.,3600.,dist/forestZoom)*forest;
+        vec4 tuft=texture2D(crowns,p.xz/415.);
+        float rimLight=dot(tuft.xy*2.-tuft.aa,sunDir.xz);
+        c*=1.+standIn*(.88*(tuft.z-.69)+.46*rimLight+.47*(brush-.5));
         if(zone.z>0.){
           float farm=smoothstep(.05,.55,zone.z)*smoothstep(.96,.994,n.y)*smoothstep(20.,65.,zone.x);
           vec2 uv=(vec2(p.x,-p.z)-tileCentre)/2000.+.5;

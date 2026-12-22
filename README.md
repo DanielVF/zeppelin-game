@@ -63,6 +63,12 @@ npm run build && ./restart-server.sh
 
 If you started `python3 server.py` directly in a terminal, stop it with Ctrl+C before switching to the script. The script only replaces a dedicated server session for this checkout.
 
+## Forest preview
+
+Open [Forest study](http://localhost:9341/forest.html?view=layers) after running `./restart-server.sh`. The page automatically renders all eleven views, including a close look at snowy firs on Monte Bregagno, on load and after each server restart, starting with the requested view. A check mark appears after the server confirms each image and profile. Use **Capture all** to repeat the batch, or select a view to capture it individually. Leave the page open between builds. Each view replaces its own JPEG and JSON report in `forest-captures/`. This directory stays outside the served files and is ignored by Git. Anyone using the preview on the trusted LAN can replace these captures. Starting `python3 server.py` directly leaves the receiver off unless `FOREST_CAPTURE=1` is set.
+
+The report separates renderer setup, frame submission, completion including a one-pixel readback, and JPEG encoding. Counts cover all passes. Warm frames advance the clock by half a second each to refresh reflections. The preview takes five samples, or one if the first frame exceeds five seconds. Compare results at the same resolution and on the same hardware. The readback forces synchronization, so these timings include overhead beyond normal gameplay.
+
 ## Town survey
 
 Browse the [Building index](http://localhost:9341/buildings.html) to find existing models by name, town, type or source file. Select a thumbnail to rotate the model, check its dimensions or save a PNG.

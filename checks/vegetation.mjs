@@ -53,6 +53,47 @@ try{
       return {speed,bend:bend/count,sway:sway/count}
     })
   })
+  // View one fir side-on in both detail levels. Compare the same lower
+  // branches above and below the snowline, with haze and wind held fixed.
+  const firs=await page.evaluate(async()=>{
+    const T=await import('/node_modules/three/build/three.module.js')
+    const {forestRenderer,forestDetailLayer}=await import('/src/forest.js')
+    const {vegetationWind}=await import('/src/vegetation.js')
+    const {hillsideMaterial}=await import('/src/landscape.js')
+    const renderer=new T.WebGLRenderer({alpha:true})
+    renderer.setSize(100,200)
+    const scene=new T.Scene(),camera=new T.OrthographicCamera(-5,5,10,-10,1,1500)
+    camera.layers.enable(forestDetailLayer)
+    const light={...vegetationWind().uniforms,forestZoom:{value:1},winter:{value:1},
+      daylight:{value:1},snowline:{value:0},sunDir:{value:new T.Vector3(0,.8,.6)},
+      seasonTint:{value:new T.Vector3(1,1,1)},hazeScale:{value:0}}
+    const forest=forestRenderer(scene,light,hillsideMaterial(light).uniforms.grain.value)
+    const tile=forest({x:0,n:0,mesh:{},woods:{
+      scatter(g,f,plant,distant){if(!distant)plant(0,0,1000,20,true)}
+    }})
+    function lowerBranches(snowline){
+      light.snowline.value=snowline
+      renderer.render(scene,camera)
+      const gl=renderer.getContext(),pixels=new Uint8Array(100*30*4)
+      gl.readPixels(0,50,100,30,gl.RGBA,gl.UNSIGNED_BYTE,pixels)
+      let bright=0,visible=0
+      for(let i=0;i<pixels.length;i+=4)if(pixels[i+3]){
+        visible++
+        if(pixels[i]>150)bright++
+      }
+      return bright/visible
+    }
+    return [100,800].map(distance=>{
+      camera.position.set(0,1010,distance)
+      tile.update({position:camera.position,zoom:1})
+      return {distance,bare:lowerBranches(1400),light:lowerBranches(995),heavy:lowerBranches(750)}
+    })
+  })
+  console.table(firs)
+  for(const fir of firs){
+    assert.equal(fir.bare,0)
+    assert(fir.light>.1&&fir.heavy>fir.light&&fir.heavy<1)
+  }
   assert.deepEqual(errors,[])
   console.table(motion)
   const [calm,light,strong,reverse]=motion

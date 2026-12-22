@@ -25,6 +25,8 @@ DIST = ROOT / 'dist'
 TYPES = {'.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html',
          '.woff': 'font/woff', '.woff2': 'font/woff2'}
 ROOMS = {}
+CAPTURE_SESSION = secrets.token_hex(12) if os.getenv('FOREST_CAPTURE') == '1' else None
+VIEWS = {'alpine', 'boughs', 'snow', 'ridge', 'layers', 'moon', 'near', 'aerial', 'zoom', 'autumn', 'winter'}
 SCHEME = 'https' if os.getenv('TLS_CERT') or os.getenv('TLS_KEY') else 'http'
 FULL = 'This room is full. Six players can share a flight.'
 
@@ -36,7 +38,7 @@ def local(address):
 def request(conn, req):
     if not all(local(a[0]) for a in (conn.local_address, conn.remote_address)):
         return conn.respond(HTTPStatus.FORBIDDEN, 'Private LAN only.')
-    if req.path == '/signal':
+    if req.path == '/signal' or (CAPTURE_SESSION and req.path == '/forest-capture'):
         if req.headers.get_all('Origin') != [SCHEME + '://' + req.headers.get('Host', '')]:
             return conn.respond(HTTPStatus.FORBIDDEN, 'Origin mismatch.')
         return None
@@ -117,7 +119,38 @@ def register(msg):
     return room, guest
 
 
+async def capture(ws):
+    """Receive a bounded JPEG and frame report, outside the served directory."""
+    await ws.send(json.dumps({'session': CAPTURE_SESSION}))
+    folder = ROOT / 'forest-captures'
+    try:
+        async for header in ws:
+            if not isinstance(header, str) or len(header) > 8192:
+                break
+            message = json.loads(header)
+            report, size = message['report'], message['size']
+            key = report['key']
+            if key not in VIEWS or not isinstance(size, int) or not 0 < size <= 4_000_000:
+                break
+            image = bytearray()
+            while len(image) < size:
+                chunk = await asyncio.wait_for(ws.recv(), timeout=10)
+                if not isinstance(chunk, bytes) or not chunk or len(image) + len(chunk) > size:
+                    return
+                image.extend(chunk)
+            if not image.startswith(b'\xff\xd8\xff') or not image.endswith(b'\xff\xd9'):
+                break
+            folder.mkdir(exist_ok=True)
+            (folder / (key + '.jpg')).write_bytes(image)
+            (folder / (key + '.json')).write_text(json.dumps(report, indent=2) + '\n')
+            await ws.send(json.dumps({'saved': key}))
+    except (ConnectionClosed, asyncio.TimeoutError, ValueError, KeyError, TypeError):
+        return
+
+
 async def signal(ws):
+    if CAPTURE_SESSION and ws.request.path == '/forest-capture':
+        return await capture(ws)
     peer = None
     try:
         async for raw in ws:
@@ -174,6 +207,8 @@ async def main():
                      ssl=context, process_request=request, max_size=65536) as server:
         port = server.sockets[0].getsockname()[1]
         print(f'Zeppelin is available at {SCHEME}://localhost:{port}/', flush=True)
+        if CAPTURE_SESSION:
+            print(f'Forest preview: {SCHEME}://localhost:{port}/forest.html', flush=True)
         addresses = set()
         try:
             addresses.update(socket.gethostbyname_ex(socket.gethostname())[2])
