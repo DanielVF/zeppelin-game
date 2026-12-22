@@ -2,6 +2,7 @@
 import asyncio
 import json
 import os
+import re
 import secrets
 import socket
 import ssl
@@ -43,9 +44,19 @@ def request(conn, req):
     file = (DIST / ('index.html' if path == '/' else path.lstrip('/'))).resolve()
     if DIST not in file.parents or not file.is_file():
         return conn.respond(HTTPStatus.NOT_FOUND, 'Missing file.')
-    data = file.read_bytes()
+    asset = file
+    encodings = ','.join(req.headers.get_all('Accept-Encoding'))
+    gzip = re.search(r'(?:^|,)\s*gzip\s*(?:;\s*q=(\d+(?:\.\d*)?)\s*)?(?:,|$)', encodings, re.I)
+    if file.suffix in ('.js', '.css') and gzip and float(gzip.group(1) or 1) > 0:
+        compressed = file.with_name(file.name + '.gz')
+        if compressed.is_file():
+            asset = compressed
+    data = asset.read_bytes()
     headers = Headers({'Content-Type': TYPES.get(file.suffix, 'application/octet-stream'),
                        'Content-Length': str(len(data)), 'Connection': 'close'})
+    headers['Vary'] = 'Accept-Encoding'
+    if asset != file:
+        headers['Content-Encoding'] = 'gzip'
     return Response(200, 'OK', headers, data)
 
 

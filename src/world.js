@@ -601,7 +601,8 @@ export function createWorld(canvas,{preview=false,placeGlasses,bindPicker}={}) {
     camera.updateProjectionMatrix()
     const detail=detailView(camera,view.binoculars)
     villages(time,north,state.mission,air,detail,weatherKey)
-    people(state,air,detail,camera,height,preview?view.visit??0:undefined)
+    const loadingPeople=people(state,air,detail,camera,height,preview?view.visit??0:undefined)
+    if(loadingPeople)previousFrame=undefined
     birds(state,air)
     vegetation.update(camera.position,state,air,weatherKey)
     smoke.update(time,state.mission,air,camera.position,state.worldTime,detail)

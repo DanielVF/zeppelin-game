@@ -1,3 +1,4 @@
+import {cabBottomDown} from '../src/cab.js'
 import {fly} from '../checks/pilot.js'
 import {dock} from '../src/terrain.js'
 import test from 'node:test'
@@ -42,7 +43,7 @@ test('terrain contact ends the sortie',()=>{
  assert.equal(s.end,'Ground contact')
 })
 test('only the pier accepts ropes at 25 m, and backing too fast blocks recovery',()=>{
- const s={...start(),east:dock.east-200,north:dock.north,alt:25,height:25,speed:0,throttle:[0,0,0,0]}
+ const s={...start(),east:dock.east-200,north:dock.north,alt:25+cabBottomDown,height:25,speed:0,throttle:[0,0,0,0]}
  run(s,4)
  assert.equal(s.inZone,false)
  s.east=dock.east
@@ -84,7 +85,7 @@ test('individual opposing engines consume fuel and produce yaw',()=>{
 
 test('rope catch follows the front gondola across the west edge of the pier',()=>{
  const s={...start(),east:dock.east-dock.halfWidth-15,north:dock.north,
-   heading:90,target:90,alt:25,height:25,speed:0,throttle:[0,0,0,0]}
+   heading:90,target:90,alt:25+cabBottomDown,height:25,speed:0,throttle:[0,0,0,0]}
  run(s,4)
  assert.ok(s.east<dock.east-dock.halfWidth)
  assert.ok(s.inZone && s.stable>=3)

@@ -102,7 +102,7 @@ The three built-in presets below retain their objectives. Choose one at the top 
 
 ### Finding your way around the lake
 
-Presets 01 and 02 depart over the water at **Argegno**. Preset 03 begins beside **Lomazzo** station. The 80 × 80 km map uses a 50 m elevation grid. The altimeter and chart use Lake Como as zero. Town sizes reflect selected 1910–1911 population figures. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) via OpenFreeMap. See the bundled map data and credits for sources.
+Presets 01 and 02 depart over the water at **Argegno**. Preset 03 begins beside **Lomazzo** station. The 80 × 80 km map uses a 50 m elevation grid. The altimeter measures from the centre of the front cab’s underside, accounting for pitch and roll. Altitude orders and sandbox starts use the same point. The altimeter and chart use Lake Como as zero. Town sizes reflect selected 1910–1911 population figures. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) via OpenFreeMap. See the bundled map data and credits for sources.
 
 At Navigation, use **Fit lake** to see Lake Como, scroll to zoom around the pointer and drag to pan. Plot a waypoint to check the terrain there. A shared course gives a straight bearing. Check for intervening ridges. The preset card shows direct distance, which can be substantially shorter than the path over water.
 

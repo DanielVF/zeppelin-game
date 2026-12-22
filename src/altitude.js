@@ -1,3 +1,4 @@
+import {cabAltitude} from './cab.js'
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 
@@ -302,9 +303,10 @@ export function createAltitude(mount){
    lamp.position.set(x,-28,239);if(!mount)panel.add(lamp)
  }
  function update(s){
-   const factor=s.alt>400?1000:100
+   const height=cabAltitude(s)
+   const factor=height>400?1000:100
    units('×'+factor+' m')
-   altitude.rotation.z=(135-270*clamp(s.alt/(4*factor),1))*rad
+   altitude.rotation.z=(135-270*clamp(height/(4*factor),1))*rad
    speed.rotation.z=(135-270*Math.min(Math.abs(s.speed)*3.6/120,1))*rad
    rate.rotation.z=rateAngle(s.vz)-90*rad
    bubble.rotation.z=clamp(s.pitch,15)/30
@@ -318,7 +320,8 @@ export function createAltitude(mount){
    })
    valves.forEach((v,i)=>v.position.y=-716+Math.max(0,1-s.gas[i]/135)*57)
    total(String(fore+aft).split('').join(' ')+' kg')
-   metres(String(Math.round(s.alt)).padStart(4,'0'))
+   const reading=Math.round(height)
+   metres(reading<0?String(reading):String(reading).padStart(4,'0'))
  }
  if(mount){
    panel.position.set(-750,475,0)

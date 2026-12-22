@@ -1,3 +1,4 @@
+import {cabAltitude} from './cab.js'
 import {engineBound,axisNames} from './flightControls.js'
 import {gamepadControls} from './gamepad.js'
 import {campaign} from './campaign.js'
@@ -208,7 +209,8 @@ function update(){
  text('#localDate',air.date+' · '+air.clock+' · '+(s.worldStart===null?'Live':'Custom'))
  text('#elapsed',[s.time/3600,s.time/60%60,s.time%60].map(x=>pad(x)).join(':'))
  text('#count',crew.length+' / 6')
- text('#s0',Math.round(s.speed*3.6));text('#s1',Math.round(s.alt));text('#s2',deg(s.heading));text('#s3',Math.ceil(s.fuel/18))
+ const altitude=cabAltitude(s)
+ text('#s0',Math.round(s.speed*3.6));text('#s1',Math.round(altitude));text('#s2',deg(s.heading));text('#s3',Math.ceil(s.fuel/18))
  $('#dial').setAttribute('transform','rotate('+(-s.heading)+' 72 72)')
  if(s.wind){
    const {east,north}=s.wind
@@ -254,7 +256,7 @@ function update(){
    text('#angle',wheelAngle(s).toFixed(1)+'°')
    text('#captainMode',s.freePitch?'Kapitän · Aus':'Kapitän · Ein · '+Math.round(s.height)+' m')
    $('#captainMode').setAttribute('aria-pressed',String(!s.freePitch))
-   text('#readings',Math.round(s.alt)+' m · '+s.vz.toFixed(1)+' m/s · '+s.gas.reduce((a,b)=>a+b,0).toFixed(1)+' kg H₂')
+   text('#readings',Math.round(altitude)+' m · '+s.vz.toFixed(1)+' m/s · '+s.gas.reduce((a,b)=>a+b,0).toFixed(1)+' kg H₂')
    const locked=!owns()||s.paused||!!s.end||s.mooring!==null
    for(const button of controls.querySelectorAll('button')){
      const id=button.dataset.panel
@@ -291,7 +293,7 @@ function update(){
   $('#pause').title=s.paused?'Resume flight (P)':'Pause flight (P)'
  }
  $('#notice').classList.toggle('moored',s.mooring!==null)
- const notice=mode==='guest'&&!net.connected?status:s.end|| (s.mooring!==null?'Lowering ropes…':desk.ropeProgress(performance.now())?desk.receipt:s.paused?'Flight paused':s.alt<20?'Low altitude':'')
+ const notice=mode==='guest'&&!net.connected?status:s.end|| (s.mooring!==null?'Lowering ropes…':desk.ropeProgress(performance.now())?desk.receipt:s.paused?'Flight paused':altitude<20?'Low altitude':'')
  if($('#notice').dataset.msg!==notice){
   $('#notice').dataset.msg=notice;$('#notice').hidden=!notice
   $('#notice').innerHTML=escape(notice)
@@ -310,7 +312,7 @@ function update(){
    if(roster.innerHTML!==html)roster.innerHTML=html
  }
  if($('#arrival')){
-   text('#arrival',!s.inZone?'Bring the front gondola over the striped pier · '+Math.round(range)+' m · '+bearing:s.alt<15||s.alt>45?'Hold 15–45 m over the dock':s.groundSpeed>=2.22?'Slow below 8 km/h over ground':Math.abs(s.vz)>=.5?'Steady vertical speed below 0.5 m/s':s.stable<3?'Hold steady for 3 seconds':'Ready to lower ropes')
+   text('#arrival',!s.inZone?'Bring the front gondola over the striped pier · '+Math.round(range)+' m · '+bearing:altitude<15||altitude>45?'Hold 15–45 m over the dock':s.groundSpeed>=2.22?'Slow below 8 km/h over ground':Math.abs(s.vz)>=.5?'Steady vertical speed below 0.5 m/s':s.stable<3?'Hold steady for 3 seconds':'Ready to lower ropes')
    $('#deliver').disabled=s.stable<3
  }
 }

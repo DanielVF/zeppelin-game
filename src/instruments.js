@@ -1,3 +1,4 @@
+import {cabAltitude} from './cab.js'
 import './navigation.css'
 
 const series=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join('')
@@ -134,7 +135,7 @@ export function instruments(element,view,choose,show){
    minutes.setAttribute('transform',`rotate(${t%3600/10})`)
    seconds.setAttribute('transform',`rotate(${t%60*6})`)
    gauges.forEach((g,i)=>{
-    const v=Math.round(i?state.alt:state.speed*3.6)
+    const v=Math.round(i?cabAltitude(state):state.speed*3.6)
     g.querySelector('.value').textContent=v
     g.querySelector('.needle').setAttribute('transform','rotate('+(270*Math.min(1,Math.max(0,v/(i?3000:150)))-135)+')')
    })

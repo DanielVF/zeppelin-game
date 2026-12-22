@@ -1,3 +1,4 @@
+import {cabAltitude} from './cab.js'
 // SI units, body axes forward / starboard / down. Cockpit angles in degrees.
 const rad=Math.PI/180
 const {sin,cos,abs,hypot,min,max,exp}=Math
@@ -83,7 +84,7 @@ export function advance(s,dt,axes,air,engines){
  // Bounded servos. The assistants can move the hinges only.
  const error=wrap(s.target-s.heading+180)-180
  const steer=limit(error*1.48,27)-3*s.rate
- const climb=limit((s.height-s.alt)*.075,3)
+ const climb=limit((s.height-cabAltitude(s))*.075,3)
  const trim=thrust.reduce((a,b)=>a+b,0)*.000047
  const plane=2.1*(climb*3.2-s.pitch)+3*(climb-s.vz)-4*s.pitchRate-trim
  // Ease automatic corrections into the existing hinge rate limit. Manual

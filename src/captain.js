@@ -1,3 +1,4 @@
+import {cabAltitude} from './cab.js'
 import {Check,X,createElement} from 'lucide'
 import './captain.css'
 import {engineBound} from './flightControls.js'
@@ -5,7 +6,7 @@ import {engineBound} from './flightControls.js'
 const gauges=[
  ['Speed','km/h','speed',0,120,s=>s.speed*3.6,s=>s.speedTarget],
  ['Direction','°','order',0,360,s=>s.heading,s=>s.freeHelm?null:s.target],
- ['Altitude','m','course',20,3000,s=>s.alt,s=>s.bindings?.elevator?null:s.height]
+ ['Altitude','m','course',20,3000,cabAltitude,s=>s.bindings?.elevator?null:s.height]
 ]
 const degrees=x=>String((Math.round(x)%360+360)%360).padStart(3,'0')+'°'
 const icon=s=>createElement(s,{class:'lucide'}).outerHTML

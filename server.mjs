@@ -42,12 +42,23 @@ server.on('request', async (request, response) => {
       response.writeHead(403).end();
       return;
     }
-    const info = await stat(filename);
+    let info = await stat(filename);
     if (!info.isFile()) {
       response.writeHead(404).end();
       return;
     }
+    let asset = filename;
+    const gzip = /(?:^|,)\s*gzip\s*(?:;\s*q=(\d+(?:\.\d*)?)\s*)?(?:,|$)/i.exec(request.headers['accept-encoding']);
+    if (/\.(js|css)$/.test(filename) && gzip && Number(gzip[1] ?? 1) > 0) {
+      const compressed = await stat(filename + '.gz').catch(() => null);
+      if (compressed?.isFile()) {
+        asset += '.gz';
+        info = compressed;
+        response.setHeader('Content-Encoding', 'gzip');
+      }
+    }
     response.writeHead(200, {
+      'Vary': 'Accept-Encoding',
       'Content-Type': contentTypes[extname(filename)] ?? 'application/octet-stream',
       'Content-Length': info.size,
     });
@@ -55,7 +66,7 @@ server.on('request', async (request, response) => {
       response.end();
       return;
     }
-    const stream = createReadStream(filename);
+    const stream = createReadStream(asset);
     stream.on('error', () => response.destroy());
     response.on('close', () => stream.destroy());
     stream.pipe(response);

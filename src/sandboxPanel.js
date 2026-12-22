@@ -1,3 +1,4 @@
+import {cabAltitude} from './cab.js'
 import {landmarks,home,region} from './terrain.js'
 import {conditions,periods,preset,seasons} from './conditions.js'
 import {presets,scenario} from './weather.js'
@@ -76,7 +77,7 @@ export function sandboxPanel(state,modal,launch,briefing,editWeather){
    sky.options[0].textContent=library.value?'Saved weather':'Current'
    clearance(true)
  }
- const current={start:{east:state.east,north:state.north,alt:state.alt,heading:state.heading%360,speed:Math.max(0,state.speedTarget??state.speed*3.6)},clock:state.worldStart===null?null:state.worldTime,weather:state.weather}
+ const current={start:{east:state.east,north:state.north,alt:cabAltitude(state),heading:state.heading%360,speed:Math.max(0,state.speedTarget??state.speed*3.6)},clock:state.worldStart===null?null:state.worldTime,weather:state.weather}
  current.start.heading=Math.round(current.start.heading)%360
  fill(current)
  place.onchange=()=>{

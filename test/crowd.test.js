@@ -83,8 +83,10 @@ test('flight time drives the crowd off camera and binoculars reveal it',async()=
   const air={darkness:0},detail={inFrame:()=>false}
   camera.position.set(nesso.east,10,1200-nesso.north)
   draw(state,air,detail,camera,1080)
-  state.time=65
-  draw(state,air,detail,camera,1080)
+  for(let i=1;i<=325;i++){
+    state.time=i/5
+    draw(state,air,detail,camera,1080)
+  }
   assert.equal(scene.children.length,0)
   detail.inFrame=()=>true
   camera.zoom=8
@@ -137,4 +139,20 @@ test('hillside street surfaces clear terrain and building terraces',async()=>{
         z>h.z-h.depth/2-3&&z<h.z+h.depth/2+.5))
     }
   }
+})
+
+test('binoculars bring in one new crowd per frame, nearest first',async()=>{
+  const {Scene,PerspectiveCamera}=await import('three')
+  const {addPeople}=await import('../src/towns/people.js')
+  const scene=new Scene(),camera=new PerspectiveCamera(57,1,1,49000)
+  const draw=addPeople(scene)
+  const state={east:nesso.east,north:nesso.north,alt:40,time:900}
+  camera.position.set(state.east,40,-state.north)
+  camera.zoom=20
+  camera.updateProjectionMatrix()
+  const frame=()=>draw(state,{darkness:0},{inFrame:()=>true},camera,1080)
+  assert.equal(frame(),true)
+  assert.deepEqual(scene.children.map(m=>m.name),['Nesso pedestrians'])
+  frame()
+  assert.equal(scene.children.length,2)
 })

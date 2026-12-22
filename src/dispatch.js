@@ -1,3 +1,4 @@
+import {cabAltitude} from './cab.js'
 import settlements from './settlements.js'
 import {conditions,preset} from './conditions.js'
 import {observer,moonAt} from './astronomy.js'
@@ -29,7 +30,7 @@ export function transfer(m,s,ground){
  const town=m.status==='aboard'?m.to:m.from
  const port=ports.find(p=>p[0]===town)
  const range=distance(port,['',s.east,s.north])
- const height=s.alt-ground
+ const height=cabAltitude(s)-ground
  const speed=(s.groundSpeed??Math.abs(s.speed))*3.6
  if(s.end)return 'Flight ended'
  if(range>.5)return town+' · '+range.toFixed(2)+' km away · approach within 500 m'

@@ -1,6 +1,6 @@
+import {frontGondola,cabBase} from './cab.js'
 import {population} from './towns/population.js'
 import {windSignals} from './windSignals.js'
-import {windAir} from './weather.js'
 import {sailWake} from './sailWake.js'
 import {Assembly} from './assembly.js'
 import {plans} from './towns/plans.js'
@@ -20,7 +20,6 @@ import centralEstates from './towns/estates-central-details.js'
 import eastEstates from './towns/estates-east-details.js'
 import bellagioEstates from './towns/estates-bellagio-details.js'
 import westEstates from './towns/estates-west-details.js'
-import {frontGondola} from './simulation.js'
 import {windAt,sailStep} from './wind.js'
 import * as T from 'three'
 import { terrainHeight, waterLevel, mandello, sights, dock, havens, destination } from './terrain.js'
@@ -127,7 +126,7 @@ function empennage(b,g){
 
 function cockpit(b,z,length,y){
   b.box(ink,0,y,z,4.55,3.55,length)
-  b.box(steel,0,y-1.38,z,4,1.7,length-.6)
+  b.box(steel,0,y-cabBase.down,z,4,cabBase.height,length-.6)
   b.box(brass,0,y-.32,z,4.7,.24,length+.25)
   b.box(brass,0,y+1.8,z,4.7,.2,length+.3)
   for(const side of [-1,1]) {
@@ -523,7 +522,7 @@ function townLights(scene){
 }
 
 export function addVillages(scene,water,material,smoke,light){
-  const fleet=[],sites=[]
+  const sites=[]
   for(const h of [mandello,...havens])for(const dz of [-44,44]){
     sites.push({east:h.east+h.side*(h.halfWidth+3),north:h.north+dz,alt:24,
       length:12,kind:'station',diversion:h!==dock&&h!==mandello})
@@ -531,6 +530,18 @@ export function addVillages(scene,water,material,smoke,light){
   buildSettlements(scene,null,material,smoke,sites)
   const signals=windSignals(scene,sites,light)
   const illuminate=townLights(scene)
+  const moveFleet=addFleet(scene,water,smoke)
+  const update=(time=0,viewer=0,mission=1,air,detail,weatherKey)=>{
+    illuminate(air,detail?.zoom??1)
+    if(detail)signals(time,detail,mission,air,weatherKey)
+    moveFleet(time,viewer,mission,air,detail)
+  }
+  update()
+  return update
+}
+
+export function addFleet(scene,water,smoke){
+  const fleet=[]
   // Short stretches of deep water, clear of the new piers.
   for(const center of [[-5800,-1700],[-5450,-6600],[-9700,-11400],[3270,7150],[5550,900],[6100,-2350]]){
     const [east,north]=center
@@ -566,47 +577,49 @@ export function addVillages(scene,water,material,smoke,light){
       const wake=sailWake(water)
       const sails=rig(m,k%2?red:steel)
       const initial={east:x,north:n,heading:dir<0?Math.PI:0,speed:0,boom:0,heel:0,fill:0,tack:k%2?1:-1,dir}
-      let b={...initial},tick=0,origin
-      // Integrate on the shared clock so a late joiner sees the same tacks.
-      function advance(state,time,dt,mission,air){
+      let b={...initial},last,origin,sampleTime
+      let wind
+      function advance(state,dt){
         if(Math.abs(state.north-n)>480)state.dir=state.north>n?-1:1
         const ahead=state.north+state.dir*110
         const course=Math.atan2(x-state.east,ahead-state.north)
         const offset=(state.east-x)*state.dir
-        sailStep(state,windAt(state.east,state.north,10,time,mission,air),course,offset,dt)
+        sailStep(state,wind,course,offset,dt)
       }
       fleet.push((t,viewer,mission,air,detail)=>{
         m.visible=Math.abs(viewer-n)<3600||
           (detail?.zoom>1&&detail.inFrame(x,n,10,650))
-        wake.mesh.visible=m.visible
+        wake.mesh.visible=false
         if(!m.visible)return
         const start=air?air.second-Math.floor(t):0
-        if(t<tick/2||origin===undefined||Math.abs(origin-start)>2){
-          b={...initial};tick=0;origin=start
+        // Freeze distant boats. Never reconstruct wind or wakes for missed time.
+        if(last===undefined||t<last||Math.abs(origin-start)>2){
+          b={...initial}
+          origin=start
+          last=undefined
+        }
+        if(last===undefined||t-last>1){
           wake.reset()
+          sampleTime=t
+          wind=undefined
+          last=t
         }
-        while(tick+1<=t*2){
-          const weather=air&&windAir({worldTime:(origin+tick/2)*1000,worldStart:origin*1000,
-            time:tick/2,mission,weather:air.profile})
-          advance(b,tick/2,.5,mission,weather)
-          tick++
-          if(t-tick/2<wake.duration)wake.sample(b,tick/2)
+        if(!wind||t-sampleTime>=.5)wind=windAt(b.east,b.north,10,t,mission,air)
+        advance(b,t-last)
+        last=t
+        if(t-sampleTime>=.5){
+          wake.sample(b,t)
+          sampleTime=t
         }
-        const now={...b}
-        advance(now,tick/2,t-tick/2,mission,air)
-        m.visible=waterLevel(now.east,now.north)===0
-        m.position.set(now.east,.12*Math.sin(1.5*t+n),-now.north)
-        m.rotation.set(.012*Math.sin(t+n),-now.heading,-now.heel+.018*Math.cos(t+n),'YXZ')
-        sails(now,t)
-        wake.draw(now,t,m.visible)
+        m.visible=waterLevel(b.east,b.north)===0
+        m.position.set(b.east,.12*Math.sin(1.5*t+n),-b.north)
+        m.rotation.set(.012*Math.sin(t+n),-b.heading,-b.heel+.018*Math.cos(t+n),'YXZ')
+        sails(b,t)
+        wake.draw(b,t,m.visible)
       })
     }
   }
-  const update=(time=0,viewer=0,mission=1,air,detail,weatherKey)=>{
-    illuminate(air,detail?.zoom??1)
-    if(detail)signals(time,detail,mission,air,weatherKey)
-    fleet.forEach(move=>move(time,viewer,mission,air,detail))
+  return (time,viewer,mission,air,detail)=>{
+    for(const move of fleet)move(time,viewer,mission,air,detail)
   }
-  update()
-  return update
 }

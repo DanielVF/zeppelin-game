@@ -1,8 +1,10 @@
 import * as T from 'three'
 import {column} from '../weather.js'
-import {localPoint} from './plans.js'
+import {localPoint,worldPoint} from './plans.js'
 import {population} from './population.js'
 import {makeCrowd} from './crowd.js'
+
+const colors=new Map()
 
 // Batch identical shapes across every visible resident, including moving limbs.
 function figures(scene,plan,capacity){
@@ -25,14 +27,15 @@ function figures(scene,plan,capacity){
   const round=batch(new T.CylinderGeometry(.5,.5,1,8),2)
   const skirt=batch(new T.CylinderGeometry(.29,.5,1,7),1)
   const head=batch(new T.IcosahedronGeometry(.56),1)
-  const body=new T.Object3D(),limb=new T.Object3D(),matrix=new T.Matrix4(),tint=new T.Color()
+  const body=new T.Object3D(),limb=new T.Object3D(),matrix=new T.Matrix4()
   function part(mesh,c,x,y,z,w,h,d,angle=0,tilt=0){
     limb.position.set(x,y,z)
     limb.scale.set(w,h,d)
     limb.rotation.set(angle,0,tilt)
     limb.updateMatrix()
     mesh.setMatrixAt(mesh.count,matrix.multiplyMatrices(body.matrix,limb.matrix))
-    mesh.setColorAt(mesh.count++,tint.set(c))
+    if(!colors.has(c))colors.set(c,new T.Color(c))
+    mesh.setColorAt(mesh.count++,colors.get(c))
   }
   function draw(p,time,pixels,ship){
     const h=p.height,phase=time*(3.4+p.phase*.22)+p.phase
@@ -73,12 +76,18 @@ function figures(scene,plan,capacity){
       if(pixels>12)part(box,p.skin,sign*.177+dx*.35,.732-dy*.35,-dz*.35,.09,.092,.09)
     }
   }
-  return {root,render(people,time,pixels,ship){
+  return {root,render(people,time,pixels,ship,detail){
     for(const mesh of batches)mesh.count=0
-    for(const p of people)if(p.mode!=='inside')draw(p,time,pixels*p.height,ship)
+    for(const p of people)if(p.mode!=='inside'){
+      const {east,north}=worldPoint(plan,p.x,p.z)
+      if(detail.inFrame(east,north,p.y+1,2))draw(p,time,pixels*p.height,ship)
+    }
     for(const mesh of batches)if(mesh.count){
-      mesh.instanceMatrix.needsUpdate=true
-      mesh.instanceColor.needsUpdate=true
+      for(const attribute of [mesh.instanceMatrix,mesh.instanceColor]){
+        attribute.clearUpdateRanges()
+        attribute.addUpdateRange(0,mesh.count*attribute.itemSize)
+        attribute.needsUpdate=true
+      }
     }
   }}
 }
@@ -88,6 +97,7 @@ export function addPeople(scene){
   return (state,air,detail,camera,height,previewSeconds)=>{
     const time=previewSeconds??state.time
     const focal=height*camera.projectionMatrix.elements[5]/2
+    const active=[]
     for(const town of towns){
       const {plan,crowd,centre}=town
       if(town.models)town.models.root.visible=false
@@ -101,20 +111,38 @@ export function addPeople(scene){
         town.sim=null
         continue
       }
+      active.push({town,visible,pixels,range})
+    }
+    // Give visible towns priority. Survey stills need every model immediately.
+    active.sort((a,b)=>b.visible-a.visible||a.range-b.range)
+    let budget=previewSeconds==null?1:Infinity,pending=false
+    for(const {town,visible,pixels} of active){
+      const {plan,crowd}=town
+      const reset=!town.sim||time<town.time||time-town.time>120
+      if(reset||(visible&&!town.models)){
+        if(!budget){
+          pending=true
+          continue
+        }
+        budget--
+      }
+      if(!visible&&!reset&&time-town.time<.1)continue
       const ship={...localPoint(plan,state.east,state.north),y:state.alt}
-      if(!town.sim||time<town.time||time-town.time>120){
+      if(reset){
         town.sim=makeCrowd(crowd,plan.seed)
         town.time=previewSeconds==null?time:Math.max(0,time-90)
       }
       const rain=Math.max(0,...(air.layers??[]).filter(l=>l.kind==='rain')
         .map(l=>column(l,plan.east,plan.north)?.density??0))
       const activity=(1-.8*air.darkness)*(1-.7*rain)
-      town.sim.advance(time-town.time,ship,activity)
+      const elapsed=time-town.time
+      town.sim.advance(previewSeconds==null?Math.min(.25,elapsed):elapsed,ship,activity)
       town.time=time
       if(!visible)continue
       town.models??=figures(scene,plan,town.sim.people.length)
       town.models.root.visible=true
-      town.models.render(town.sim.people,time,pixels,ship)
+      town.models.render(town.sim.people,time,pixels,ship,detail)
     }
+    return pending
   }
 }

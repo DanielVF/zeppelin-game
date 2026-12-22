@@ -1,3 +1,4 @@
+import {frontGondola,cabAltitude,cabBottomDown} from './cab.js'
 import {engineBound} from './flightControls.js'
 import {freeFlight} from './sandbox.js'
 import {raceDuration,raceStation} from './railways.js'
@@ -19,7 +20,7 @@ function bodyAxes(s){
  return {forward,right,down}
 }
 
-export const frontGondola={forward:34,down:14,length:18}
+export {frontGondola}
 export function gondolaPosition(s){
  const {forward,down}=bodyAxes(s)
  const offset=i=>frontGondola.forward*forward[i]+frontGondola.down*down[i]
@@ -60,7 +61,7 @@ export function start(mission=1,route=0,spawn=freeFlight) {
  const [east,north]=free?[spawn.east,spawn.north]:departure(mission)
  const plan=free?{target:spawn.heading,height:spawn.alt}:
    mission===2?routes[route]:mission===3?{target:13,height:400}:{target:171,height:200}
- const alt=mission===3?raceStation.h+90:plan.height
+ const alt=(mission===3?raceStation.h+90:plan.height)+cabBottomDown
  return {mission,route,...(free?{spawn}:{}),weather:mission===3?scenario('spring'):null,
    worldStart:mission===3?Date.UTC(2026,4,15,11):null,divert:false,cargo:mission===2?60:0,drift:null,corrected:false,hot:false,
    east,north,alt,heading:plan.target,pitch:0,roll:0,time:0,speed:free?spawn.speed/3.6:21,vz:0,rate:0,
@@ -102,7 +103,8 @@ export function step(s,dt,sample=windAt) {
  if(s.mission===0)return
  const dock=destination(s),gondola=gondolaPosition(s)
  s.inZone=Math.abs(gondola.east-dock.east)<=dock.halfWidth&&Math.abs(gondola.north-dock.north)<=dock.halfLength
- s.stable=s.inZone&&s.alt>=15&&s.alt<=45&&s.groundSpeed<2.22&&Math.abs(s.vz)<.5?s.stable+dt:0
+ const altitude=cabAltitude(s)
+ s.stable=s.inZone&&altitude>=15&&altitude<=45&&s.groundSpeed<2.22&&Math.abs(s.vz)<.5?s.stable+dt:0
 }
 export function operate(s,k,c,bindings={}) {
  const v=c.value

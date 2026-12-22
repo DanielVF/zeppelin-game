@@ -1,4 +1,5 @@
 // Run with node checks/wind-audit.mjs. Fixed Rome dates, clear sky, no UI.
+import {cabAltitude} from '../src/cab.js'
 import {start,step,hullWind} from '../src/simulation.js'
 import {tracks,terrainHeight,waterLevel} from '../src/terrain.js'
 import {conditions} from '../src/conditions.js'
@@ -55,7 +56,7 @@ function departure(clock,sample=windAt){
   s.worldTime=clock+Math.round(s.time*1000)
   step(s,1/30,sample)
   if(s.end)throw Error(s.end)
-  altitude=Math.max(altitude,Math.abs(s.alt-s.height))
+  altitude=Math.max(altitude,Math.abs(cabAltitude(s)-s.height))
   heading=Math.max(heading,Math.abs(s.heading-s.target))
   elevator=Math.max(elevator,Math.abs(s.elevatorAngle))
  }

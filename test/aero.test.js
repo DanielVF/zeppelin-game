@@ -1,3 +1,4 @@
+import {cabAltitude} from '../src/cab.js'
 import {atmosphere} from "../src/flight.js"
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -83,7 +84,7 @@ test('balanced releases change vertical momentum without a trim command',()=>{
    return run(s,1799)
  }
  const light=drift('evenDrop'),heavy=drift('vent')
- assert.ok(light.alt>207 && heavy.alt<195)
+ assert.ok(cabAltitude(light)>207 && cabAltitude(heavy)<195)
  assert.deepEqual(light.ballast,[1090,1090])
  assert.ok(Math.abs(light.pitch)<.1 && Math.abs(heavy.pitch)<.1)
 })
