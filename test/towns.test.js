@@ -97,11 +97,24 @@ test('Como retains its ten landmarks, clear above the street blocks',()=>{
     'Porta Torre','Hotel Metropole Suisse','Hotel Barchetta','Palace Hotel','Villa Olmo']){
     const mesh=city.getObjectByName(name)
     assert.ok(mesh?.geometry.attributes.position.count>0,name)
+    const {position,uplight}=mesh.geometry.attributes
+    assert.equal(uplight.count,position.count,name)
+    assert.ok(uplight.array.some((value,i)=>i%2===1&&value===100),name)
     mesh.geometry.computeBoundingBox()
     assert.ok(Number.isFinite(mesh.geometry.boundingBox.max.y))
   }
   const dome=city.getObjectByName('Duomo di Como')
   const streets=city.getObjectByName('Città murata')
+  const {uplight,normal}=streets.geometry.attributes
+  let lit=0,walls=0
+  for(let i=0;i<normal.count;i++){
+    if(Math.abs(normal.getY(i))>.1)assert.equal(uplight.getY(i),0)
+    else {
+      walls++
+      if(uplight.getY(i)>0)lit++
+    }
+  }
+  assert.ok(lit>0&&lit<walls/2)
   streets.geometry.computeBoundingBox()
   assert.ok(dome.position.y+dome.geometry.boundingBox.max.y>streets.geometry.boundingBox.max.y)
 })

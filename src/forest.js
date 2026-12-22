@@ -109,9 +109,13 @@ function forestMaterial(light,grain,mode){
     defines:{[mode]:1},
     side:T.DoubleSide,
     vertexShader:`
+      #include <common>
+      #include <logdepthbuf_pars_vertex>
       ${foliageGLSL}
       #include <clipping_planes_pars_vertex>
       uniform float forestZoom,winter;
+      uniform sampler2D grain;
+      varying float tone;
       #ifdef SOLID
         attribute vec4 tree;
       #else
@@ -122,6 +126,8 @@ function forestMaterial(light,grain,mode){
       varying vec3 right,eye;
       #ifdef SOLID
         attribute float branch;
+        attribute vec3 spray;
+        varying vec3 tip;
       #endif
       void main(){
         #ifndef SOLID
@@ -149,7 +155,14 @@ function forestMaterial(light,grain,mode){
         #endif
         float shed=(1.-pine)*smoothstep(.22,.93,winter);
         vec3 flow=foliageFlow(root.xz);
-        float radius=size*mix(.385,.192,pine);
+        // Sample irregular groves at the root so the tint stays fixed
+        // through wind, camera rotation and the model/billboard handoff.
+        vec2 groveUV=root.xz/256.;
+        float stand=textureLod(grain,groveUV*.015,0.).r;
+        float grove=textureLod(grain,mat2(.032,.024,-.024,.032)*groveUV,0.).r;
+        tone=clamp(.5+1.45*(.33*stand+.22*grove+.45*seed-.5),0.,1.);
+        float spread=.93+.32*fract(seed*7.31);
+        float radius=size*mix(.385*spread,.192,pine);
         float bark=0.;
         #ifdef SOLID
           bark=branch;
@@ -162,7 +175,10 @@ function forestMaterial(light,grain,mode){
             shape=mix(shape,vec3(0.,.61,0.),shed);
           }
           float angle=seed*6.283;
-          shape.xz=mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*shape.xz;
+          mat2 rotation=mat2(cos(angle),sin(angle),-sin(angle),cos(angle));
+          shape.xz=rotation*shape.xz;
+          tip=spray;
+          tip.xz=rotation*tip.xz;
           local=shape;
           p=root+shape*vec3(radius,size,radius);
         #else
@@ -188,22 +204,26 @@ function forestMaterial(light,grain,mode){
         traits=vec4(pine,seed,flow.z,bark);
         vec4 mvPosition=modelViewMatrix*vec4(p,1.);
         gl_Position=projectionMatrix*mvPosition;
+        #include <logdepthbuf_vertex>
         #include <clipping_planes_vertex>
       }`,
     fragmentShader:`
+      #include <logdepthbuf_pars_fragment>
       ${atmosphere}
       #include <clipping_planes_pars_fragment>
       varying vec3 p,local,right,eye;
+      varying float tone;
+      #ifdef SOLID
+        varying vec3 tip;
+      #endif
       varying vec4 traits;
       uniform sampler2D grain;
       uniform vec3 seasonTint,tint,moonDir;
       uniform float autumn,snowline;
       void main(){
+        #include <logdepthbuf_fragment>
         #include <clipping_planes_fragment>
         float pine=traits.x,seed=traits.y;
-        vec2 q=p.xz+p.y*vec2(.43,.76);
-        float tuft=texture2D(grain,q*.0021).r;
-        float leaf=texture2D(grain,q*.0083).r;
         vec3 normal;
         float crown;
         float bark=traits.w;
@@ -214,7 +234,27 @@ function forestMaterial(light,grain,mode){
         #ifdef SOLID
           crown=local.y;
           vec3 facet=normalize(cross(dFdx(p),dFdy(p)));
+          // Project onto the dominant plane of each face to avoid
+          // stretching the grain into lines on steep sides of a crown.
+          vec3 axis=abs(facet);
+          vec2 q=axis.y>max(axis.x,axis.z)?p.xz:(axis.x>axis.z?p.zy:p.xy);
+        #else
+          // Keep the grain in the plane of the card even when viewed edge-on
+          // to one of the world axes. Offset each tree independently.
+          vec2 q=local.xy*vec2(10.,13.)+seed*411.;
+        #endif
+        float tuft=texture2D(grain,q*.0021).r;
+        float leaf=texture2D(grain,q*.0083).r;
+        #ifdef SOLID
           normal=normalize(mix(facet,vec3(local.x,(local.y-.54)*2.,local.z),.48));
+          if(pine<.5&&bark<.5){
+            // Light each branch separately and break up its outer fringe.
+            float leaves=texture2D(grain,q*.028).r;
+            normal=normalize(tip+.18*normal+vec3(0.,.54*(leaf-.5)+.34*(leaves-.5),0.));
+            float rim=abs(dot(normal,normalize(cameraPosition-p)));
+            if(rim+.38*tuft+.45*leaf+.62*leaves<.84)discard;
+            leaf+=.85*(leaves-.5);
+          }
           reach=length(local.xz);
           bough=local.xz+vec2(.7,1.3)*crown;
           upward=smoothstep(-.25,.26,facet.y);
@@ -226,7 +266,11 @@ function forestMaterial(light,grain,mode){
           float roundWidth=sqrt(max(0.,1.-y*y));
           float fir=(1.-y)*(.47+.075*sin(17.*y+seed));
           float w=mix(roundWidth,fir,pine*(1.-top));
-          w+=.19*(tuft-.5)+.12*(leaf-.5);
+          if(pine<.5){
+            float edge=.37*(tuft-.5)+.24*(leaf-.5);
+            float offset=.09*sin(8.*y+seed*41.)+.06*sin(15.*y+seed*23.);
+            w=sqrt(max(0.,.98-y*y+edge))*(1.+sign(local.x)*offset);
+          }else w+=.19*(tuft-.5)+.12*(leaf-.5);
           if(!trunk&&abs(local.x)>w)discard;
           float x=local.x/max(.01,w);
           float ny=mix(y,.28,pine*(1.-top));
@@ -246,8 +290,6 @@ function forestMaterial(light,grain,mode){
           }
           if(trunk){crown=.04;bark=1.;}
         #endif
-        float grove=.5+.22*sin(p.x*.042+p.z*.017)+.18*cos(p.z*.064);
-        float tone=clamp(.5+1.45*(.59*grove+.41*seed-.5),0.,1.);
         vec3 oak=mix(vec3(.012,.062,.034),vec3(.176,.309,.063),tone);
         vec3 fall=mix(vec3(.11,.16,.033),vec3(.59,.263,.03),smoothstep(.24,.56,tone));
         oak=mix(oak,mix(fall,vec3(.39,.068,.019),smoothstep(.55,.79,tone)),autumn);
@@ -280,6 +322,7 @@ function forestMaterial(light,grain,mode){
         }
         c=mix(c,vec3(.68,.78,.86),snow);
         c*= (.52+.64*tuft+.32*leaf)*(1.+traits.z*.36*(1.-.77*winter));
+        if(pine<.5&&bark<.5)c*=.93+.82*(tuft-.5)+.48*(leaf-.5);
         float ao=mix(smoothstep(.08,.96,crown),.92,snow*pine*.82);
         float sun=max(0.,dot(normal,sunDir));
         vec3 lit=c*(vec3(.17,.26,.36)+directColor()*(.11+1.13*sun)*smoothstep(-.04,.12,sunDir.y));
@@ -294,10 +337,12 @@ function forestMaterial(light,grain,mode){
 // The detailed models only exist within a few hundred metres. Use a
 // tapered trunk and overlapping whorls so a fir has a broken outline.
 function specimen(pine){
-  const vertices=[],branches=[]
-  function part(g,bark=0){
+  const vertices=[],branches=[],tips=[]
+  function part(g,bark=0,offsets=null){
     const a=(g.index?g.toNonIndexed():g).attributes.position
     vertices.push(...a.array)
+    if(offsets)tips.push(...offsets)
+    else for(let i=0;i<a.count;i++)tips.push(0,0,0)
     for(let i=0;i<a.count;i++)branches.push(bark)
   }
   part(new T.CylinderGeometry(.022,.08,.94,5,1,true).translate(0,.39,0),1)
@@ -305,7 +350,16 @@ function specimen(pine){
     for(let i=0;i<3;i++)part(new T.ConeGeometry(1-i*.21,.5-i*.04,7)
       .rotateY(.6*i).translate(0,.43+i*.18,0))
   }else{
-    part(new T.IcosahedronGeometry(1,1).scale(1,.4,1).translate(0,.61,0))
+    // Carry the direction from each cluster centre through vertex welding.
+    // Stagger the lower sprays along the same spiral as the bare limbs.
+    for(let i=0;i<7;i++){
+      const a=i*2.4,r=i===6?.1:.59-.042*i
+      const cluster=new T.IcosahedronGeometry(1,0).rotateY(a)
+      const offsets=cluster.attributes.position.array.slice()
+      const width=.57+.055*Math.sin(i*4)
+      part(cluster.scale(width,.22,width).translate(
+        -r*Math.cos(a),.465+.054*i,r*Math.sin(a)),0,offsets)
+    }
     for(let i=0;i<7;i++){
       const a=i*2.4
       part(new T.ConeGeometry(.049,.84-i*.046,4,1,true).translate(0,.42-i*.023,0)
@@ -314,6 +368,7 @@ function specimen(pine){
   }
   const g=new T.BufferGeometry()
   g.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
+  g.setAttribute('spray',new T.Float32BufferAttribute(tips,3))
   g.setAttribute('branch',new T.Float32BufferAttribute(branches,1))
   return mergeVertices(g)
 }

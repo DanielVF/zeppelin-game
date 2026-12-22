@@ -33,32 +33,45 @@ function town(name,angle,seed,churches,rows,trees,blocks=[],style=stone){
     style:{floors:[2,3],lotWidth:17,...style}}
 }
 
+// Reserve the parish and its approach without generating a shared church.
+// The dedicated survey view looks up the steps from the valley side.
+function intelvi(name,angle,seed,title,x,z,...rows){
+  const plan=town(name,angle,seed,[],...rows)
+  plan.parish={title,x,z}
+  plan.footprint.push([x-17,x+17,z-26,z+17])
+  const c=Math.cos(angle),s=Math.sin(angle)
+  const height=elevation(plan.east+c*x+s*z,plan.north+s*x-c*z)-198
+  const [dx,dz]=name==="Lanzo d'Intelvi"?[75,-61]:[39,-87]
+  plan.views.church=[x+dx,z+dz,height+40,x,z,height+18,1.65]
+  return plan
+}
+
 export default [
-  town('Dizzasco',2.77,112,[parish('Santi Pietro e Paolo',-14,6,29,5)],
+  intelvi('Dizzasco',2.77,112,'Santi Pietro e Paolo',-14,6,
     [[-92,-9,4], [18,9,4,15],[-54,35,6],[59,-26,1,27]],
     [[-28,-22,4],[7,-17,5],[51,34,4]]),
   // Leave a break between the clusters either side of the steep ravine.
-  town('Schignano',-.18,235,[parish('Santa Maria Assunta',10,0,32,6)],
+  intelvi('Schignano',-.18,235,'Santa Maria Assunta',10,0,
     [[-146,-26,5],[-112,-3,6,15],[-87,19,4],[-24,34,6,15],
      [48,-14,5,15],[76,10,4],[117,37,2,17],[-138,36,1,24]],
     [[-48,-24,5],[31,-19,4],[55,12,5],[100,32,4]]),
-  town('Pigra',-2.40,346,[parish('Santa Margherita',-54,-16,27,4)],
+  intelvi('Pigra',-2.40,346,'Santa Margherita',-54,-16,
     [[-29,4,6,14],[-72,26,4],[-2,31,5,15],[16,-24,2,19],[71,1,1,25]],
     [[-75,-11,5],[-28,-27,4],[60,-21,5]]),
   town('Zelbio',1.84,461,[parish('Conversione di San Paolo',24,8,26,6)],
     [[-69,-8,4,15],[-37,18,3,14],[-18,41,4],[57,-8,1,24]],
     [[0,-15,5],[51,24,4],[-52,21,5]],[],ochre),
-  town("Lanzo d'Intelvi",-1.74,534,[parish('San Siro',0,0,34,8)],
+  intelvi("Lanzo d'Intelvi",-1.74,534,'San Siro',0,0,
     [[-138,4,3,26],[-106,-34,4,19],[37,-28,4,16],[81,2,2,28],
      [13,44,4,23],[-4,-61,2,27]], [[-76,29,5],[24,-25,5],[75,22,5],[113,-27,5]],
     [[-59,-20,-5,54],[29,65,-6,32]],ochre),
   town('Pellio Intelvi',-.54,659,[parish('San Michele',-66,-23,28,7),parish('Santa Maria',75,43,24,5)],
     [[-134,-34,3],[-109,5,6,15],[-39,-21,3],[19,18,5],[9,46,3],[105,40,2,17]],
     [[-82,-15,4],[-4,25,5],[67,68,4],[117,17,5]]),
-  town("Casasco d'Intelvi",-1.78,733,[parish('San Maurizio',-9,12,27,5)],
+  intelvi("Casasco d'Intelvi",-1.78,733,'San Maurizio',-9,12,
     [[-92,-19,5,15],[-80,5,3],[24,-9,4,14],[22,15,3],[-38,42,3]],
     [[-31,27,4],[7,-16,5],[85,19,4]]),
-  town('San Fedele Intelvi',2.60,862,[parish('Sant’Antonio',-21,2,33,6)],
+  intelvi('San Fedele Intelvi',2.60,862,'Sant’Antonio Abate',-21,2,
     [[-118,19,4,18],[-102,43,5],[-60,-37,5,18],[51,-24,2,26],[76,29,3,17]],
     [[-49,-9,5],[5,-21,6],[68,3,4],[0,52,5]],[[11,55,-3,49]],ochre),
 

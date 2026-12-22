@@ -13,7 +13,35 @@ try{
   const result=await page.evaluate(async()=>{
     const T=await import('/node_modules/three/build/three.module.js')
     const {createClouds}=await import('/src/clouds.js')
-    const renderer=new T.WebGLRenderer()
+    const {flightRenderer,lake}=await import('/src/world.js')
+    const renderer=flightRenderer()
+    const gl=renderer.getContext()
+    // Hold the centre of a Pigra shutter in view while crossing depth bins.
+    // Zoom isolates depth errors from aliasing at the edges of the shutter.
+    const {buildTown}=await import('/src/towns/build.js')
+    const {plans}=await import('/src/towns/plans.js')
+    const {default:details}=await import('/src/towns/inland-details.js')
+    const blocks=buildTown(plans.get('Pigra'),details.Pigra).getObjectByName('Town blocks')
+    const houses=new T.Scene()
+    blocks.material=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
+    houses.add(blocks)
+    const target=new T.Vector3().fromArray(blocks.userData.lights)
+    const eye=new T.PerspectiveCamera(49,1,1,49000)
+    const pixel=new Uint8Array(4)
+    renderer.setSize(128,128)
+    for(const [near,distance] of [[1,300],[1,2500],[.12,1500]]){
+      eye.near=near
+      eye.zoom=distance/10
+      eye.updateProjectionMatrix()
+      for(let i=0;i<40;i++){
+        eye.position.copy(target)
+        eye.position.z-=distance+i*.13
+        eye.lookAt(target)
+        renderer.render(houses,eye)
+        gl.readPixels(64,64,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel)
+        if(pixel[0]<40||pixel[0]>120)throw Error('Pigra shutter lost at '+distance+' m, red='+pixel[0])
+      }
+    }
     const width=512,height=64
     renderer.setSize(width,height)
     const camera=new T.PerspectiveCamera(9,width/height,1,30000)
@@ -38,7 +66,6 @@ try{
       new T.MeshBasicMaterial({color:0x242424}),128)
     for(let i=0;i<128;i++)windows.setMatrixAt(i,new T.Matrix4().makeTranslation((4*i-256)*unit,0,-100))
     scene.add(windows)
-    const gl=renderer.getContext()
     const data=new Uint8Array(256*4)
     const direct=[[],bank,[]].map(fields=>{
       const levels=[]
@@ -51,9 +78,8 @@ try{
       }
       return {variation:Math.max(...levels)-Math.min(...levels),mean:levels.reduce((a,b)=>a+b)/8}
     })
-    const {lake}=await import('/src/world.js')
     const {windAir}=await import('/src/weather.js')
-    const {water,reflect}=lake(scene,light)
+    const {water,reflect}=lake(scene,light,render)
     const surface=water.materialAt(0)
     const plane=new T.PlaneGeometry(500,500).rotateX(-Math.PI/2)
     plane.computeBoundingBox()

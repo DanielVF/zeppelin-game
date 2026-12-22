@@ -2,9 +2,9 @@ import {createFlightControls} from './flightControls.js'
 import {validPreset} from './sandbox.js'
 import {validWeather} from './weather.js'
 import {validTime} from './conditions.js'
-import {start,step,operate,hullWind} from './simulation'
-function newFlight(mission=0,route,spawn){
- const flight=start(mission,route,spawn)
+import {missionPlans,start,step,operate,hullWind} from './simulation'
+function newFlight(mission=0,spawn){
+ const flight=start(mission,0,spawn)
  flight.speedTarget??=Math.round(flight.speed*3.6)
  return flight
 }
@@ -26,12 +26,11 @@ function replaceFlight(flight){
  controls.reset(s)
  for(const a of Object.values(crew))a.gen=++generation
 }
-function restart(mission,route){
+function restart(mission){
  const anchor=s.worldStart===null?null:s.worldTime
  const weather=s.weather
- const keepConditions=mission!==3&&s.mission!==3
- replaceFlight(newFlight(mission,route,s.spawn))
- if(keepConditions){
+ replaceFlight(newFlight(mission,s.spawn))
+ if(mission===0){
    s.weather=weather
    s.worldStart=anchor
  }
@@ -65,13 +64,13 @@ onmessage=({data:{id,c}})=>{
    s.wind=hullWind(s).wind
  }
  else if(c.type==='sandbox'&&id==='host'&&validPreset(c.value)){
-   replaceFlight(newFlight(0,0,c.value.start))
+   replaceFlight(newFlight(0,c.value.start))
    s.weather=c.value.weather
    s.worldStart=c.value.clock
  }
- else if(c.type==='restart'&&id==='host')restart(s.mission,s.route)
- else if(c.type==='mission'&&id==='host'&&[1,2,3].includes(c.value)&&[0,1].includes(c.route)){
-   restart(c.value,c.route)
+ else if(c.type==='restart'&&id==='host')restart(s.mission)
+ else if(c.type==='mission'&&id==='host'&&Number.isInteger(c.value)&&Object.hasOwn(missionPlans,c.value)){
+   restart(c.value)
  }
  else if(p.station&&p.gen===c.gen){
    const previous=s.order

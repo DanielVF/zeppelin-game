@@ -16,13 +16,14 @@ import resortDetails from './towns/resorts-details.js'
 import westDetails from './towns/west-details.js'
 import eastDetails from './towns/east-details.js'
 import tremezzoDetails from './towns/tremezzo-details.js'
+import inlandDetails from './towns/inland-details.js'
 import centralEstates from './towns/estates-central-details.js'
 import eastEstates from './towns/estates-east-details.js'
 import bellagioEstates from './towns/estates-bellagio-details.js'
 import westEstates from './towns/estates-west-details.js'
 import {windAt,sailStep} from './wind.js'
 import * as T from 'three'
-import { terrainHeight, waterLevel, mandello, sights, dock, havens, destination } from './terrain.js'
+import { terrainHeight, waterLevel, mandello, varenna, sights, dock, havens, destination } from './terrain.js'
 
 const ink = '#283338', brass = '#dd9c54', ivory = '#ffefcd', red = '#bd3728', steel = '#4a6062'
 const vec = (...v) => new T.Vector3(...v)
@@ -249,6 +250,7 @@ function village(site,index,rand,record){
   const plazaX=site.east
   const elevation=terrainHeight(plazaX,plazaN)
   campanile(b,plazaX,elevation,-plazaN,side,index)
+  b.uplight(0,elevation)
   for(const [x,z,y] of population.get(site.name).crowd.paths[0].doors){
     b.box('#433831',plazaX+side*z,y+1.35,-plazaN-side*x,.22,2.7,1.95)
   }
@@ -299,6 +301,7 @@ function village(site,index,rand,record){
           b.face(steel,[x+w*u-1,y,z+d/2+.05],[x+w*u+1,y,z+d/2+.05],[x+w*u+1,y-2.8,z+d/2+.05],[x+w*u-1,y-2.8,z+d/2+.05])
         }
       }
+      b.houseLights(start,x,base,z)
       record?.(b,start,'House',null,base)
     }
   }
@@ -339,7 +342,7 @@ function receivingPier(dock,record){
 }
 
 export function addMooring(scene){
-  for(const site of [dock,mandello]){
+  for(const site of [dock,mandello,varenna]){
     const mesh=receivingPier(site)
     mesh.rotation.y=Math.PI
     scene.add(mesh)
@@ -359,14 +362,12 @@ export function addMooring(scene){
   })
   return (ship,state)=>{
     diversion.visible=state.mission===2
-    const progress=state.mooring??state.mailRope,dock=destination(state)
+    const progress=state.mooring,dock=destination(state)
     for(const {line,side} of ropes){
       line.visible=progress>0
       if(!line.visible)continue
       const start=vec(0,-frontGondola.down-2,-frontGondola.forward+side*7).applyQuaternion(ship.quaternion).add(ship.position)
-      const target=state.mooring==null
-        ?vec(start.x,terrainHeight(start.x,-start.z),start.z)
-        :vec(dock.east,2.4,-dock.north+side*24)
+      const target=vec(dock.east,2.4,-dock.north+side*24)
       const delta=target.sub(start).multiplyScalar(progress)
       line.position.copy(start).addScaledVector(delta,.5)
       line.scale.y=delta.length()
@@ -448,7 +449,7 @@ function boat(steamer){
 }
 
 const details={Como:comoDetails,...resortDetails,...westDetails,...eastDetails,...tremezzoDetails,...larioDetails,...northDetails,...leccoDetails,
-  ...southComoDetails,...erbaDetails,...brianzaDetails,
+  ...inlandDetails,...southComoDetails,...erbaDetails,...brianzaDetails,
   ...centralEstates,...eastEstates,...westEstates,...bellagioEstates}
 export function buildSettlements(scene,recorder,material,smoke,signals){
   let seed=101
@@ -462,7 +463,7 @@ export function buildSettlements(scene,recorder,material,smoke,signals){
     if(signals)signals.push(...(model.userData.windSignals??[]))
     if(smoke)for(const source of model.userData.smokeSources??[])smoke.addSource(source)
     if(record){
-      const pier=[mandello,...havens].find(p=>p.name===site.name)
+      const pier=[mandello,varenna,...havens].find(p=>p.name===site.name)
       if(pier)receivingPier(pier,record)
     }
   })
@@ -491,19 +492,24 @@ function townLights(scene){
   const material=new T.ShaderMaterial({
     uniforms,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
     vertexShader:`
+      #include <common>
+      #include <logdepthbuf_pars_vertex>
       attribute float threshold;
       uniform float occupancy,darkness,magnification;
       varying float brightness;
       void main(){
         vec4 mv=modelViewMatrix*vec4(position,1.);
         gl_Position=projectionMatrix*mv;
+        #include <logdepthbuf_vertex>
         float lit=threshold<0.?min(1.,occupancy*2.):smoothstep(threshold,threshold+.07,occupancy);
         brightness=darkness*lit*(1.-smoothstep(600.,5400.,-mv.z/magnification));
         gl_PointSize=clamp(5600.*magnification/max(1.,-mv.z),3.,42.);
       }`,
     fragmentShader:`
+      #include <logdepthbuf_pars_fragment>
       varying float brightness;
       void main(){
+        #include <logdepthbuf_fragment>
         vec2 p=gl_PointCoord-.5;
         float r=length(p);
         float pane=1.-smoothstep(.115,.18,max(abs(p.x)*1.28,abs(p.y)));
@@ -523,9 +529,9 @@ function townLights(scene){
 
 export function addVillages(scene,water,material,smoke,light){
   const sites=[]
-  for(const h of [mandello,...havens])for(const dz of [-44,44]){
+  for(const h of [mandello,varenna,...havens])for(const dz of [-44,44]){
     sites.push({east:h.east+h.side*(h.halfWidth+3),north:h.north+dz,alt:24,
-      length:12,kind:'station',diversion:h!==dock&&h!==mandello})
+      length:12,kind:'station',diversion:h!==dock&&h!==mandello&&h!==varenna})
   }
   buildSettlements(scene,null,material,smoke,sites)
   const signals=windSignals(scene,sites,light)

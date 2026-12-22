@@ -315,7 +315,7 @@ function hills(scene,water,light) {
 function lighting(scene,sun,ambient){
   const moonLamp=new T.DirectionalLight(0xc4d7ff,0)
   scene.add(moonLamp)
-  const light={hazeScale:{value:1},moonDir:{value:new T.Vector3()},moonlight:{value:0},moonRadius:{value:0},sunDir:{value:new T.Vector3()},daylight:{value:1},twilight:{value:0},
+  const light={facadeLight:{value:0},hazeScale:{value:1},moonDir:{value:new T.Vector3()},moonlight:{value:0},moonRadius:{value:0},sunDir:{value:new T.Vector3()},daylight:{value:1},twilight:{value:0},
     hazeColor:{value:scene.fog.color},tint:{value:new T.Color()},seasonTint:{value:new T.Color()},autumn:{value:0},winter:{value:0},snowline:{value:0}}
   const mix=(out,night,day,dusk,a)=>out.set(night).lerp(new T.Color(day),a.daylight).lerp(new T.Color(dusk),a.twilight*.72)
   function update(a,site){
@@ -328,6 +328,7 @@ function lighting(scene,sun,ambient){
     light.moonlight.value=glow
     moonLamp.position.copy(light.moonDir.value)
     moonLamp.intensity=.54*glow
+    light.facadeLight.value=a.darkness*Math.min(1,a.occupancy*2)
     light.daylight.value=daylight
     light.twilight.value=twilight
     light.snowline.value=a.snowline
@@ -362,12 +363,21 @@ function atmosphere(scene,light) {
   const sky=new T.Mesh(new T.SphereGeometry(33000,32,16),new T.ShaderMaterial({
     uniforms:light,side:T.BackSide,depthWrite:false,
     vertexShader:`
+    #include <common>
+    #include <logdepthbuf_pars_vertex>
     varying vec3 look;
-    void main(){look=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`${skyUniforms}
+    void main(){
+      look=position;
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      #include <logdepthbuf_vertex>
+    }`,
+    fragmentShader:`
+    #include <logdepthbuf_pars_fragment>
+    ${skyUniforms}
     ${scattering}
     varying vec3 look;
     void main(){
+      #include <logdepthbuf_fragment>
       vec3 d=normalize(look);
       vec3 blue=skyRadiance(d);
       // Intersect the apparent disk with a unit sphere. The true solar
@@ -401,10 +411,10 @@ function atmosphere(scene,light) {
   }
 }
 
-export function lake(scene,light){
+export function lake(scene,light,reflectedClouds){
   const mirrors=new Map()
   const frustum=new T.Frustum(),projection=new T.Matrix4()
-  let reflectedClouds,previousFields
+  let previousFields
   const last=new T.PerspectiveCamera()
   let lastTime=-Infinity
   const flow=lakeWind()
@@ -476,10 +486,16 @@ export function lake(scene,light){
   return {water,reflect}
 }
 
+// Keep centimetre-scale details distinct across the 49 km flight frustum,
+// even with the close near plane used beside the gondola.
+export function flightRenderer(canvas){
+  return new T.WebGLRenderer({canvas,antialias:true,alpha:false,logarithmicDepthBuffer:true})
+}
+
 export function createWorld(canvas,{preview=false,placeGlasses,bindPicker,profile}={}) {
   let bridge
   const stepOffset=new T.Vector3()
-  const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false})
+  const renderer=flightRenderer(canvas)
   if(profile)renderer.info.autoReset=false
   const scene=new T.Scene(), camera=new T.PerspectiveCamera(49,1,1,49000)
   scene.fog=new T.FogExp2(0xbdd9e8,0.000173)
@@ -493,7 +509,7 @@ export function createWorld(canvas,{preview=false,placeGlasses,bindPicker,profil
   Object.assign(light,vegetation.uniforms)
   const sky=atmosphere(scene,light)
   const clouds=createClouds(light),maps=weatherMaps(!preview)
-  const {water,reflect}=lake(scene,light)
+  const {water,reflect}=lake(scene,light,clouds)
   const terrain=hills(scene,water,light)
   const smoke=createSmoke(scene,{light})
   const villages=addVillages(scene,water,settlementMaterial(light),smoke,light)
@@ -518,7 +534,7 @@ export function createWorld(canvas,{preview=false,placeGlasses,bindPicker,profil
     const air=windAir(state.worldTime==null?{...state,worldTime:Date.UTC(2026,5,15,7)}:state)
     const weatherKey=JSON.stringify(state.weather)
     const fields=maps(state,weatherKey)
-    const frame=[fields,weatherKey,air.second,view.station,view.sky,captain,state.target,state.freeHelm,state.rudder,state.rudderAngle,state.elevatorAngle,state.throttle?.join(),view.bridgeX,view.bridgeZ,view.binoculars,port,(port||captain)&&state.elevator,(port||captain)&&state.freePitch,(port||captain)&&state.ballast.join(),(port||captain)&&state.gas.join(),width,height,east,north,alt,heading,pitch,roll,time,speed,state.mission,state.mooring,state.mailRope,view.external,view.yaw,view.pitch,view.zoom,view.side]
+    const frame=[fields,weatherKey,air.second,view.station,view.sky,captain,state.target,state.freeHelm,state.rudder,state.rudderAngle,state.elevatorAngle,state.throttle?.join(),view.bridgeX,view.bridgeZ,view.binoculars,port,(port||captain)&&state.elevator,(port||captain)&&state.freePitch,(port||captain)&&state.ballast.join(),(port||captain)&&state.gas.join(),width,height,east,north,alt,heading,pitch,roll,time,speed,state.mission,state.mooring,view.external,view.yaw,view.pitch,view.zoom,view.side]
     if(!preview&&previousFrame&&frame.every((v,i)=>v===previousFrame[i]))return
     meter?.begin(renderer)
     previousFrame=frame

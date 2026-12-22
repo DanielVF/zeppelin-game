@@ -2,3 +2,5 @@ node_modules/
 dist/
 *.log
 forest-captures/
+pages/
+/Zeppelin-*.zip

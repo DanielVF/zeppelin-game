@@ -37,7 +37,7 @@ export function buildTown(plan,details={},record,crowd=plan.crowd){
   // The catalogue reads individual spans before batching. Landmark wings
   // stay together as one entry, just as they do in the scene.
   let named=false,custom=false
-  function finish(name,x=0,y=0,z=0,angle=0,{commercial=false}={}){
+  function finish(name,x=0,y=0,z=0,angle=0,{commercial=false,lightBase=y?0:null}={}){
     if(!b.p.length)return
     if(record){
       // Sloping gardens can extend below the house floor in local coordinates.
@@ -50,6 +50,9 @@ export function buildTown(plan,details={},record,crowd=plan.crowd){
       signals.push({...point,alt:y+v,kind,length})
     }
     hoists.length=0
+    // Most landmarks use entrance level as their local origin. Lakeside
+    // estates built at absolute elevations can specify a raised entrance.
+    if(named&&lightBase!==null)b.uplight(0,lightBase)
     const mesh=b.mesh()
     mesh.name=name
     mesh.position.set(x,y,z)
@@ -133,6 +136,8 @@ export function buildTown(plan,details={},record,crowd=plan.crowd){
     }
     if(ornate)for(let i=1;i<floors;i++)b.box(stone,x,y+i*4.6,z,w+.6,.42,d+.6)
     for(const floor of balconies)balcony(x,y+floor*4.6,z-d/2,w*.8)
+    if(named)b.uplight(start,y)
+    else b.houseLights(start,x,y,z,ornate)
     if(!named)record?.(b,start,'House',null,y,custom)
   }
   function balcony(x,y,z,width){

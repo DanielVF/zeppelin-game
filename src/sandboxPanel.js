@@ -1,6 +1,6 @@
 import {cabAltitude} from './cab.js'
 import {landmarks,home,region} from './terrain.js'
-import {conditions,periods,preset,seasons} from './conditions.js'
+import {conditions,periods,preset,seasonForDate,seasons} from './conditions.js'
 import {presets,scenario} from './weather.js'
 import {minimumAltitude,validPreset} from './sandbox.js'
 
@@ -19,23 +19,31 @@ export function sandboxPanel(state,modal,launch,briefing,editWeather){
  <option value="">Free flight</option>
  <optgroup label="Built-in · with objectives">
  <option value="1">Morning Dispatch</option><option value="2">The Windward Shore</option><option value="3">Race the Train</option>
+<option value="4">Through the Pass</option>
  </optgroup><optgroup id="savedFlights" label="My presets"></optgroup></select>
  <button id="removeFlight" hidden>Delete</button></div>
  <form id="setup">
- <div class="flightGrid">
+ <fieldset class="flightClock">
+ <legend>Season &amp; time</legend>
+ <label>Season<select id="flightSeason"><option value="">Use date</option>${seasons.map((n,i)=>'<option value="'+i+'">'+n+'</option>').join('')}</select></label>
+ <label>Time of day<select id="flightTime"><option value="live">Live</option><option value="">Custom</option>${periods.map(t=>'<option>'+t+'</option>').join('')}</select></label>
+ <label>Local date<input id="flightDate" required type="date" min="1901-01-01" max="2198-12-31"></label>
+ <label>Local time<input id="wallTime" type="time" required></label>
+ </fieldset>
+ <fieldset class="flightGrid">
+ <legend>Starting position &amp; speed</legend>
  <label>Jump to<select id="place"><option value="">Coordinates</option></select></label>
  ${fields.map(([id,title,min,max])=>`<label>${title}<input name="${id}" type="number" required min="${min}" max="${max}"></label>`).join('')}
- <label>Weather<select id="skyPreset"><option value="">Current</option></select></label>
- <label>Season<select id="flightSeason"><option value="">Use date</option>${seasons.map((n,i)=>'<option value="'+i+'">'+n+'</option>').join('')}</select></label>
- <label>Local date<input id="flightDate" required type="date" min="1901-01-01" max="2198-12-31"></label>
- <label>Time of day<select id="flightTime"><option value="live">Live</option><option value="">Custom</option>${periods.map(t=>'<option>'+t+'</option>').join('')}</select></label>
- <label>Local time<input id="wallTime" type="time" required></label>
- </div>
  <p id="clearance"></p>
+ </fieldset>
+ <div class="flightWeather">
+ <label for="skyPreset">Weather preset</label>
+ <div class="row"><select id="skyPreset"><option value="">Current</option></select>
+ <button type="button" id="designSky">Edit live weather</button></div>
+ </div>
  <div class="row"><input id="flightName" placeholder="Preset name" aria-label="Preset name" maxlength="48"><button id="storeFlight" type="button">Save</button></div>
  <p role="status" id="savedStatus"></p>
- <p>Jump starts a fresh flight for everyone without objectives.</p>
- <div class="row"><button type="button" id="designSky">Edit live weather</button><button class="gold">Jump & fly</button></div>
+ <div class="row"><p>Jump starts a fresh flight for everyone without objectives.</p><button class="gold">Jump & fly</button></div>
  </form>`)
  const get=id=>document.getElementById(id)
  const form=get('setup'),library=get('library'),place=get('place'),sky=get('skyPreset')
@@ -64,12 +72,16 @@ export function sandboxPanel(state,modal,launch,briefing,editWeather){
    if(raise&&start.alt<min)input('alt').value=Math.min(3000,min+150)
    get('clearance').textContent='Lake level is zero · Minimum altitude '+min+' m'
  }
+ function showDateSeason(){
+   season.value=''
+   season.options[0].textContent=date.value?seasons[seasonForDate(date.value)]+' · Auto':'Use date'
+ }
  function fill(p){
    for(const [k] of fields)input(k).value=Math.round(p.start[k])
    place.selectedIndex=1+locations.findIndex(l=>l.east===p.start.east&&l.north===p.start.north)
    clock=p.clock??state.worldTime
-   season.value=''
    date.value=conditions(clock).date
+   showDateSeason()
    wall.value=conditions(clock).clock.slice(0,5)
    time.value=p.clock===null?'live':''
    weather=p.weather
@@ -89,15 +101,15 @@ export function sandboxPanel(state,modal,launch,briefing,editWeather){
  }
  form.oninput=e=>{
    if(['east','north'].includes(e.target.name))place.value=''
-   if(e.target===date)season.value=''
+   if(e.target===date)showDateSeason()
    if(e.target===wall||e.target===date&&time.value==='live')time.value=''
    status.textContent=''
    clearance()
  }
  function previewTime(){
    if(time.value==='live'){
-     season.value=''
      date.value=air.date
+     showDateSeason()
      wall.value=air.clock.slice(0,5)
    }else if(time.value&&date.validity.valid){
      wall.value=conditions(preset(clock,'',time.value,date.value)).clock.slice(0,5)
@@ -105,7 +117,8 @@ export function sandboxPanel(state,modal,launch,briefing,editWeather){
  }
  time.onchange=date.onchange=previewTime
  season.onchange=()=>{
-   if(!season.value)return
+   if(!season.value)return showDateSeason()
+   season.options[0].textContent='Use date'
    if(time.value==='live')time.value=''
    date.value=conditions(preset(clock,season.value,'')).date
    previewTime()

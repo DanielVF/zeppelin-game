@@ -42,7 +42,8 @@ export function terrainHeight(x,n){
 
 export const home=[-6250,-260]
 const raceStart=[raceStation.x-140,raceStation.n]
-export const departure=mission=>mission===3?raceStart:home
+const passStart=[-12043,25870]
+export const departure=mission=>mission===4?passStart:mission===3?raceStart:home
 const pier=(name,east,north,side)=>{
   let reach=40
   while(reach<400&&waterLevel(east+reach*side,north)===0)reach+=5
@@ -50,11 +51,12 @@ const pier=(name,east,north,side)=>{
 }
 export const dock=pier('Como',-10840,-14100,1)
 export const mandello=pier('Mandello del Lario',7100,-3000,1)
+export const varenna=pier('Varenna',4800,7430,1)
 export const havens=[
   pier('Bellagio',3050,4500,1),pier('Menaggio',1830,8300,-1),
   pier('Lierna',6240,1500,1),pier('Abbadia Lariana',8595,-5000,1),dock
 ]
-export const destination=s=>s.divert?havens[s.haven??0]:s.mission===2?mandello:dock
+export const destination=s=>s.divert?havens[s.haven??0]:s.mission===4?varenna:s.mission===2?mandello:dock
 export const tracks=[
   [home,[-5900,-2600],[-5860,-4200],[-5300,-6000],[-5610,-7650],[-6800,-8860],
    [-8800,-9910],[-9530,-11250],[-10600,-12500],[-11180,-13400],[dock.east,dock.north]],

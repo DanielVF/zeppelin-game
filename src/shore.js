@@ -1,6 +1,6 @@
 import {detailRadius,detailStep,nessoBank} from './nesso.js'
 import {nearbyRail,railTile} from './railways.js'
-import {waterLevel,terrainHeight} from './terrain.js'
+import {waterLevel,terrainHeight,noise} from './terrain.js'
 import {quayAt,townAt} from './towns/plans.js'
 
 // Signed distance to the bank in metres, positive inland. Include enough
@@ -175,6 +175,41 @@ export function landscapeTile(west,south){
       triangle(a,b,c)
       triangle(c,d,a)
     }
+  }
+  // Break steep natural banks into shelves without moving the surveyed
+  // waterline. Split by endpoint data only, including along tile borders.
+  if(field){
+    const splits=new Map()
+    function edge(a,b){
+      if(bank[a]+bank[b]>150||street[a]||street[b])return 0
+      const rise=Math.abs(land[3*a+1]-land[3*b+1])
+      if(rise<6)return 0
+      const span=Math.hypot(land[3*a]-land[3*b],land[3*a+2]-land[3*b+2])
+      if(span<6||rise<span*.62)return 0
+      const x=(land[3*a]+land[3*b])/2,z=(land[3*a+2]+land[3*b+2])/2
+      if(detailRadius(x,-z)<335||townAt(x,-z)||nearbyRail(x,-z,40))return 0
+      return rise
+    }
+    function split(a,b,c){
+      const ab=edge(a,b),bc=edge(b,c),ca=edge(c,a)
+      if(!ab&&!bc&&!ca)return indices.push(a,b,c)
+      if(bc>ab&&bc>=ca)return split(b,c,a)
+      if(ca>ab&&ca>bc)return split(c,a,b)
+      const key=Math.min(a,b)*1000000+Math.max(a,b)
+      let mid=splits.get(key)
+      if(mid===undefined){
+        const x=(land[3*a]+land[3*b])/2,z=(land[3*a+2]+land[3*b+2])/2
+        const h=(land[3*a+1]+land[3*b+1])/2,d=(bank[a]+bank[b])/2
+        const tooth=noise(x/13,z/13)*2-1
+        const lift=.24*Math.max(0,1-d/20)+.22*tooth
+        mid=vertex(x,h+Math.min(11,ab)*Math.min(.39,lift),z,d,0)
+        splits.set(key,mid)
+      }
+      split(a,mid,c)
+      split(mid,b,c)
+    }
+    const coarse=indices.splice(0)
+    for(let i=0;i<coarse.length;i+=3)split(coarse[i],coarse[i+1],coarse[i+2])
   }
   return {land,bank,street,indices,water,depth}
 }

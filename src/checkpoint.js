@@ -7,7 +7,7 @@ import {flightState} from './flight.js'
 import {start} from './simulation.js'
 import {sights,havens} from './terrain.js'
 
-const missions=['sandbox','morning-dispatch','windward-shore','race-the-train']
+const missions=['sandbox','morning-dispatch','windward-shore','race-the-train','through-the-pass']
 const defaults=start()
 const fields=[...Object.keys(defaults),'spawn','haven','proposal','wind','groundSpeed','inZone']
 const number=x=>Number.isFinite(x)&&Math.abs(x)<1e7
@@ -49,21 +49,22 @@ export function restore(hash){
     }
     if(s.mission===0&&(!validStart(s.spawn)||s.mooring!==null||s.cargo!==0||
        !['','Ground contact','Outside the flight region'].includes(s.end)))return null
-    if(![0,1,2,3].includes(s.mission)||id!==missions[s.mission]||![0,1].includes(s.route)||
+    if(![0,1,2,3,4].includes(s.mission)||id!==missions[s.mission]||![0,1].includes(s.route)||
        ![s.divert,s.corrected,s.hot].every(x=>typeof x==='boolean')||
        (s.haven!==undefined&&(!Number.isInteger(s.haven)||!havens[s.haven]))||(s.mission!==2&&s.divert)||(s.drift!==null&&!point(s.drift)))return null
     for(const [key,value] of Object.entries(defaults)){
+      if(key==='worldStart')continue // Timestamp validated separately above.
       if(typeof value==='boolean'&&typeof s[key]!=='boolean')return null
       if(typeof value==='number'&&!number(s[key]))return null
       if(Array.isArray(value)&&key!=='plot'&&!vector(s[key],value.length))return null
     }
     // Scenery replays from time zero, so bound the work a link can request.
     if(s.gas.some(x=>x<0)||s.gasTemp.some(t=>t<150||t>400)||s.time<0||s.time>86400||typeof s.paused!=='boolean'||
-       !['','Ground contact','Outside the flight region','Dispatch delivered','Delivered without visual fix','Diverted safely with cargo','Machine parts delivered','Delivered without drift correction','You beat the train','The train arrived first'].includes(s.end)||
+       !['','Ground contact','Outside the flight region','Dispatch delivered','Delivered without visual fix','Diverted safely with cargo','Machine parts delivered','Delivered without drift correction','You beat the train','The train arrived first','Landed at Varenna'].includes(s.end)||
        (s.mooring!==null&&(!number(s.mooring)||s.mooring<0||s.mooring>1))||
        (s.waypoint!==null&&!point(s.waypoint))||
        (s.proposal!=null&&!number(s.proposal))||
-       (s.fix!==null&&(!number(s.fix.at)||!point(s.fix.point)))||
+       (s.fix!==null&&(!number(s.fix.at)||!point(s.fix.point)||(s.fix.worldTime!=null&&!validTime(s.fix.worldTime))))||
        (s.order!==null&&(![2,3].includes(s.order.station)||!number(s.order.value)||typeof s.order.accepted!=='boolean'))||
        !Array.isArray(s.plot)||s.plot.length>4||
        !s.plot.every(a=>Number.isInteger(a.i)&&sights[a.i]&&number(a.b)&&number(a.time))||

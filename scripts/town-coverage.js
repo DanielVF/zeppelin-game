@@ -24,6 +24,12 @@ export const landmarksByTown={
   Albate:['Sant’Antonino Martire'],
   Barzanò:['Canonica di San Salvatore'],
   Camerlata:['Casa al bivio','Opificio di Camerlata'],
+  "Casasco d'Intelvi":['San Maurizio'],
+  Dizzasco:['Santi Pietro e Paolo'],
+  "Lanzo d'Intelvi":['San Siro'],
+  Pigra:['Santa Margherita'],
+  'San Fedele Intelvi':['Sant’Antonio Abate'],
+  Schignano:['Santa Maria Assunta'],
   Erba:['Porta di Villincino'],
   Giussano:['Villa Sartirana'],
   Grandate:['San Bartolomeo Vecchio'],
@@ -37,6 +43,7 @@ export const landmarksByTown={
   Brienno:['Filanda di Brienno'],
   'Carate Urio':['Ponte di Carate'],
   Cernobbio:['Villa d’Este'],
+  Colonno:['San Michele Arcangelo','Campanile antico'],
   Como:['Broletto','Duomo di Como','Hotel Barchetta','Hotel Metropole Suisse','Palace Hotel',
     'Porta Torre','San Fedele','Teatro Sociale','Torre civica','Villa Olmo'],
   Gravedona:['Santa Maria del Tiglio'],
@@ -53,6 +60,7 @@ export const landmarksByTown={
   Varenna:['San Giorgio','Riva Grande arcades']
 }
 const studies={
+  Colonno:'colonno.md',
   Gravedona:'north.md#santa-maria-del-tiglio-gravedona',
   Lecco:'lecco.md#landmark-comparisons',
   'Mandello del Lario':'lecco.md#landmark-comparisons',

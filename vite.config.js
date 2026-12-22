@@ -1,7 +1,16 @@
 import {gzipSync} from 'node:zlib'
 import {defineConfig} from 'vite'
 
-export default defineConfig({
+export default defineConfig(({mode})=>mode==='pages' ? {
+  base:'./',
+  build:{outDir:'pages'},
+  plugins:[{
+    name:'disable-jekyll',
+    generateBundle(){
+      this.emitFile({type:'asset',fileName:'.nojekyll',source:''})
+    }
+  }]
+} : {
   plugins:[{
     name:'precompress-lan-assets',
     apply:'build',

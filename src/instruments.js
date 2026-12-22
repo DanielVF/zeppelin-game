@@ -30,7 +30,7 @@ function gauge(name,unit,max){
  <rect x="-22" y="15" width="44" height="16" fill="#221c15" stroke="#9c824f"/><text y="27" class="value" fill="#fff2ce"></text>
  <path class="needle" d="M-2 10L0 -50L2 10Z" fill="#a52c1a"/><circle r="4" fill="url(#gold)" stroke="#5d401f"/></svg>`
 }
-const flightClock=`<svg class="gauge flight-clock" viewBox="-60 -60 120 120" aria-label="Flight clock">
+const flightClock=`<svg class="gauge flight-clock" viewBox="-60 -60 120 120" aria-label="Lake Como local time">
  ${series(60,i=>`<path transform="rotate(${i*6})" d="M0 -55v${i%5?4:8}" stroke="currentColor" stroke-width="${i%5?1:2.5}"/>`)}
  ${series(12,i=>`<text transform="rotate(${i*30}) translate(0 -38) rotate(${-i*30})" y="5" font-size="15">${i||12}</text>`)}
  <g stroke="currentColor" stroke-linecap="round">
@@ -129,8 +129,8 @@ export function instruments(element,view,choose,show){
    elevation.textContent=(view.pitch>0?"+":"")+view.pitch.toFixed(1)+"°"
    caption.textContent=(view.side<0?'Port':'Starboard')+' · '+(locked?'Dial set to '+angle+'°':'Drag to aim · Click to set dial')
   },
-  update(state){
-   const t=Math.floor(state.time)
+  update(state,localHour){
+   const t=Math.round(localHour*3600)
    hours.setAttribute('transform',`rotate(${t%43200/120})`)
    minutes.setAttribute('transform',`rotate(${t%3600/10})`)
    seconds.setAttribute('transform',`rotate(${t%60*6})`)

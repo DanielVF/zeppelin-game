@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Colonno · Two studies of San Michele</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;padding:3vw;max-width:1800px;color:#173d3d;background:#f9f6ec;font:17px/1.5 system-ui,sans-serif}
+h1{font:normal clamp(34px,5vw,74px)/1.1 Georgia,serif;margin:10px 0}
+small{letter-spacing:.18em;font-weight:700}
+p{max-width:78ch}
+nav,main{display:flex;gap:14px}
+nav{margin:24px 0;flex-wrap:wrap;gap:6px}
+button{border:1px solid #869a91;color:inherit;background:transparent;padding:8px 16px;border-radius:5px;font:inherit;cursor:pointer}
+button[aria-pressed=true]{background:#173d3d;color:white}
+figure{margin:0;flex:1;min-width:0}
+img{width:100%;display:block;aspect-ratio:16/9;margin:8px 0}
+strong{font:normal 26px Georgia,serif}
+a{color:#145c62;text-underline-offset:3px}
+@media(max-width:850px){main{display:block}figure{margin-bottom:20px}}
+</style>
+<small>LAKE COMO &nbsp; / &nbsp; WEST SHORE</small>
+<h1>Colonno from the lake</h1>
+<p>Look just left of the landing steps. Both studies turn the church along the quay. The biggest difference is the bell tower. Select a view, then open either screenshot for full resolution.</p>
+<nav aria-label="Camera">
+<button value="detail" aria-pressed="true">Church detail</button>
+<button value="water" aria-pressed="false">Waterfront</button>
+<button value="aerial" aria-pressed="false">Aerial</button>
+</nav>
+<main>
+<figure><strong>Codex</strong><a href="codex-detail.png"><img src="codex-detail.png" alt="Codex study of San Michele"></a>
+<figcaption>The low bell gable follows the <a href="https://www.helveticarchives.admin.ch/detail.aspx?ID=1224166">1907 photograph</a>. The projecting chapel, half-round windows and side door face the lake. <a href="../../data/colonno.md">Study notes</a></figcaption></figure>
+<figure><strong>Claude Opus 5.6</strong><a href="claude-detail.png"><img src="claude-detail.png" alt="Claude study of San Michele"></a>
+<figcaption>The green dome gives the church a taller silhouette. Look to the left for the Pessetta bridge, moved closer to the lake. <a href="claude.md">Study notes</a></figcaption></figure>
+</main>
+<p>The game uses the lower skyline. <a href="https://visitlario.com/it/cosa-vedere/chiesa-di-san-michele-arcangelo-colonno/">Visit Lario</a> dates the current tower to 1945, twenty years after the game period ends.</p>
+<p>Original layout · <a href="original-detail.png">Church detail</a> · <a href="original-water.png">Waterfront</a></p>
+<script>
+const buttons=document.querySelectorAll('button')
+for(const button of buttons)button.onclick=()=>{
+  for(const other of buttons)other.setAttribute('aria-pressed',String(other===button))
+  document.querySelectorAll('img').forEach((img,i)=>{
+    img.parentNode.href=img.src=(i?'claude':'codex')+'-'+button.value+'.png'
+  })
+}
+</script>
+</html>

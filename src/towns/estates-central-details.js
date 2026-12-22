@@ -54,7 +54,7 @@ function carlotta(t){
   b.rod(marble,1.9,[0,40,54.8],[0,40,54.9])
   b.rod('#554438',.16,[0,40,54.7],[0,41.5,54.7])
   b.rod('#554438',.16,[0,40,54.7],[1,39.6,54.7])
-  finish('Villa Carlotta')
+  finish('Villa Carlotta',0,0,0,0,{lightBase:25})
 }
 function melzi(t){
   const {slab,marble,stone,panel,arch,tree,finish,hip,pediment}=t
@@ -78,7 +78,7 @@ function melzi(t){
   hip(42,15,39,10,15,2)
   pediment(15,31,11,3,42)
   arch(42,6.3,31.4,3,5)
-  finish('Villa Melzi')
+  finish('Villa Melzi',0,0,0,0,{lightBase:6})
 }
 function monastero(t){
   const {slab,arch,hip,marble,tree,finish,stone}=t
@@ -102,7 +102,7 @@ function monastero(t){
     tree(s*35,7,13,6)
     slab(hedge,s*24,7,5,27,1.4,2)
   }
-  finish('Villa Monastero')
+  finish('Villa Monastero',0,0,0,0,{lightBase:7})
 }
 function vezio({slab,panel,arch,tree,ground,finish}){
   const rock='#a89578',edge='#ccb592'
@@ -123,7 +123,7 @@ function vezio({slab,panel,arch,tree,ground,finish}){
     tree(s*25,ground(s*25,7),7,5)
   }
   arch(-9,170,-16.1,4,6)
-  finish('Castello di Vezio')
+  finish('Castello di Vezio',0,0,0,0,{lightBase:170})
 }
 export default {
   'Villa del Balbianello':{landmarks:balbianello},

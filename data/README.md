@@ -50,7 +50,7 @@ The postcards and historic views are regional references. Matching early 1900s v
 
 ### Colonno to Tremezzo
 
-- **Colonno** — [Sommariva’s 1916–20 houses](https://www.lombardiabeniculturali.it/fotografie/schede/IMM-2y010-0007293/) and [lake view](https://commons.wikimedia.org/wiki/File:Colonno_-_Vista_dal_Lago_di_Como.JPG). Short terraces rise behind the close-set pastel fronts. The open steps and San Michele break the row.
+- **Colonno** — [San Michele and the old bell gable](colonno.md). [Sommariva’s 1916–20 houses](https://www.lombardiabeniculturali.it/fotografie/schede/IMM-2y010-0007293/) and [lake view](https://commons.wikimedia.org/wiki/File:Colonno_-_Vista_dal_Lago_di_Como.JPG). Short terraces rise behind the close-set pastel fronts. The open steps and San Michele break the row.
 - **Sala Comacina** — [1910s island panorama](https://www.hippostcard.com/listing/vintage-postcard-1910s-lago-di-como-veduta-generale-del-lago-dell-isola-milan/46416356) and [ferry view](https://commons.wikimedia.org/wiki/File:Sala_Comacina_church_tower_and_wooded_mountainside_from_Lake_Como_ferry.jpg). The stepped fishing cove and its little boats sit beside a projecting landing below San Bartolomeo.
 - **Ossuccio** — [Mandelli’s tower photograph](https://www.lombardiabeniculturali.it/fotografie/schede/IMM-3a130-0070352/) and [waterfront](https://commons.wikimedia.org/wiki/File:Ossuccio_veduta.jpg). The open bell stage and low nave stand in a garden gap. The view starts inside the island channel.
 - **Lenno** — [Sommariva’s landscape](https://www.lombardiabeniculturali.it/fotografie/schede/IMM-2y040-0000172/) and [shore views](https://levik.blog/772480.html). The curved promenade is reduced to five spans, with the octagonal baptistery forward of Santo Stefano and the steamer at the northern end.
@@ -60,7 +60,7 @@ Ossuccio and Lenno use the nearest mapped lakeshore, about 420 m from their inla
 
 ## Lake Como coverage
 
-The [town checklist](town-coverage.md) records which mapped settlements have individual plans within 10 km of the three arms of Lake Como. See the notes on [central and upper Lario](lario.md), [the northern shore](north.md), [the Lecco arm](lecco.md) and [the surrounding valleys](inland.md) for references and simplifications.
+The [town checklist](town-coverage.md) records which mapped settlements have individual plans within 10 km of the three arms of Lake Como. See the notes on [central and upper Lario](lario.md), [the northern shore](north.md), [the Lecco arm](lecco.md), [six Intelvi parish churches](inland.md#six-parish-landmarks) and [the surrounding valleys](inland.md) for references and simplifications.
 
 ## Railways
 

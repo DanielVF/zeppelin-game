@@ -75,11 +75,15 @@ test('reverse brakes, backs up and coasts toward zero on all stop',()=>{
 test('individual opposing engines consume fuel and produce yaw',()=>{
  const s={...start(),speed:0,throttle:[100,0,0,0]}
  operate(s,4,{type:'power',index:2,value:-150})
- // Isolate thrust cancellation from gusts. The forward propeller still
- // produces a small amount of drag on the tail in its slipstream.
- for(let i=0;i<120;i++)step(s,1/30,()=>({east:0,north:0,up:0}))
+ const calm=()=>({east:0,north:0,up:0})
+ // Check cancellation before yaw and lateral motion build up. The
+ // forward propeller still produces some tail drag in its slipstream.
+ step(s,1/30,calm)
  assert.equal(s.throttle[2],-100)
  assert.ok(Math.abs(s.speed)<.001)
+ // As the hull turns, some lateral velocity projects onto its new heading.
+ for(let i=1;i<120;i++)step(s,1/30,calm)
+ assert.ok(Math.abs(s.speed)<.01)
  assert.ok(s.fuel<1800&&s.rate>0&&s.temp[2]>75)
 })
 

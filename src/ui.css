@@ -21,8 +21,7 @@ header,nav,#bottom,#objective,#controls,#compass,#notice,#radio,#chart{position:
 header,nav,#bottom{width:100%;padding:0 2.3vw}
 header,nav{background:var(--night);box-shadow:0 2px 10px #06151e35}
 header{height:var(--h);border-bottom:1px solid #b89b62}
-.brand{font:700 26px 'Barlow Condensed';letter-spacing:4px;gap:13px}
-.brand svg{color:var(--gold)}
+.brand{font:700 26px 'Barlow Condensed';letter-spacing:4px}
 .name,.eyebrow,nav button,#stats small,#primary,label,h3{font:600 15px 'Barlow Condensed';letter-spacing:1.8px;text-transform:uppercase}
 .name{margin-left:22px;padding:4px 22px;border-left:1px solid var(--line);color:#e1d8bd}
 .time{position:absolute;left:50%;transform:translateX(-50%);gap:10px;font:500 16px 'IBM Plex Mono';letter-spacing:1.5px}
@@ -38,10 +37,11 @@ header{height:var(--h);border-bottom:1px solid #b89b62}
 #brief:hover{background:#132b39}
 .eyebrow{gap:8px;color:var(--gold);font-size:14px;letter-spacing:2.3px}
 .eyebrow svg{width:15px;height:15px}
-#mission{font:600 25px 'Barlow Condensed';margin:4px 0;padding:0;background:transparent;border:0;cursor:pointer}
-#mission option{background:var(--ink);font-size:18px}
-#mission:hover:enabled{color:var(--gold)}
-#mission:disabled{cursor:default}
+#missionTitle{display:block;font:600 25px 'Barlow Condensed';margin:4px 0}
+#mission{width:7em;background:transparent;font-weight:600;cursor:pointer}
+#mission option,#mission optgroup{background:var(--ink);color:var(--cream)}
+#mission:hover:enabled{background-color:#ffffff1c}
+#mission:disabled{cursor:default;opacity:.5}
 .route{font:500 15px Barlow;color:#e2e9e8}
 .track{display:block;background:#ffffff42;height:3px;margin:16px 0 8px}
 #bar{display:block;min-width:3px;height:100%;background:var(--gold)}
@@ -91,15 +91,13 @@ main button{margin:4px 0}
 button svg{pointer-events:none}
 [hidden]{display:none!important}
 @media(max-width:1060px){nav button{gap:7px;font-size:15px}.name{display:none}.tools button{padding:0 10px}#stats small{font-size:12px}.stat b{font-size:29px}}
-@media(max-width:820px){:root{--h:54px;--n:60px}.time,nav kbd,#stats .stat:nth-child(4),.brand svg{display:none}nav button{font-size:12px;letter-spacing:1px;padding:3px;flex-direction:column}#compass svg{width:90px}#objective{width:245px;padding:12px}.tools{gap:4px;flex-direction:column}.tools button{height:32px;font-size:12px}#camera svg,#primary svg{display:none}#crew{padding:6px}.actions{gap:0}.brand{font-size:20px}.stat em{font-size:12px}#stats small{letter-spacing:0}.stat b{font-size:24px}#chart{width:min(440px,95vw)}#controls{width:min(320px,90vw)}}
+@media(max-width:820px){:root{--h:54px;--n:60px}.time,nav kbd,#stats .stat:nth-child(4){display:none}nav button{font-size:12px;letter-spacing:1px;padding:3px;flex-direction:column}#compass svg{width:90px}#objective{width:245px;padding:12px}.tools{gap:4px;flex-direction:column}.tools button{height:32px;font-size:12px}#camera svg,#primary svg{display:none}#crew{padding:6px}.actions{gap:0}.brand{font-size:20px}.stat em{font-size:12px}#stats small{letter-spacing:0}.stat b{font-size:24px}#chart{width:min(440px,95vw)}#controls{width:min(320px,90vw)}}
 #wind{white-space:pre;text-align:center;font:500 12px/1.5 'IBM Plex Mono';color:#ffedc9;border-radius:5px;background:#10212ddd;padding:5px 8px;margin-top:5px}
 #compass svg{display:block;margin:auto}
 #wind:empty{display:none}
 #notice.moored{top:calc(var(--h) + 20px);max-width:36vw}body:has(#notice.moored) #radio{display:none}
 #tasks:not(:empty),#notice small{display:block;margin-top:8px;color:var(--gold);font-size:14px}
 #notice button{margin:8px 4px 0}
-.plan{width:100%;border:1px solid #ba9d64;justify-content:space-between}
-.plan span{font:500 13px 'IBM Plex Mono';color:var(--gold)}
 #airflow{font-variant-numeric:tabular-nums;color:#ffda95}
 
 .altitude #camera,.altitude #stats,.altitude #compass,.altitude:before{display:none}
@@ -127,21 +125,41 @@ button svg{pointer-events:none}
 dialog label:has(select){width:48%}
 dialog label select{display:block;width:100%;margin-top:6px;font:500 16px Barlow}
 @media(max-width:1100px){.name{display:none}}
-@media(max-width:760px){.brand{font-size:16px}.actions{gap:0}#count{display:none}#conditions{position:static;transform:none;margin-left:auto}}
-#skyDate{color-scheme:dark;width:auto;margin:10px 0 0 12px;font:500 14px 'IBM Plex Mono'}
-#lookMoon[hidden],#phasePreview:empty{display:none}
-#phasePreview,#moon{color:var(--gold);font-size:15px}
-#sandbox{margin-left:18px;color:var(--gold);border:1px solid #ba9d6480;padding:7px 14px}
-.flightGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
-#setup .flightGrid label{width:auto;min-width:0;margin:0}
-.flightGrid input{margin-top:6px;font:500 16px Barlow}
-#setup p{font-size:14px;color:#e1d8bd}
-#setup #savedStatus{color:var(--gold)}
+@media(max-width:900px){#count{display:none}#conditions{position:static;transform:none;margin-left:auto}}
+@media(max-width:760px){.brand{font-size:16px}.actions{gap:0}}
+@media(max-width:690px){header .brand,#conditions svg,#season,#crew svg{display:none}header button,header #crew{padding:5px;font-size:13px}}
+#localWind,#moon{color:var(--gold);font-size:15px}
+#sandbox,#mission{margin-left:8px;border-radius:5px;color:var(--gold);border:1px solid #ba9d6480;padding:7px 14px}
+#sandbox{margin-left:18px}
+dialog:has(#setup){width:min(700px,94vw);padding:18px 22px;color-scheme:dark}
+#setup fieldset,.flightWeather{border:0;border-top:1px solid var(--line);margin:16px 0 0;padding:8px 0 0;min-width:0}
+#setup fieldset{display:grid;gap:10px 12px}
+#setup legend,.flightWeather>label{font:600 18px 'Barlow Condensed';color:var(--gold);text-transform:uppercase;letter-spacing:1.6px;padding:0 10px 0 0}
+#setup label{margin:0;width:auto;min-width:0}
+#setup label :is(input,select){display:block;margin-top:4px;height:40px;font:500 16px Barlow}
+.flightClock{grid-template-columns:repeat(4,minmax(0,1fr))}
+#setup .flightClock select{font-weight:600;font-size:18px;border-color:#ba9d6499}
+.flightGrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+#setup p{font-size:14px;color:#e1d8bd;margin:0}
+#clearance{grid-column:1/-1}
+#setup .flightWeather{padding:12px 0 16px;margin:12px 0;border-bottom:1px solid var(--line)}
+#setup .flightWeather label{margin-bottom:6px}
+#designSky{border:1px solid #ba9d6499;color:var(--gold);margin:0}
+#setup #savedStatus{color:var(--gold);margin:8px 0}
 #setup button{white-space:nowrap}
-@media(max-width:930px){.brand svg{display:none}#sandbox{margin-left:8px;padding:7px}}
-dialog:has(#setup){width:min(600px,94vw);color-scheme:dark}
-#setup .flightGrid label:first-child{grid-column:span 2}
-@media(min-width:600px){.flightGrid{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:1000px){#sandbox,#mission{margin-left:8px;padding:7px}}
+@media(max-width:690px){#sandbox,#mission{font-size:13px;padding:5px}#sandbox{margin-left:0}}
+@media(max-width:390px){#conditions{font-size:0;gap:0;padding:5px;letter-spacing:0}#clock{font-size:13px}}
+@media(max-width:700px){
+ dialog:has(#setup){padding:14px}
+ .flightClock{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .flightGrid{grid-template-columns:repeat(6,minmax(0,1fr))}
+ .flightGrid label{grid-column:span 2}
+ .flightGrid label:first-of-type{grid-column:1/-1}
+ .flightGrid label:nth-of-type(2),.flightGrid label:nth-of-type(3){grid-column:span 3}
+ #setup .flightGrid label{letter-spacing:.6px;font-size:14px}
+ #designSky{padding:10px 8px;font-size:14px}
+}
 #brief .track[hidden]+.distance{display:block;margin-top:6px}
 
 body:has(#disconnect:not([hidden])) nav{padding-right:max(120px,(100vw - 1360px)/2)}

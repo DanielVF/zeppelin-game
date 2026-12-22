@@ -57,18 +57,23 @@ function halos(positions){
   return new T.Points(geometry,new T.ShaderMaterial({
     uniforms:{power:{value:0}},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
     vertexShader:`
+      #include <common>
+      #include <logdepthbuf_pars_vertex>
       varying float fade;
       void main(){
         vec4 p=modelViewMatrix*vec4(position,1.);
         gl_Position=projectionMatrix*p;
+        #include <logdepthbuf_vertex>
         float apparent=-p.z/max(1.,projectionMatrix[1][1]*.55);
         gl_PointSize=clamp(2200./max(1.,apparent),3.,64.);
         fade=1.-smoothstep(900.,4000.,apparent);
       }`,
     fragmentShader:`
+      #include <logdepthbuf_pars_fragment>
       uniform float power;
       varying float fade;
       void main(){
+        #include <logdepthbuf_fragment>
         vec2 v=gl_PointCoord-.5;
         gl_FragColor=vec4(1.,.66,.24,power*fade*exp(-25.*dot(v,v)));
       }`

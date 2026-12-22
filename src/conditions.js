@@ -7,6 +7,7 @@ function smooth(a,b,x){
  return f*f*(3-2*f)
 }
 export const seasons=['Winter','Spring','Summer','Autumn']
+export const seasonForDate=date=>Math.floor(Number(date.slice(5,7))/3)%4
 export const periods=['Dawn','Morning','Afternoon','Dusk','Night','Late night']
 export const validTime=t=>Number.isSafeInteger(t)&&t>=Date.UTC(1900,0,1)&&t<Date.UTC(2200,0,1)
 
@@ -52,7 +53,7 @@ export function conditions(ms){
  const darkness=1-smooth(-.12,.04,elevation)
  const lamps=1-smooth(22,25,hour<12?hour+24:hour)+smooth(5,7,hour)*(1-smooth(8,10,hour))
  const occupancy=.72*lamps
- const season=(Math.floor(Number(date.slice(5,7))/3))%4
+ const season=seasonForDate(date)
  const weight=peak=>smooth(.66,1,cos((day-peak)*2*PI/365.2425))
  const winter=smooth(.30,.94,cos((day-16)*2*PI/365.2425))
  const spring=weight(107),autumn=weight(294)

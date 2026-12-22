@@ -9,11 +9,20 @@ const material = new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,
 // Bake rigid parts together with per-face colors, one draw per village or assembly.
 export class Assembly {
   lights = []
+  uplights = []
+  uplight(start,base,strength=1){
+    this.uplights.push({start,end:this.p.length,base,strength})
+  }
+  houseLights(start,x,base,z,ornate=false){
+    // Stable selection without advancing the town layout's random sequence.
+    const h=Math.sin(x*17.31+z*53.79+base)*43758
+    if(ornate||h-Math.floor(h)<.14)this.uplight(start,base,ornate ? .52 : .32)
+  }
   trees = []
   treeFrom(start,x,y,z,height,bend){
     this.trees.push({start,end:this.p.length,x,y,z,height,bend})
   }
-  clear(){this.trees.length=this.lights.length=this.p.length=this.c.length=0}
+  clear(){this.uplights.length=this.trees.length=this.lights.length=this.p.length=this.c.length=0}
   p = []
   c = []
   tint = new T.Color()
@@ -59,6 +68,21 @@ export class Assembly {
       g.setAttribute('treeSway',new T.BufferAttribute(sway,3))
     }
     g.computeVertexNormals()
+    if(this.uplights.length){
+      // Decimetres above the entrance and relative intensity in percent.
+      const light=new Int16Array(this.p.length/3*2)
+      const normals=g.attributes.normal
+      for(const {start,end,base,strength} of this.uplights){
+        for(let i=start;i<end;i+=3){
+          const v=i/3
+          if(Math.abs(normals.getY(v))>.1)continue
+          light[v*2]=Math.round((this.p[i+1]-base)*10)
+          light[v*2+1]=Math.round(strength*100)
+        }
+      }
+      for(const {start,end} of this.trees)light.fill(0,start/3*2,end/3*2)
+      g.setAttribute('uplight',new T.BufferAttribute(light,2))
+    }
     const mesh=new T.Mesh(g,material)
     if(this.lights.length)mesh.userData.lights=this.lights.slice()
     return mesh

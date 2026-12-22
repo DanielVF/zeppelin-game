@@ -1,17 +1,16 @@
 import {cabAltitude} from './cab.js'
 import {engineBound,axisNames} from './flightControls.js'
 import {gamepadControls} from './gamepad.js'
-import {campaign} from './campaign.js'
 import {sandboxPanel} from './sandboxPanel.js'
 import {enginePower,enginePresets} from './bridgeStations.js'
 import {walkBridge,stationExits} from './bridgeWalk.js'
 import {captainPanel} from './captain.js'
-import {interpolate} from './weather.js'
+import {presets} from './weather.js'
 import {openWeather} from './weatherPanel.js'
 import {moonAt,observer} from './astronomy.js'
-import {conditions,preset,seasons,periods} from './conditions.js'
+import {conditions,seasons} from './conditions.js'
 import {altitudeControls,bindAltitude,panelSize,wheelAngle} from './altitude.js'
-import {gondolaPosition,routes} from './simulation.js'
+import {gondolaPosition,missionPlans} from './simulation.js'
 import {checkpoint,restore} from './checkpoint.js'
 import {raceDuration} from './railways.js'
 import {destination,departure,havens} from './terrain.js'
@@ -20,10 +19,10 @@ import {frameMeter} from './frameMeter.js'
 import {createWorld} from './world'
 import {createNetwork} from './network'
 import {initChart} from './chart'
-import {createElement,Clock3,Users,Pause,Play,CircleHelp,Flag,X,ShipWheel,MoveVertical,Cog,Map,Shield,Camera,ClipboardList,Gauge,Mountain,Navigation,Fuel,Eye,SlidersHorizontal} from 'lucide'
+import {createElement,Clock3,Users,Pause,Play,Flag,X,ShipWheel,MoveVertical,Cog,Map,Shield,Camera,ClipboardList,Gauge,Mountain,Navigation,Fuel,Eye,SlidersHorizontal} from 'lucide'
 const $=s=>document.querySelector(s)
 function icon(shape){return createElement(shape,{class:'lucide'}).outerHTML}
-document.querySelectorAll('i[data-icon]').forEach(i=>i.outerHTML=icon({Clock3,Users,Pause,CircleHelp,Flag,X}[i.dataset.icon]))
+document.querySelectorAll('i[data-icon]').forEach(i=>i.outerHTML=icon({Clock3,Users,Pause,Flag,X}[i.dataset.icon]))
 const names=['Observer','Captain','Helm','Altitude','Engineering','Navigation','Exterior']
 const canvas=$('#sky'),dialog=$('dialog'),controls=$('#controls')
 const walking=new Set()
@@ -44,7 +43,6 @@ function send(c){
 const act=(type,value=0)=>send({type,value})
 const mountGamepad=gamepadControls(()=>state,me,send)
 const bridge=captainPanel(view,act)
-const desk=campaign(chart,()=>state,()=>mode,act,()=>{walking.clear();releaseAxis()})
 function saveFlight(){
  if(!state||mode==='guest')return
  const hash=checkpoint(state,view)
@@ -108,7 +106,7 @@ function render(t){
    if(view.binoculars)bridge.sight(s.heading+view.yaw)
   }
   if(view.side)chart.sight(s.heading)
-  if(!desk.open&&canvas.clientWidth&&(view.station!==5||view.side)){
+  if(canvas.clientWidth&&(view.station!==5||view.side)){
    if(!draw){
      try { draw=createWorld(canvas,{placeGlasses:bridge.place,bindPicker:pick=>pickStation=pick}) }
      catch(error){
@@ -118,7 +116,6 @@ function render(t){
        draw=()=>{}
      }
    }
-   s.mailRope=desk.ropeProgress(t)
    if(meter.active)meter.frame(draw,s,view)
    else draw(s,view)
   }else if(meter.active)meter.frame()
@@ -167,7 +164,7 @@ function panel(){
  document.body.classList.toggle('exterior',k===6)
  document.body.classList.toggle('altitude',k===3)
  document.body.classList.toggle('navigation',k===5)
- chart.show(desk.open||k===5&&!view.side)
+ chart.show(k===5&&!view.side)
  $('#objective').hidden=k!==1
  document.querySelectorAll('nav button').forEach((b,i)=>b.classList.toggle('active',i+1===k))
  $('#camera').innerHTML=icon(Camera)+(view.external?'Exterior':'Gondola')
@@ -204,10 +201,6 @@ function update(){
  bridge.update(s,owns())
  const air=conditions(s.worldTime)
  text('#clock',air.clock)
- if($('#skyReport'))text('#skyReport',s.weather?.layers.length?s.weather.layers.map(layer=>{
-  const l=interpolate(layer,s.time)
-  return l.kind+' · '+Math.round(l.base)+'–'+Math.round(l.top)+' m'
- }).join(' / '):'Clear air')
  text('#season','Como · '+seasons[air.season])
  text('#localDate',air.date+' · '+air.clock+' · '+(s.worldStart===null?'Live':'Custom'))
  text('#elapsed',[s.time/3600,s.time/60%60,s.time%60].map(x=>pad(x)).join(':'))
@@ -218,13 +211,15 @@ function update(){
  if(s.wind){
    const {east,north}=s.wind
    const from=deg(360+Math.atan2(-east,-north)*180/Math.PI)
-   text('#wind','Wind from '+from+'\n'+Math.hypot(east,north).toFixed(1)+' m/s')
+   const speed=Math.hypot(east,north).toFixed(1)+' m/s'
+   text('#wind','Wind from '+from+'\n'+speed)
+   text('#localWind','Wind from '+from+' at '+speed)
  }
  const dock=destination(s)
  const picker=$('#mission')
  picker.disabled=mode==='guest'
- if(Number(picker.value)!==s.mission)picker.value=s.mission
- const title=picker.selectedOptions[0].textContent
+ const title=picker.querySelector(`option[value="${s.mission}"]`).textContent
+ text('#missionTitle',title)
  if(document.title!=='Zeppelin · '+title)document.title='Zeppelin · '+title
  $('#sandbox').disabled=mode==='guest'
  text('#missionNumber',s.mission?'Sandbox · Preset 0'+s.mission:'Sandbox')
@@ -233,8 +228,8 @@ function update(){
  const origin=departure(s.mission)
  const lead=s.time<raceDuration?Math.max(1,Math.round(raceDuration-s.time)):0
  const raceTask=lead>0?'Train reaches Como in '+pad(lead/60)+':'+pad(lead%60):'Train arrived · Moor at Como'
- text('#brief .route',!s.mission?'Lake Como · '+air.date:s.mission===3?'Lomazzo → Como':s.mission===1?'Argegno → Como':s.divert?'Divert to '+dock.name+' with cargo':'Argegno → Mandello del Lario')
- text('#tasks',!s.mission?(mode==='guest'?'Host controls settings':'Jump, conditions & presets →'):s.mission===3?raceTask:s.mission===1?(s.north>-7500?'Fly south along the lake':'Turn southwest toward Como'):s.divert?'Partial recovery · '+dock.name:s.corrected?'Drift corrected · Recover at Mandello del Lario':s.drift?'Adjust heading or altitude':s.fix?'Take a second fix after 30 s':'Navigation · Take two fixes')
+ text('#brief .route',!s.mission?'Lake Como · '+air.date:s.mission===4?'Mountain pass → Varenna':s.mission===3?'Lomazzo → Como':s.mission===1?'Argegno → Como':s.divert?'Divert to '+dock.name+' with cargo':'Argegno → Mandello del Lario')
+ text('#tasks',!s.mission?(mode==='guest'?'Host controls settings':'Jump, conditions & presets →'):s.mission===4?(s.east<1500?'Clear the ridges to the southeast':'Descend over water · Moor at Varenna'):s.mission===3?raceTask:s.mission===1?(s.north>-7500?'Fly south along the lake':'Turn southwest toward Como'):s.divert?'Partial recovery · '+dock.name:s.corrected?'Drift corrected · Recover at Mandello del Lario':s.drift?'Adjust heading or altitude':s.fix?'Take a second fix after 30 s':'Navigation · Take two fixes')
  const remaining=Math.hypot(dock.north-s.estimate[1],dock.east-s.estimate[0])
  const gondola=gondolaPosition(s)
  const range=!s.mission?Infinity:Math.hypot(dock.east-gondola.east,dock.north-gondola.north)
@@ -280,8 +275,7 @@ function update(){
    text('#power'+i,(value<0?'Astern ':value>0?'Ahead ':'')+Math.abs(value)+'%'+(i?' · '+Math.round(s.temp[i-1])+'°C':''))
  })
  if(k===4)for(const {id} of enginePresets)$('#'+id).disabled=!owns()||engineBound(s.bindings,-1)
- desk.updateTransfers()
- if(k===5||desk.open)chart(s,!desk.open&&owns())
+ if(k===5)chart(s,owns())
  const assigned=[k===1||k===2?rudder&&'Rudder · '+escape(s.crew[rudder.id].name):null,
    k===1||k===3?elevator&&'Elevator · '+escape(s.crew[elevator.id].name):null].filter(Boolean)
  if(k===1||k===4)for(const key of ['enginesLeft','enginesRight']){
@@ -296,7 +290,7 @@ function update(){
   $('#pause').title=s.paused?'Resume flight (P)':'Pause flight (P)'
  }
  $('#notice').classList.toggle('moored',s.mooring!==null)
- const notice=mode==='guest'&&!net.connected?status:s.end|| (s.mooring!==null?'Lowering ropes…':desk.ropeProgress(performance.now())?desk.receipt:s.paused?'Flight paused':altitude<20?'Low altitude':'')
+ const notice=mode==='guest'&&!net.connected?status:s.end|| (s.mooring!==null?'Lowering ropes…':s.paused?'Flight paused':altitude<20?'Low altitude':'')
  if($('#notice').dataset.msg!==notice){
   $('#notice').dataset.msg=notice;$('#notice').hidden=!notice
   $('#notice').innerHTML=escape(notice)
@@ -305,7 +299,6 @@ function update(){
     if(mode!=='guest'){
       if(s.mission===1&&s.mooring===1)$('#notice').innerHTML+='<button class="gold" data-action="brief2">Preset 02 →</button>'
       $('#notice').innerHTML+='<button data-action="restart">Fly again</button>'
-      if(s.mission===2)$('#notice').innerHTML+='<button data-action="brief2">Choose route</button>'
     }
   }
  }
@@ -326,10 +319,10 @@ $('#close').onclick=()=>dialog.close()
 dialog.onclose=()=>{$('main').innerHTML=''}
 document.onclick=e=>{
  const actName=e.target.closest('button')?.dataset.action
- if(actName==='brief2')return windwardBrief()
+ if(actName==='brief2')return briefing(2)
  if(actName==='launch'){
-   const {mission,route}=e.target.closest('button').dataset
-   send({type:'mission',value:Number(mission),route:Number(route)})
+   const {mission}=e.target.closest('button').dataset
+   send({type:'mission',value:Number(mission)})
    dialog.close()
    return
  }
@@ -343,41 +336,41 @@ $('#primary').onclick=()=>{
  modal('Captain’s orders',`<p>${o?names[o.station]+' · '+o.value+(o.station===2?'°':' m')+(o.accepted?' · Accepted':' · Pending'):'Assistants follow orders at unattended stations.'}</p>
  <label>Heading · degrees</label><div class="row"><input type="number" id="hd" value="${state.proposal??Math.round(state.target)}"><button id="course" class="gold">Send</button></div>
  <label>Altitude · metres</label><div class="row"><input type="number" id="al" value="${Math.round(state.height)}"><button id="height" class="gold">Send</button></div>
- ${state.mission?`<h3>${port(state)}</h3><p id="arrival"></p><button id="deliver" data-action="deliver">${state.mission===3?'Lower ropes & finish':state.divert?'Moor with cargo':'Lower ropes & deliver'}</button>`:''}
+ ${state.mission?`<h3>${port(state)}</h3><p id="arrival"></p><button id="deliver" data-action="deliver">${state.mission===4?'Lower ropes & land':state.mission===3?'Lower ropes & finish':state.divert?'Moor with cargo':'Lower ropes & deliver'}</button>`:''}
  ${state.mission===2?`<div class="row">${state.divert?'':`<select id="haven" aria-label="Diversion pier">${havens.map((h,i)=>'<option value="'+i+'">'+h.name+'</option>').join('')}</select>`}
  <button data-action="divert">${state.divert?'Return to Mandello del Lario':'Divert with cargo'}</button></div>`:''} <button data-action="release">Release station</button>`)
  $('#course').onclick=()=>{act('order',+$('#hd').value);dialog.close()}
  $('#height').onclick=()=>{act('course',+$('#al').value);dialog.close()}
-}
-$('#help').onclick=()=>{
- modal('Flight handbook','<h3>Look around</h3><p>Drag the scene to look around, scroll to zoom and double-click to reset. V switches cameras. At Captain, click a gauge to order speed, direction or altitude. White indicates actual and gold indicates target. Manual engine changes cancel speed hold. Use WASD to walk around the Captain’s Gondola. Click the port elevator panel, forward helm, motor console against the right wall or aft navigation door from anywhere. Press Escape or click Disconnect to stand beside that station in Captain mode. Drag the helm horizontally to steer. Drag the ivory master lever to set all four engines, or adjust each motor separately. The master shows average power. Walk up to a window and drag upward to look down. Click the binoculars on the rail for 5× magnification and a bearing.</p><h3>Navigation table</h3><p>Select a tool and drag on the chart. Choose Pan to move the chart or click to plot a waypoint. Space-drag, Shift-drag or middle-drag pans with any tool. Scroll to zoom at the pointer. Select Timestamp and click a point to record the flight time above it (14h05). The red hand on the clock counts seconds. The eraser removes a whole mark. Drag the Bearing straightedge between two points to mark the direction clockwise from north. Spin the dial or use its arrow keys for one-degree changes. Angle draws along that bearing or its reciprocal.</p><p>Open Port or Starboard and drag to aim. Click to transfer the sight bearing to the dial. Click Chart table to return to the map. Escape returns to the cabin. For mission fixes, select a landmark and press Sight.</p><h3>Fly the ship</h3><p>Use 1–6 to change stations. A / D steer at Helm. At Altitude, drag the wheel vertically or use W / S to adjust the elevator. It holds the selected angle until you change it. Press 0° to centre. Kapitän toggles between following the captain’s altitude and keeping the wheel fixed. Moving the wheel takes manual control. Changing stations leaves the setting alone. A new altitude order turns Kapitän back on. A valve or ballast lever immediately releases one increment. Alle Zellen vents all cells evenly. Beide drops equal ballast from both tanks. Releases are permanent. At Engineering, pull a lever below the centre mark for reverse. All stop cuts power and lets the ship coast. At Helm, click the centre plate above the gauges to toggle heading hold. Click −5° or +5° to change the target. Drag the wheel or use A / D to set the rudder. It stays at that angle when you let go or switch stations. Press 0 to centre it. A new heading order immediately restores heading hold. Allow room for the ship to swing and settle.</p><h3>Read the air</h3><p>Slip is sideways motion through the air, positive to starboard. Angle of attack (AoA) measures the nose against the oncoming airflow. Rising air increases it even with a level nose. At low speed a short burst of ahead power blows air over the tail and gives the controls more bite.</p><h3>Share a flight</h3><p>Open Crew to host or join. Each player can select any station. Views are independent. Station controls are shared. Under Crew, press a gamepad or joystick button or enable the webcam for stripe tracking. Choose an axis and check Rudder, Elevator, Engines left or Engines right to take exclusive control from any station. A checked axis blocks orders and automatic hold. The host or anyone at Captain can release it under Crew. Each engine axis controls one pair. Either one locks the master lever and presets. Releasing an axis stops its pair. The last release restores speed hold if it was active and nobody adjusted the other pair manually. P pauses on the host.</p>'+(mode==='guest'?'':'<p>The URL saves your flight every second. Reloading resumes solo and disconnects any crew.</p><button id="reload" class="gold">Save & reload</button> ')+'<button data-action="restart" '+(mode==='guest'?'disabled':'')+'>Restart flight</button>')
- if($('#reload'))$('#reload').onclick=()=>{saveFlight();location.reload()}
 }
 const port=s=>destination(s).name
 function report(s){
  const ballast=s.ballast[0]+s.ballast[1]
  return [s.drift?'Wind logged':'No wind log',ballast+' kg ballast'+(ballast<2000?' · Below reserve':''),s.hot?'Above 90°C':'Engines cool'].join(' · ')
 }
-function windwardBrief(){
+function departureConditions(id){
+ const {worldStart,sky}=missionPlans[id]
+ const {season,clock}=conditions(worldStart)
+ return `<p>Departure · ${seasons[season]} · ${clock.slice(0,5)} local · ${presets[sky][0]}</p>`
+}
+function windwardBrief(launch){
  const flying=state.mission===2&&!state.end
+ const plan=missionPlans[2]
  modal('The Windward Shore',`
  <span class="eyebrow">Preset 02 · 22 km via Bellagio</span>
+ ${departureConditions(2)}
  <p>Carry 60 kg of machine parts to the Mandello del Lario maintenance pier. The extra weight costs lift. Keep 2,000 kg of ballast in reserve and engines below 90°C.</p>
- <h3>Wind forecast</h3>
- <p>Fly northeast along the lake from Argegno. Round the tip of Bellagio before turning south past Lierna to Mandello. The upper breeze pushes north, so allow extra time on the return leg south.</p>
+ <h3>Lake passage · ${plan.height} m · ${deg(plan.target)}</h3>
+ <p>Fly northeast along the lake from Argegno. Round the tip of Bellagio before turning south past Lierna to Mandello. Watch for drift as you turn around the point.</p>
  <h3>Log the drift</h3>
  <p>Near Argegno, sight two different landmarks in Navigation. Repeat after at least 30 seconds. Check the drift estimate and change heading or altitude for full credit.</p>
  <h3>Recovery</h3>
- <p>From 600 m, start down to 30 m about 6 km out. Aim just west of the ring while braking. Let the wind carry the front gondola over the pier. Hold 15–45 m, below 8 km/h and ±0.5 m/s for 3 seconds. Lower ropes in Orders. For partial recovery, choose a blue diamond from the diversion list in Orders.</p>
- ${flying?'<p>'+routes[state.route].name+' · '+report(state)+'</p>':''}
- ${mode==='guest'?'<p>The host selects the route.</p>':`<h3>${flying?'Restart on a route':'Choose a starting route'}</h3>
- <p>Starting a route replaces the current flight for everyone.</p>
- ${routes.map((r,i)=>`<button class="plan" data-action="launch" data-mission="2" data-route="${i}">${r.name}<span>${r.height} m · ${deg(r.target)}</span></button>`).join('')}
- ${state.mission===2?'<button data-action="launch" data-mission="1" data-route="0">Start Preset 01</button>':''}`}`)
+ <p>Descend to 30 m as you approach Mandello. Aim just west of the ring while braking. Let the wind carry the front gondola over the pier. Hold 15–45 m, below 8 km/h and ±0.5 m/s for 3 seconds. Lower ropes in Orders. For partial recovery, choose a blue diamond from the diversion list in Orders.</p>
+ ${flying?'<p>'+report(state)+'</p>':''}
+ ${launch}`)
 }
 $('#mission').onchange=e=>{
  const id=Number(e.target.value)
- e.target.value=state.mission
+ e.target.value=''
  e.target.blur()
  briefing(id)
 }
@@ -388,20 +381,36 @@ function briefing(id){
    if(mode==='guest')return $('#conditions').click()
    return sandboxPanel(state,modal,p=>{act('sandbox',p);dialog.close()},briefing,designWeather)
  }
- if(id===2)return windwardBrief()
  const launch=mode!=='guest'&&state.mission!==id?
    `<p>Starting this preset replaces the current flight for everyone.</p>
-    <button class="gold" data-action="launch" data-mission="${id}" data-route="0">${id===3?'Start race':'Start Preset 01'}</button>`:''
+    <button class="gold" data-action="launch" data-mission="${id}">${id===3?'Start race':'Start Preset 0'+id}</button>`:''
+ if(id===2)return windwardBrief(launch)
+ if(id===4)return modal('Through the Pass',`
+   <span class="eyebrow">Preset 04 · Mountain pass → Varenna</span>
+   ${departureConditions(id)}
+   <p>Fly through the mountains northwest of Lake Como and land at Varenna on the eastern shore, 25 km away.</p>
+   <h3>Cross the pass</h3>
+   <p>You start at 1,533 m on heading 125° at 76 km/h. The direct line to Varenna crosses higher ground. Climb early and use Navigation (5) to check the ridges ahead.</p>
+   <h3>Descend over the lake</h3>
+   <p>Once clear of the mountains, turn along the lake to give yourself room to descend. Watch for low fog. Approach the striped pier from over the water.</p>
+   <h3>Land at Varenna</h3>
+   <p>Hold the front gondola over the ring at 15–45 m for three seconds, below 8 km/h over ground and ±0.5 m/s vertically. Open Captain’s orders and lower the ropes.</p>${launch}`)
  if(id===3)return modal('Race the Train',`
    <span class="eyebrow">Preset 03 · Lomazzo → Como</span>
+   ${departureConditions(3)}
    <p>The steam train left Lomazzo two minutes ago. You have about ${Math.round(raceDuration/60)} minutes to beat it to Como.</p>
    <h3>Across the hills</h3>
    <p>The ship will climb to 400 m. Fly north toward Como, about 13.7 km on a heading of 013°. Watch for drift and stay above the last ridge. Slow down before descending into the bay.</p>
    <h3>Finish at Como pier</h3>
    <p>Hold the front gondola over the white ring at 15–45 m, below 8 km/h and ±0.5 m/s vertically for three seconds. Lower ropes in Captain’s orders before the train reaches Como station.</p>${launch}`)
- modal('Morning Dispatch','<span class="eyebrow">Lake Como · Preset 01</span><p>Deliver the sealed dispatch from Argegno to Como, 16.5 km along the lake.</p><h3>Plan your route</h3><p>Open Navigation (5). Fly south along the lake past Brienno. Bend southwest at Laglio, then follow the water past Cernobbio to Como.</p><h3>Navigation exercise</h3><p>Take bearings on two different nearby landmarks within 30 seconds. Use a wide angle between them for a good fix.</p><h3>Arrival</h3><p>Center the front gondola over the white ring on the red and white pier in Como bay. Cut power about 280 m out at cruising speed. Use Back 25% to brake, then All stop. Hold 15–45 m over the dock, below 8 km/h over ground and within ±0.5 m/s vertically for three seconds. Open Captain’s orders to lower ropes and deliver.</p>'+(launch||'<button class="gold" data-action="brief2">Preset 02 · The Windward Shore →</button>'))
+ modal('Morning Dispatch','<span class="eyebrow">Lake Como · Preset 01</span>'+departureConditions(1)+'<p>Deliver the sealed dispatch from Argegno to Como, 16.5 km along the lake.</p><h3>Plan your route</h3><p>Open Navigation (5). Fly south along the lake past Brienno. Bend southwest at Laglio, then follow the water past Cernobbio to Como.</p><h3>Navigation exercise</h3><p>Take bearings on two different nearby landmarks within 30 seconds. Use a wide angle between them for a good fix.</p><h3>Arrival</h3><p>Center the front gondola over the white ring on the red and white pier in Como bay. Cut power about 280 m out at cruising speed. Use Back 25% to brake, then All stop. Hold 15–45 m over the dock, below 8 km/h over ground and within ±0.5 m/s vertically for three seconds. Open Captain’s orders to lower ropes and deliver.</p>'+(launch||'<button class="gold" data-action="brief2">Preset 02 · The Windward Shore →</button>'))
 }
 $('#crew').onclick=()=>{
+ if(import.meta.env.MODE==='pages'){
+  modal('Flight crew','<div id="roster"></div><p>Solo flight · Multiplayer requires the LAN server.</p><div id="gamepad"></div>')
+  mountGamepad($('#gamepad'))
+  return
+ }
  modal('Flight crew',`<div id="roster"></div><h3>${mode==='host'?'Room '+code:mode==='guest'?'Connected · '+code:'Local network'}</h3>${mode==='solo'?'<button class="gold" id="host">Host this flight</button><label>Join another flight</label><input id="name" placeholder="Crew name" maxlength="20"><div class="row"><input id="code" placeholder="Room code" maxlength="8"><button id="join">Join</button></div>':'<p>Open the host’s LAN address on each computer and enter the room code under Crew.</p><button id="leave">'+(mode==='host'?'End LAN session':'Leave flight')+'</button>'}<p id="status"></p><div id="gamepad"></div>`)
  mountGamepad($('#gamepad'))
  text('#status',status)
@@ -421,12 +430,12 @@ $('#crew').onclick=()=>{
  }
  $('#host').onclick=()=>open(false);$('#join').onclick=()=>open(true)
 }
-function lunarView(ms){
+function lunarReport(ms){
  const {phase,fraction,direction:[x,y,z]}=moonAt(observer(ms,state.east,state.north))
  const bearing=Math.atan2(x,-z)*180/Math.PI
  const altitude=Math.asin(y)*180/Math.PI
  const position=altitude>0?deg((bearing+360)%360)+' · '+Math.round(altitude)+'° up':'Below horizon'
- return {bearing,altitude,label:phase+' · '+Math.round(fraction*100)+'% · '+position}
+ return phase+' · '+Math.round(fraction*100)+'% · '+position
 }
 function designWeather(){
  dialog.close()
@@ -434,75 +443,16 @@ function designWeather(){
 }
 $('#conditions').onclick=()=>{
  if(!state)return
- modal('Time and season',`
+ modal('Time and wind',`
  <span class="eyebrow">Lake Como · Italy</span>
  <p id="localDate"></p>
  <p>Flight time <span id="elapsed"></span></p>
  <p id="moon"></p>
- ${view.station!==3&&view.station!==5?'<div class="row"><button id="stargaze">Look at stars</button><button id="lookMoon">Look toward Moon</button></div>':''}
- ${mode==='guest'?'<p>The host sets the clock for everyone.</p>':`
- <div class="row">
- <label>Season<select id="yearSeason"><option value="">Use date</option>${seasons.map((name,i)=>'<option value="'+i+'">'+name+'</option>').join('')}</select></label>
- <label>Time of day<select id="period"><option value="">Keep time</option>${periods.map(name=>'<option>'+name+'</option>').join('')}</select></label>
- </div>
- <label>Local date<input id="skyDate" type="date" required min="1901-01-01" max="2198-12-31" value="${conditions(state.worldTime).date}"></label>
- <p id="phasePreview"></p>
- <p>Custom time pauses with the flight. Live time follows the host’s clock in Italy.</p>
- <div class="row"><button class="gold" id="applyTime">Apply to flight</button><button id="liveTime">Use live time</button></div>`}
- <h3>Weather</h3>
- <p id="skyReport"></p>
- ${mode==='guest'?'':'<button id="editWeather" class="gold">Design weather</button>'}
  <h3>Lake breezes</h3>
+ <p id="localWind"></p>
  <p>Expect the Tivano from the northeast in the morning and the Breva from the south in the afternoon. The Breva is strongest in the warmer months. Watch for air descending from the slopes at dusk.</p>`)
  update()
- const current=lunarView(state.worldTime)
- text('#moon',current.label)
- if($('#lookMoon')){
-   const skyYaw=bearing=>(bearing-state.heading+540)%360-180
-   $('#stargaze').onclick=()=>{
-     if(view.station===6)select(1)
-     view.sky=true
-     bridge.reset()
-     view.external=false
-     view.yaw=skyYaw(180)
-     view.pitch=47.74-state.pitch
-     view.zoom=.72
-     dialog.close()
-     update()
-   }
-   $('#lookMoon').hidden=current.altitude<=0
-   $('#lookMoon').onclick=()=>{
-     const moon=lunarView(state.worldTime)
-     if(view.station===6)select(1)
-     view.sky=true
-     bridge.reset()
-     view.external=false
-     view.yaw=skyYaw(moon.bearing)
-     view.pitch=moon.altitude-state.pitch+7.74
-     view.zoom=3
-     dialog.close()
-     update()
-   }
- }
- if(mode==='guest')return
- $('#editWeather').onclick=designWeather
- const date=$('#skyDate'),season=$('#yearSeason'),period=$('#period')
- const chosen=()=>preset(state.worldTime,'',period.value,date.value)
- function preview(){
-   $('#applyTime').disabled=!date.validity.valid
-   text('#phasePreview',date.validity.valid?'Selected · '+lunarView(chosen()).label:'Choose a valid date.')
- }
- season.onchange=()=>{
-   date.value=conditions(preset(state.worldTime,season.value,period.value)).date
-   preview()
- }
- date.oninput=()=>{season.value='';preview()}
- period.onchange=preview
- $('#applyTime').onclick=()=>{
-   act('clock',chosen())
-   dialog.close()
- }
- $('#liveTime').onclick=()=>{act('clock',null);dialog.close()}
+ text('#moon',lunarReport(state.worldTime))
 }
 $('#pause').onclick=()=>act('pause')
 $('#camera').onclick=()=>{if(view.station===3)return;if([1,6].includes(view.station))return select(view.station===1?6:1);view.external=!view.external;resetView();update()}
@@ -572,7 +522,7 @@ canvas.onlostpointercapture=canvas.onpointerup=e=>{
 canvas.ondblclick=resetView
 canvas.onwheel=e=>{if(view.station!==3&&!seated())view.zoom=Math.max(.65,Math.min(3,view.zoom*Math.exp(-e.deltaY*.001)))}
 onkeydown=e=>{
- if(desk.open||dialog.open||e.repeat||e.defaultPrevented)return
+ if(dialog.open||e.repeat||e.defaultPrevented)return
  if(e.key==='Escape'){
    if(view.station!==1)leaveStation()
    else if(view.binoculars)bridge.toggle()
@@ -605,5 +555,5 @@ document.addEventListener('focusin',e=>{
 document.onvisibilitychange=()=>{if(document.hidden&&mode!=='guest'&&state&&!state.paused)act('pause')}
 const showWindward=location.hash==='#mission-2'
 solo(restore(location.hash))
-if(showWindward)worker.addEventListener('message',windwardBrief,{once:true})
+if(showWindward)worker.addEventListener('message',()=>briefing(2),{once:true})
 requestAnimationFrame(render)

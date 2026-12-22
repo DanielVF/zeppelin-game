@@ -4,7 +4,7 @@ import {start,step,operate} from '../src/simulation.js'
 import {destination,dock,terrainHeight} from '../src/terrain.js'
 import {railways,service,trainTime,raceDuration} from '../src/railways.js'
 import {conditions} from '../src/conditions.js'
-import {weatherAt,column} from '../src/weather.js'
+import {scenario} from '../src/weather.js'
 import {checkpoint,restore} from '../src/checkpoint.js'
 
 test('the train leaves Lomazzo two minutes before the airship and finishes at Como',()=>{
@@ -21,19 +21,14 @@ test('the train leaves Lomazzo two minutes before the airship and finishes at Co
  assert.equal(position(raceDuration),last.s)
 })
 
-test('spring sun produces scattered cumulus over the Lomazzo plain',()=>{
- const s=start(3)
- s.worldTime=s.worldStart
- const air=conditions(s.worldTime)
- assert.equal(air.season,1)
- assert.ok(air.elevation>.75)
- const [cloud]=weatherAt(s)
- assert.equal(cloud.kind,'cumulus')
- let covered=0
- for(let i=-5;i<5;i++)for(let j=-5;j<5;j++){
-   if(column(cloud,s.east+i*500,s.north+j*500)?.density>.1)covered++
+test('missions set their own season, local departure time and weather',()=>{
+ for(const [id,season,clock,sky] of [[1,2,'11:00','clear'],[2,3,'15:00','squall'],[3,1,'15:00','shower']]){
+   const s=start(id)
+   const air=conditions(s.worldStart)
+   assert.equal(air.season,season)
+   assert.equal(air.clock.slice(0,5),clock)
+   assert.deepEqual(s.weather,scenario(sky))
  }
- assert.ok(covered>10&&covered<70)
 })
 
 test('lowering ropes locks the race result and the save preserves it',()=>{

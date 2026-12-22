@@ -52,20 +52,22 @@ export function hullWind(s,sample=windAt){
    yaw:yaw/(8*rad*(length**2+width**2))}
 }
 
-export const routes=[
- {name:'Lake passage',height:180,target:62},
- {name:'Upper crossing',height:600,target:73}
-]
-export function start(mission=1,route=0,spawn=freeFlight) {
+// Lake Como is on summer time (UTC+2) for the first three flights and on winter time (UTC+1) for the pass.
+export const missionPlans={
+ 1:{target:171,height:200,worldStart:Date.UTC(2026,6,15,9),sky:'clear'},
+ 2:{target:62,height:180,worldStart:Date.UTC(2026,9,15,13),sky:'squall'},
+ 3:{target:13,height:400,worldStart:Date.UTC(2026,4,15,13),sky:'shower'},
+ 4:{target:125,height:1533,speed:76,worldStart:Date.UTC(2026,0,15,14),sky:'golden'}
+}
+export function start(mission=1,_legacyRoute=0,spawn=freeFlight) {
  const free=mission===0
  const [east,north]=free?[spawn.east,spawn.north]:departure(mission)
- const plan=free?{target:spawn.heading,height:spawn.alt}:
-   mission===2?routes[route]:mission===3?{target:13,height:400}:{target:171,height:200}
+ const plan=free?{target:spawn.heading,height:spawn.alt,speed:spawn.speed}:missionPlans[mission]
  const alt=(mission===3?raceStation.h+90:plan.height)+cabBottomDown
- return {mission,route,...(free?{spawn}:{}),weather:mission===3?scenario('spring'):null,
-   worldStart:mission===3?Date.UTC(2026,4,15,11):null,divert:false,cargo:mission===2?60:0,drift:null,corrected:false,hot:false,
-   east,north,alt,heading:plan.target,pitch:0,roll:0,time:0,speed:free?spawn.speed/3.6:21,vz:0,rate:0,
-   speedTarget:free?spawn.speed:null,speedTrim:0,target:plan.target,height:plan.height,throttle:[70,70,70,70],temp:[75,75,75,75],fuel:1800,
+ return {mission,route:0,...(free?{spawn}:{}),weather:free?null:scenario(plan.sky),
+   worldStart:plan.worldStart??null,divert:false,cargo:mission===2?60:0,drift:null,corrected:false,hot:false,
+   east,north,alt,heading:plan.target,pitch:0,roll:0,time:0,speed:plan.speed==null?21:plan.speed/3.6,vz:0,rate:0,
+   speedTarget:plan.speed??null,speedTrim:0,target:plan.target,height:plan.height,throttle:[70,70,70,70],temp:[75,75,75,75],fuel:1800,
    ballast:[1100,1100],...flightState(alt,east,north),rudder:0,elevator:0,
    plot:[],waypoint:null,fix:null,estimate:[east,north],order:null,paused:false,end:'',stable:0,mooring:null}
 }
@@ -78,6 +80,8 @@ export function step(s,dt,sample=windAt) {
      if(!s.divert)s.cargo=0
    }else if(s.mooring===1&&s.mission===3){
      s.end=s.time<raceDuration?'You beat the train':'The train arrived first'
+   }else if(s.mooring===1&&s.mission===4){
+     s.end='Landed at Varenna'
    }else if(s.mooring===1)s.end=s.fix?'Dispatch delivered':'Delivered without visual fix'
    return
  }
@@ -188,7 +192,7 @@ export function operate(s,k,c,bindings={}) {
        else if(!s.drift)return
      }
      s.estimate=point
-     s.fix={at:s.time,point:[...s.estimate]}
+     s.fix={at:s.time,worldTime:s.worldTime,point:[...s.estimate]}
    }
  }
 }

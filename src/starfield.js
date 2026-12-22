@@ -12,6 +12,8 @@ export function starfield(scene,light){
  const material=new T.ShaderMaterial({
    uniforms:light,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
    vertexShader:`
+     #include <common>
+     #include <logdepthbuf_pars_vertex>
      attribute vec2 photometry;
      uniform vec3 moonDir;
      uniform float moonlight,daylight,twilight;
@@ -26,10 +28,13 @@ export function starfield(scene,light){
        radiance=color*(.78+brilliance)*extinction*visibility*glare*smoothstep(.006,.01,distance(d,moonDir));
        gl_PointSize=4.2+5.*brilliance;
        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+       #include <logdepthbuf_vertex>
      }`,
    fragmentShader:`
+     #include <logdepthbuf_pars_fragment>
      varying vec3 radiance;
      void main(){
+       #include <logdepthbuf_fragment>
        vec2 p=gl_PointCoord-.5;
        float r=dot(p,p);
        gl_FragColor=vec4(radiance,exp(-32.*r)+.16*exp(-12.*r));

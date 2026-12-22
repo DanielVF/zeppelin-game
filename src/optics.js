@@ -32,25 +32,58 @@ export const scattering=`
    return sky;
  }`
 
-// Finish in linear light, once per camera. Mip levels represent progressively
-// wider patches of the film plane. Keep glow out of mirrors and instruments.
-const film=`
- varying vec2 coord;
- uniform sampler2D plate;
- uniform float daylight;
+const luminance=`
  float luma(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
- vec3 glare(vec3 c){
-   return c*smoothstep(.52,1.62,luma(c));
+`
+
+// Four bilinear taps cover a 4x4 patch. Extract glare from each 2x2
+// average before small highlights disappear into the surrounding dark.
+// Alpha carries unthresholded luminance for local contrast.
+const reduce=`
+ uniform sampler2D source;
+ ${luminance}
+ vec4 samplePatch(vec2 uv){
+   vec4 c=texture2D(source,uv);
+   #ifdef EXTRACT
+     float y=luma(c.rgb);
+     return vec4(c.rgb*smoothstep(.52,1.62,y),y);
+   #else
+     return c;
+   #endif
  }
  void main(){
-   vec3 c=textureLod(plate,coord,0.).rgb;
-   vec3 neighbourhood=textureLod(plate,coord,2.).rgb;
-   vec3 halo=textureLod(plate,coord,4.).rgb;
-   vec3 wide=textureLod(plate,coord,6.).rgb;
+   vec2 stepUV=1./vec2(textureSize(source,0));
+   vec2 centre=gl_FragCoord.xy*4.*stepUV;
+   gl_FragColor=.25*(samplePatch(centre-stepUV)+samplePatch(centre+stepUV)
+                   +samplePatch(centre+vec2(stepUV.x,-stepUV.y))
+                   +samplePatch(centre+vec2(-stepUV.x,stepUV.y)));
+ }`
+
+// Combine the three radii at quarter resolution. Account for partial
+// patches along the right and top edges when the viewport is resized.
+const combine=`
+ varying vec2 coord;
+ uniform sampler2D nearGlow,halo,wide;
+ void main(){
+   vec4 h=texture2D(halo,gl_FragCoord.xy/(4.*vec2(textureSize(halo,0))));
+   vec3 w=texture2D(wide,gl_FragCoord.xy/(16.*vec2(textureSize(wide,0)))).rgb;
+   // Store a weighted average to retain precision in 8-bit targets.
+   vec3 sum=.052*texture2D(nearGlow,coord).rgb+.073*h.rgb+.062*w;
+   gl_FragColor=vec4(sum/.187,h.a);
+ }`
+
+const film=`
+ varying vec2 coord;
+ uniform sampler2D plate,glow;
+ uniform float daylight;
+ ${luminance}
+ void main(){
+   vec3 c=texelFetch(plate,ivec2(gl_FragCoord.xy),0).rgb;
+   vec4 light=texture2D(glow,gl_FragCoord.xy/(4.*vec2(textureSize(glow,0))));
    float y=luma(c);
    // Local contrast is bounded to avoid bright outlines around silhouettes.
-   c*=1.+.19*daylight*clamp((y-luma(halo))/(.13+y),-.65,.65);
-   c+=.052*glare(neighbourhood)+.073*glare(halo)+.062*glare(wide);
+   c*=1.+.19*daylight*clamp((y-light.a)/(.13+y),-.65,.65);
+   c+=.187*light.rgb;
    // A luminance shoulder preserves colour ratios until the highlights
    // approach paper white. Retain dark adaptation on moonless nights.
    c=max(c,vec3(0.));
@@ -79,25 +112,51 @@ export function configureSceneTarget(target,samples){
 
 export function createFilm(light,vertexShader){
  const screen=new T.OrthographicCamera()
- const target=new T.WebGLRenderTarget(1,1,{
-  depthBuffer:true,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter
- })
- const material=new T.ShaderMaterial({
-  uniforms:{daylight:light.daylight,plate:{value:target.texture}},
-  depthTest:false,depthWrite:false,vertexShader,fragmentShader:film
- })
- const mesh=new T.Mesh(new T.PlaneGeometry(2,2),material)
- mesh.frustumCulled=false
+ const target=new T.WebGLRenderTarget(1,1)
+ const patch=()=>new T.WebGLRenderTarget(1,1,{depthBuffer:false})
+ const nearGlow=patch(),halo=patch(),wide=patch(),glow=patch()
+ const geometry=new T.PlaneGeometry(2,2)
+ function pass(fragmentShader,inputs,defines={}){
+  const uniforms={daylight:light.daylight}
+  for(const [name,input] of Object.entries(inputs))uniforms[name]={value:input.texture}
+  const material=new T.ShaderMaterial({
+   uniforms,defines,depthTest:false,depthWrite:false,vertexShader,fragmentShader
+  })
+  const mesh=new T.Mesh(geometry,material)
+  mesh.frustumCulled=false
+  return (renderer,output)=>{
+   renderer.setRenderTarget(output)
+   renderer.render(mesh,screen)
+  }
+ }
+ const extract=pass(reduce,{source:target},{EXTRACT:1})
+ const medium=pass(reduce,{source:nearGlow})
+ const broad=pass(reduce,{source:halo})
+ const blend=pass(combine,{nearGlow,halo,wide})
+ const expose=pass(film,{plate:target,glow})
+ function resize(buffer,width,height,type,scale){
+  if(buffer.texture.type!==type){
+   buffer.dispose()
+   buffer.texture.type=type
+  }
+  buffer.setSize(Math.ceil(width/scale),Math.ceil(height/scale))
+ }
  return {
   begin(renderer,width,height,type,samples){
    configureSceneTarget(target,samples)
-   target.texture.type=type
-   target.setSize(width,height)
+   resize(target,width,height,type,1)
+   resize(nearGlow,width,height,type,4)
+   resize(halo,width,height,type,16)
+   resize(wide,width,height,type,64)
+   resize(glow,width,height,type,4)
    renderer.setRenderTarget(target)
   },
   finish(renderer){
-   renderer.setRenderTarget(null)
-   renderer.render(mesh,screen)
+   extract(renderer,nearGlow)
+   medium(renderer,halo)
+   broad(renderer,wide)
+   blend(renderer,glow)
+   expose(renderer,null)
   }
  }
 }

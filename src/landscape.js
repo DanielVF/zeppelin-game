@@ -2,6 +2,7 @@ import {foliageGLSL} from './vegetation.js'
 import {atmosphere} from './optics.js'
 import {weatherSampling} from './weatherSampling.js'
 import * as T from 'three'
+import {limestoneMap} from './limestone.js'
 import {elevation} from './elevation.js'
 
 // Filter the small marks into a wash at long range. World coordinates
@@ -105,6 +106,8 @@ export function settlementMaterial(light){
       ${foliageGLSL}
       varying vec3 townPoint;
       attribute vec3 treeSway;
+      attribute vec2 uplight;
+      varying vec3 facade;
     `+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       if(treeSway.z>0.){
@@ -114,9 +117,23 @@ export function settlementMaterial(light){
         transformed.xz+=vec2(dot(modelMatrix[0].xz,sway),dot(modelMatrix[2].xz,sway));
         vColor.rgb*=1.+.38*flow.z;
       }
+      facade=vec3(position.x+position.z,uplight*vec2(.1,.01));
       townPoint=(modelMatrix*vec4(transformed,1.)).xyz;
     `)
-    shader.fragmentShader=atmosphere+'varying vec3 townPoint;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+    shader.fragmentShader=atmosphere+`
+      varying vec3 townPoint,facade;
+      uniform float facadeLight;
+    `+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      // Low fixtures cast widening pools up the plaster. Keep the original
+      // albedo so shutters, arches and stone trim remain distinct.
+      if(facade.z*facadeLight>0.){
+        float h=facade.y-1.;
+        float offset=mod(facade.x+6.,12.)-6.;
+        float radius=2.3+.32*max(h,0.);
+        float pool=exp(-offset*offset/(radius*radius));
+        float falloff=exp(-abs(h)*mix(.26,.125,facade.z))*smoothstep(-.2,.55,facade.y);
+        outgoingLight+=diffuseColor.rgb*vec3(.68,.48,.30)*facadeLight*facade.z*falloff*(.14+.86*pool);
+      }
       outgoingLight=haze(outgoingLight,townPoint,distance(cameraPosition,townPoint));
       #include <opaque_fragment>
     `)
@@ -139,8 +156,10 @@ const paint=`
 
 export function hillsideMaterial(light){
   return new T.ShaderMaterial({
-    uniforms:{crowns:{value:crownMap()},parcels:{value:null},canopy:{value:null},tileCentre:{value:new T.Vector2()},hazeScale:{value:1},...light,grain:{value:grain},relief:{value:relief}},side:T.DoubleSide,
+    uniforms:{limestone:{value:limestoneMap()},crowns:{value:crownMap()},parcels:{value:null},canopy:{value:null},tileCentre:{value:new T.Vector2()},hazeScale:{value:1},...light,grain:{value:grain},relief:{value:relief}},side:T.DoubleSide,
     vertexShader:`
+      #include <common>
+      #include <logdepthbuf_pars_vertex>
       ${terrainLight}
       #include <clipping_planes_pars_vertex>
       attribute float bank,street,cultivation;
@@ -159,16 +178,25 @@ export function hillsideMaterial(light){
         zone=vec3(bank,street,cultivation);
         vec4 mvPosition=modelViewMatrix*vec4(p,1.);
         gl_Position=projectionMatrix*mvPosition;
+        #include <logdepthbuf_vertex>
         #include <clipping_planes_vertex>
       }`,
     fragmentShader:`
+      #include <logdepthbuf_pars_fragment>
       #include <clipping_planes_pars_fragment>
       varying vec3 p,N;
       varying vec3 zone;
       varying vec2 woodland;
       uniform float forestZoom,autumn;
       ${foliageGLSL}
-      uniform sampler2D canopy,crowns;
+      uniform sampler2D canopy,crowns,limestone;
+      // Project onto both vertical planes. The beds dip along the lake
+      // regardless of which side of the headland faces the viewer.
+      vec4 strata(vec2 uv,vec2 dx,vec2 dy){
+        vec4 broad=textureGrad(limestone,uv,dx,dy);
+        vec4 fine=textureGrad(limestone,uv*4.37+vec2(.18,.32),dx*4.37,dy*4.37);
+        return mix(broad,fine,.46);
+      }
       uniform vec2 tileCentre;
       float treesAt(vec2 at){
         if(max(abs(at.x),abs(at.y))>996.)return 0.;
@@ -177,6 +205,7 @@ export function hillsideMaterial(light){
       ${paint}
       uniform sampler2D parcels;
       void main(){
+        #include <logdepthbuf_fragment>
         #include <clipping_planes_fragment>
         float dist=distance(cameraPosition,p);
         vec3 face=normalize(cross(dFdx(p),dFdy(p)));
@@ -261,10 +290,50 @@ export function hillsideMaterial(light){
         c*=1.+shimmer*(.22+.34*fleck);
         float high=p.y+220.*(field-.5)+100.*(grove-.5);
         float slope=1.-mix(n.y,normalize(N).y,.8*seasonal);
-        float cliff=band(.36+.037*seasonal,slope+.15*(brush-.5)+.18*(grove-.5));
-        vec3 stone=mix(vec3(.32,.30,.29),vec3(.74,.60,.43),band(.49,grove*.65+brush*.35));
-        stone=mix(stone,vec3(.24,.222,.21)*(.6+.8*grove),winter);
-        c=mix(c,stone,max(cliff,smoothstep(1320.,1580.,high)));
+        // At the lake the elevation grid smooths the foot of a bluff
+        // into the water. Use the actual bank faces to recover its pitch.
+        float coast=1.-smoothstep(12.,100.,zone.x);
+        float pitch=max(1.-normalize(N).y,slope*.86);
+        // Let a continuous outcrop cross triangle boundaries. The sediment
+        // band at the waterline should follow the bluff above it.
+        float grade=p.y/max(.1,zone.x);
+        float bluff=smoothstep(.42,1.02,grade)*smoothstep(.015,.125,pitch);
+        bluff=max(bluff,(1.-smoothstep(1.,7.,zone.x))*smoothstep(.18,.54,1.-face.y));
+        pitch=max(pitch,coast*(.06+.34*bluff));
+        float crag=wash(vec2((p.x+p.z)*.028,p.y*.06)+grove*.43);
+        float bare=pitch+.17*(crag-.5)+.11*(grove-.5)+.065*(brush-.5)-.095*forest;
+        float cliff=smoothstep(.23-.11*coast,.37-.09*coast,bare);
+        float rock=max(cliff,smoothstep(1320.,1580.,high));
+        vec3 stone=mix(vec3(.31,.28,.24),vec3(.61,.52,.40),grove);
+        // A town footprint can extend past the last terrace onto a bluff.
+        float street=zone.y*(1.-smoothstep(.13,.31,pitch));
+        float outcrop=rock*(1.-smoothstep(.1,.65,street));
+        // Compute derivatives before branching so mip levels remain stable
+        // even along narrow seams of rock between grass and gravel.
+        float bed=p.y+.18*p.x-.13*p.z+16.*field+3.*grove+.46*brush;
+        vec3 uvw=vec3((p.x+.19*p.y)/223.,bed/127.,(p.z-.23*p.y)/223.);
+        vec3 dx=dFdx(uvw),dy=dFdy(uvw);
+        if(outcrop>.001){
+          vec3 wall=normalize(mix(n,face,.22+.37*coast));
+          float weight=smoothstep(.18,.82,abs(wall.x)-abs(wall.z)+.5);
+          vec4 east=strata(uvw.zy,dx.zy,dy.zy);
+          vec4 north=strata(uvw.xy,dx.xy,dy.xy);
+          vec4 layer=mix(north,east,weight);
+          vec3 tilt=vec3((north.x-.5)*(1.-weight),layer.y-.5,(east.x-.5)*weight);
+          vec3 broken=normalize(wall+2.1*(tilt-wall*dot(wall,tilt)));
+          float mineral=smoothstep(.23,.74,layer.a+.36*(field-.5));
+          vec3 lime=mix(vec3(.135,.151,.163),vec3(.54,.47,.39),mineral);
+          lime*=clamp(2.18*layer.b-.63,.22,1.23)*(.69+.53*crag)*(.78+.44*fleck);
+          float moss=smoothstep(.54,.84,crag+.25*(brush-.5)+.19*(broken.y-.5));
+          lime=mix(lime,vec3(.09,.13,.038)*seasonTint,moss*.8);
+          // Dark damp rock below the splash line, pale exposed ledges above.
+          lime*=mix(vec3(.30,.39,.41),vec3(1.),smoothstep(.25,4.,min(zone.x*2.,p.y)+1.8*(layer.b-.7)));
+          stone=mix(stone,lime,outcrop);
+          n=normalize(mix(n,broken,outcrop));
+          sun=dot(n,mix(moonDir,sunDir,smoothstep(0.,.35,daylight)));
+          light=mix(light,pow(max(0.,sun),.82),outcrop);
+        }
+        c=mix(c,stone,rock);
         // Snow lingers on north faces and shelves. Break up the lower edge
         // with exposed ridges and smaller patches between the trees.
         float height=high+440.*(n.y-.8)-snowline;
@@ -276,14 +345,14 @@ export function hillsideMaterial(light){
         float seam=wash(vec2(q.x*.018,p.y*.042+q.x*.011+q.y*.017)+grove*.63+field*1.27);
         float fracture=smoothstep(.11,.38,slope+.19*fold+.12*(seam-.5));
         snow*=1.-fracture*smoothstep(.29,.75,seam);
-        c*=1.-fracture*(.64-.41*brush);
+        c*=1.-fracture*(.64-.41*brush)*(1.-outcrop);
         c=mix(c,vec3(.93,.975,1.)*(.87+.21*grove),snow);
-        c=mix(c,vec3(.74,.49,.275),smoothstep(.2,.77,zone.y));
+        c=mix(c,vec3(.74,.49,.275),smoothstep(.2,.77,street));
         // Measure along the slope so a steep headland gets a narrow ledge.
         float rim=zone.x/max(.22,n.y)+11.*(brush-.5)+5.*(fleck-.5);
         float ledge=wash(vec2((p.x+p.z)*.045,p.y*.19)+.42*brush);
         stone=mix(stone,vec3(.29,.24,.22),.6*band(.64,ledge));
-        c=mix(stone*vec3(1.22,1.09,.91),c,smoothstep(1.,7.+17.*grove,rim));
+        c=mix(stone*vec3(1.22,1.09,.91),c,max(outcrop,smoothstep(1.,7.+17.*grove,rim)));
         c*=.80+.24*brush+.16*fleck;
         vec3 skyFill=mix(vec3(.19,.28,.42),vec3(.05,.10,.23),twilight);
         float exposure=.52+.48*max(n.y,0.);
@@ -322,6 +391,8 @@ export function lakeMaterial(uniforms){
   return new T.ShaderMaterial({
     uniforms:{hazeScale:{value:1},...uniforms,grain:{value:grain},relief:{value:relief}},
     vertexShader:`
+      #include <common>
+      #include <logdepthbuf_pars_vertex>
       ${terrainLight}
       attribute float shore;
       varying float offshore;
@@ -331,8 +402,10 @@ export function lakeMaterial(uniforms){
         offshore=shore;
         wp=position;
         gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
+        #include <logdepthbuf_vertex>
       }`,
     fragmentShader:`
+      #include <logdepthbuf_pars_fragment>
       varying float offshore;
       varying vec3 wp;
       uniform sampler2D breeze,swellWind;
@@ -367,6 +440,7 @@ export function lakeMaterial(uniforms){
         return mix(a,b,smoothstep(0.,1.,abs(phase*2.-1.)));
       }
       void main(){
+        #include <logdepthbuf_fragment>
         vec3 eye=normalize(cameraPosition-wp);
         float dist=distance(cameraPosition,wp);
         vec2 p=wp.xz;

@@ -8,7 +8,6 @@
 .navigation :is(header,nav){background:linear-gradient(#160c0777,#0d080566),var(--wood);border-color:#b08b50;padding:0 14px}
 .navigation header{padding-right:172px}
 .navigation .brand{font: bold 17px Georgia;letter-spacing:4px;color:#e7c788}
-.navigation .brand svg{width:56px}
 .navigation .actions{gap:2px;margin-left:auto}
 .navigation #bottom{top:0;bottom:auto;height:var(--h);justify-content:flex-end;padding:0 10px}
 .navigation #primary,.navigation #crew,.navigation .actions button,.navigation nav button{background:none;border:0;color:#efdaa7;height:100%;font:600 14px 'Barlow Condensed';letter-spacing:1px;gap:8px;padding:4px 9px;text-transform:uppercase}

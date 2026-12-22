@@ -20,7 +20,6 @@ const colonno={
     house(-38,27,16,15,2,cream),house(74,20,20,16,3,rose,[1]),
     house(95,18,19,17,4,cream),house(114,16,16,18,3,ochre),house(150,22,26,16,3,cream,[1])],
   blocks:[[-103,-53,45,84],[-41,-9,51,91],[62,105,42,81],[4,48,78,117]],
-  churches:[{name:'San Michele Arcangelo',x:20,z:32,width:19,length:32,height:15,tower:32,spire:6,color:'#f5dfa7'}],
   trees:[[-58,36,4],[-16,33,4],[52,48,5],[112,67,5]],
   views:{water:[0,-390,8,0,32,20,1.65]}
 }

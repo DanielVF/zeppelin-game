@@ -1,8 +1,14 @@
 # Zeppelin · Lake Como Sandbox
 
-Free flight and three built-in presets for one to six desktop browsers with six positions. It uses a simplified flight model and modern elevation data with stylized scenery.
+Free flight and four built-in presets for one to six desktop browsers with six positions. It uses a simplified flight model and modern elevation data with stylized scenery.
 
 [Lake Como town checklist](data/town-coverage.md) tracks layouts, custom landmarks and photo studies within 10 km of the lake.
+
+## GitHub Pages (solo)
+
+Run `npm ci` once, then `npm run build:pages`. Publish the **contents** of `pages/` with `index.html`, `.nojekyll`, `elevation-credits.txt` and `assets/` together at the publishing root. Relative paths work at both a domain root and a project URL such as `https://username.github.io/zeppelins/`.
+
+Preview locally with `python3 -m http.server 9341 --directory pages` and open [localhost](http://localhost:9341/). Free flight, all four presets and controller settings work in the browser. Hosting and joining rooms require the LAN server below.
 
 ## Run a flight
 
@@ -92,19 +98,13 @@ Steam trains serve 16 stations on Lecco–Bellano–Colico, Varese–Porto Ceres
 - **5 Navigation** sights nearby landmarks. Take two well-separated bearings within 30 seconds. Click the chart to set a waypoint, then share the course with the captain.
 - **6 Exterior** orbits the ship. Press V to return to Captain.
 
-## Campaign stops
-
-Choose a pile for the flight and resume from the campaign desk. Within 500 m of the pickup or delivery town, keep vertical speed below 0.5 m/s in either direction. For light parcels, hover below 80 m above ground at **7 km/h or less** over the ground. For heavy freight, approach at 15–45 m above ground and below 8 km/h.
-
-The crew handles the ropes automatically for the selected flight and delivers cargo already aboard, even with Notes closed. You can still pick up other promised cargo manually in Notes.
-
 ## Sandbox
 
 A new flight begins over the water at Argegno. Open **Sandbox** from any station to choose a town, jump to a plotted chart waypoint, or enter east and north coordinates in metres. Set altitude above lake level, heading, speed, season, local date, exact time or time of day and weather. Check the terrain ahead before flying. **Jump & fly** starts a fresh free flight for the whole crew, with no delivery or timer. Only the host can change the shared setup.
 
-For a custom sky, use **Edit live weather** and return to Sandbox with **Current** weather selected. The header clock also lets you change season, time and weather in flight. Enter a name and choose **Save** to keep a setup in this browser. Pick it from **My presets** and choose **Jump & fly** to reuse it. Live time follows the clock each time you launch.
+For a custom sky, use **Edit live weather** and return to Sandbox with **Current** weather selected. Enter a name and choose **Save** to keep a setup in this browser. Pick it from **My presets** and choose **Jump & fly** to reuse it. Live time follows the clock each time you launch.
 
-The three built-in presets below retain their objectives. Choose one at the top of **Sandbox** to read its briefing. Saving a setup during a preset creates a free flight without the objectives. Campaign is planned for later.
+The four built-in presets below retain their objectives. Choose one at the top of **Sandbox** to read its briefing. Saving a setup during a preset creates a free flight without the objectives.
 
 ### Render performance
 
@@ -120,15 +120,15 @@ At Navigation, use **Fit lake** to see Lake Como, scroll to zoom around the poin
 
 ### Preset 01 · Morning Dispatch
 
-Fly the dispatch 16.5 km to Como. Fly south along the lake past Brienno, bend southwest at Laglio and pass Cernobbio before turning into Como bay. For a visual fix near departure, sight Argegno and Brienno within 30 seconds.
+Depart at 11:00 local time on a clear summer morning. Fly the dispatch 16.5 km to Como. Fly south along the lake past Brienno, bend southwest at Laglio and pass Cernobbio before turning into Como bay. For a visual fix near departure, sight Argegno and Brienno within 30 seconds.
 
 ### Time and season
 
-Click the clock in the header to change conditions for the whole crew. Live time uses the host’s current instant in **Europe/Rome**, including summer time. It follows the wall clock through a pause or reload. Custom time advances one second per second of flight and pauses with the ship. The URL remembers your choice. Navigation and the flight instruments keep elapsed flight time.
+Click the header clock to see the local date, time and wind at the ship. Set the date and time in **Sandbox** before choosing **Jump & fly**. Live time uses the host’s current instant in **Europe/Rome**, including summer time. It follows the wall clock through a pause or reload. Custom time advances one second per second of flight and pauses with the ship. The URL remembers your choice. Navigation and the flight instruments keep elapsed flight time.
 
 Choose a season to jump to 15 January, April, July or October. Dawn and dusk follow the approximate solar horizon at Lake Como. Ridges can hide the sun. Winter snow settles mainly on higher slopes, leaving the mild lakeshore clear. In the evening the promenade lamps and windows light up. Lights fade from 22:00 to 01:00 and remain off until 05:00.
 
-Set **Local date** to explore lunar phases. Compare 3 January 2026 and 18 January 2026 at **Late night** for a moonlit and a moonless flight. The clock shows the Moon’s illuminated percentage, bearing and altitude. From Captain, Helm or Engineering, use **Look at stars** for a wide view south or **Look toward Moon** when it is above the horizon. Local ridges and clouds can obscure it. Double-click to reset your view. The astronomical calculations approximate the lunar orbit and sidereal rotation. They omit atmospheric refraction, eclipses, precession and stellar proper motion.
+Set **Local date** to explore lunar phases. Compare 3 January 2026 and 18 January 2026 at **Late night** for a moonlit and a moonless flight. The clock shows the Moon’s illuminated percentage, bearing and altitude. The astronomical calculations approximate the lunar orbit and sidereal rotation. They omit atmospheric refraction, eclipses, precession and stellar proper motion.
 
 The 200 brightest stellar entries (excluding the Sun) are selected and rounded from [HYG v4.1 by David Nash / Astronexus](https://github.com/astronexus/HYG-Database). The derived catalogue in `src/stars.js` is distributed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Magnitudes and B−V colour indices control brightness and tint.
 
@@ -136,7 +136,7 @@ The [local wind guide](https://lagodicomo.com/it/i-venti/) describes the morning
 
 ### Design weather
 
-Open the clock and choose **Design weather**. The host can change the weather for everyone during flight or while paused. Start with **Broken ceiling** and fly below 320 m, inside the bank around 440 m and above it at 700 m. Heights refer to Lake Como. **Fold** keeps the panel nearby while you fly. **Clear air** removes all layers.
+Open **Sandbox** and choose **Edit live weather**. The host can change the weather for everyone during flight or while paused. Start with **Broken ceiling** and fly below 320 m, inside the bank around 440 m and above it at 700 m. Heights refer to Lake Como. **Fold** keeps the panel nearby while you fly. **Clear air** removes all layers.
 
 | Preset | What to look for |
 |---|---|
@@ -154,7 +154,7 @@ Each of the first three named scenes above includes a photo from the simulator. 
 
 **Build a scenario.** Combine up to three layers. Pick the layer, set its type and adjust base, top, coverage and sight range. Under **Geographic extent**, drag from the centre of a bank to its edge on the map. Enter zero radius for regional cover. Under **Shape & motion**, set patch size, edge softness, top relief, turbulent detail and response to the wind. Use rain intensity on rain curtains. Raising the base lets rain end above the water.
 
-**Time the changes.** Enter elapsed seconds from departure, click **+ Keyframe**, then edit the selected key. Up to six keys per layer can change the shape, location and intensity. Changes blend between keys. Restarting the flight retains the weather and starts its timeline again. Presets leave season and time of day under the clock's control. Give a design a name and press **Save** to keep it in this browser. The flight URL includes the active design.
+**Time the changes.** Enter elapsed seconds from departure, click **+ Keyframe**, then edit the selected key. Up to six keys per layer can change the shape, location and intensity. Changes blend between keys. Restarting free flight retains the weather and starts its timeline again. Restarting a mission restores its departure time and weather. Weather presets preserve the current date and time. Give a design a name and press **Save** to keep it in this browser. The flight URL includes the active design.
 
 **Read the atmosphere.** Seed sets the pattern. Temperature, dew point, water temperature and ground wetness affect condensation. The inversion limits fog and cumulus growth. Stability, heating, growth and decay control how much cloud survives. The weather model uses procedural approximations. It does not download forecasts or simulate a complete water cycle. Cloud shadows affect thermals and gradual envelope warming. The gas model retains its existing atmospheric temperature profile.
 
@@ -180,9 +180,9 @@ Start descending to about 25–30 m at least 2.5 km before Como. Follow the dock
 
 ## Preset 02 · The Windward Shore
 
-Choose **The Windward Shore** from **Sandbox**. The solo pilot or LAN host selects a route for everyone. Starting a route replaces the current flight.
+Choose **The Windward Shore** from **Sandbox**. The flight starts at 15:00 local time in autumn with **Sunbreak at Bellagio** weather.
 
-Fly 60 kg of machine parts about 22 km to Mandello del Lario. Round Bellagio to the north before turning south past Lierna. The lake passage starts at 180 m with an increasing eastward drift. Allow for drift when turning around the ridge. The upper crossing starts at 600 m with a northerly drift that slows the southbound leg. Begin descending to 30 m about 6 km out and adjust for the change in crosswind.
+Fly 60 kg of machine parts about 22 km to Mandello del Lario. Round Bellagio to the north before turning south past Lierna. The lake passage starts at 180 m on a heading of 062°. Allow for drift when turning around the ridge. Descend to 30 m as you approach Mandello.
 
 Near Argegno, take a two-landmark fix in Navigation. Repeat at least 30 seconds later. The chart compares your fix with dead reckoning to estimate drift. Change your heading or altitude after the estimate appears for full credit. Aim slightly west of the ring as you coast to the pier. Keep at least 2,000 kg of ballast and avoid engine temperatures above 90°C.
 
@@ -190,13 +190,19 @@ For a safe diversion with cargo intact, open **Captain → Orders**, select a bl
 
 ## Preset 03 · Race the Train
 
-At the Captain station, open the flight dropdown, choose **Race the Train** and select **Start race**. You start airborne beside Lomazzo on a sunny May afternoon with scattered cumulus. The train left Lomazzo two minutes earlier and is already 1.4 km ahead.
+At the Captain station, open the flight dropdown, choose **Race the Train** and select **Start race**. You start airborne beside Lomazzo at 15:00 local time on a spring afternoon with **Passing shower** weather. The train left Lomazzo two minutes earlier and is already 1.4 km ahead.
 
 Fly about 13.7 km north to Como pier. Check your drift, clear the final ridge and slow down for the descent into the bay. Lower ropes before the train reaches Como station, about 15 minutes after you start. You can still finish the landing if the train wins.
 
+## Preset 04 · Through the Pass
+
+Depart at 15:00 local time in winter with **First light at Bellagio** weather. Start northwest of Lake Como at 1,533 m, heading 125° at 76 km/h. Climb early to clear the ridges. Use Navigation to find Varenna on the eastern shore and allow room for a descending turn over the lake.
+
+Center the front gondola over the striped pier at Varenna. Hold 15–45 m above the lake, below 8 km/h over ground and under 0.5 m/s vertical speed for three seconds. Choose **Lower ropes & land** in Captain’s orders.
+
 ## Refresh during a flight
 
-Flight links from the earlier fictional map restart on the new map. Solo pilots and hosts can refresh the page to load a new build. The address bar updates every second of flight with a Base64URL checkpoint after `#flight=`. Choose **Flight handbook (?) → Save & reload** to capture the latest state immediately. Pause before copying the URL to bookmark a specific moment and resume with P.
+Flight links from the earlier fictional map restart on the new map. Solo pilots and hosts can refresh the page to load a new build. The address bar updates every second of flight with a Base64URL checkpoint after `#flight=`. Pause before copying the URL to bookmark a specific moment and resume with P.
 
 The link includes mission progress, flight controls and resources, chart data, station and camera. Held keys are released. Reloading a host ends the LAN session and restores the flight in solo mode. Host again to invite the crew back. Guests can rejoin using the room code while the original host is still connected.
 
@@ -207,4 +213,4 @@ In a source checkout, use Node.js 22 with `npm ci` and `npm run build` to rebuil
 
 `npm test` runs the flight scenarios. For browser tests, run `npm run build`, install Chromium with `npx playwright install chromium` or set CHROMIUM to a Chromium executable, then run `npm run test:lan` and `npm run test:crew`. The crew test suppresses scene drawing and exercises station controls across six pages. Test real graphics performance and network reachability on your own household hardware.
 
-The broader campaign, full atmospheric and damage systems, complete six-degree-of-freedom physics, campaign saves and the last three stations are design targets in GAMESPEC.md and TECHSPEC.md.
+Full atmospheric and damage systems, complete six-degree-of-freedom physics and the last three stations are design targets in GAMESPEC.md and TECHSPEC.md.

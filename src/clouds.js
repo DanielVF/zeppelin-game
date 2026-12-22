@@ -60,8 +60,26 @@ const depth=`
   uniform vec2 planes;
   float eyeDepth(vec2 uv){
     float d=texture2D(sceneDepth,uv).r;
-    return planes.x/(1.-d*(1.-planes.x/planes.y));
+    #ifdef USE_LOGARITHMIC_DEPTH_BUFFER
+      // Invert Three.js logdepthbuf_fragment before tracing in metres.
+      return exp2(d*log2(1.+planes.y))-1.;
+    #else
+      return planes.x/(1.-d*(1.-planes.x/planes.y));
+    #endif
   }`
+// Pass concrete samplers to the loops so the shader compiler can remove
+// unrelated map reads and shading paths from each iteration. Only authored
+// layers have a wide map. Generated layers use their local sampler alone.
+function dispatchLayer(call){
+  return `
+    float type=region[i].w;
+    if(type== -1.)${call('i,veilMap,veilMap,true,false')}
+    else if(type== -2.)${call('i,scudMap,scudMap,false,true')}
+    else if(type== -3.)${call('i,capMap,capMap,false,true')}
+    else if(i==0)${call('0,bank0,far0,false,false')}
+    else if(i==1)${call('1,bank1,far1,false,false')}
+    else ${call('2,bank2,far2,false,false')}`
+}
 const fieldUniforms=`
   ${weatherSampling}
   uniform sampler2D bank0,bank1,bank2,far0,far1,far2;
@@ -75,23 +93,20 @@ const fieldUniforms=`
   uniform mat4 unproject;
   // Negative region codes are the three diagnostic maps. Authored layers
   // retain both their fine and wide grids, including all three editor slots.
-  vec3 profileAt(int i,vec2 point){
+  vec3 sampleProfile(int i,vec2 point,sampler2D localMap,sampler2D wideMap,bool generated){
     vec3 area=region[i].xyz;
-    float type=region[i].w;
-    if(type<0.){
+    if(generated){
       vec2 offset=(point-area.xy)/area.z;
       float r=max(abs(offset.x),abs(offset.y));
       if(r>=.49)return vec3(0.);
       vec2 uv=offset+.5;
-      vec3 c=type== -1.?texture2D(veilMap,uv).rgb:
-             type== -2.?texture2D(scudMap,uv).rgb:texture2D(capMap,uv).rgb;
+      vec3 c=texture2D(localMap,uv).rgb;
       c.b*=1.-smoothstep(.39,.49,r);
       return c;
     }
-    if(i==0)return weatherColumn(bank0,far0,area,farRegion[i],point);
-    if(i==1)return weatherColumn(bank1,far1,area,farRegion[i],point);
-    return weatherColumn(bank2,far2,area,farRegion[i],point);
-  }`
+    return weatherColumn(localMap,wideMap,area,farRegion[i],point);
+  }
+`
 // Height of the shadow cast by the surrounding skyline. Cache it in
 // world coordinates so every sample along a ray can test the same ridges.
 const skyline=`
@@ -131,7 +146,7 @@ const march=`
   uniform sampler2D lamps;
   uniform float occupancy;
 
-  float grain(vec3 p){return texture(grain3,p/64.).r-.5;}
+  float grain(vec3 p){return textureLod(grain3,p/64.,0.).r-.5;}
 
   // The vertical shear below leaves q.xz constant along the trajectory of
   // a drop falling at 7 m/s. Two nearby shells resolve individual streaks
@@ -147,7 +162,7 @@ const march=`
 
   // Integrate the segment between the camera and the first opaque surface.
   // RGB is premultiplied in-scattering. Alpha carries remaining transmission.
-  void layer(int i,vec3 ray,float limit,float jitter,inout vec4 result){
+  void layer(int i,sampler2D localMap,sampler2D wideMap,bool veil,bool fragment,vec3 ray,float limit,float jitter,inout vec4 result){
     float slope=abs(ray.y)<.00001?.00001:ray.y;
     vec2 hit=(slab[i].xy-origin.y)/slope;
     float start=max(0.,min(hit.x,hit.y));
@@ -158,8 +173,6 @@ const march=`
     float thickness=slab[i].y-slab[i].x;
     float detail=slab[i].w;
     float scale=clamp(thickness*.38,14.,170.);
-    bool veil=region[i].w== -1.;
-    bool fragment=region[i].w< -1.;
     if(veil||fragment)end=min(end,12500.);
     if(end<=start)return;
     if(fragment)scale=region[i].w== -2.?55.:108.;
@@ -173,10 +186,11 @@ const march=`
     vec3 ambient=mix(vec3(.001,.002,.005)+vec3(.014,.023,.043)*moonlight,
                      mix(vec3(.235,.32,.47),vec3(.067,.126,.263),twilight),daylight);
     vec3 distant=horizonColor(ray);
-    bool raining=region[i].w>0.;
+    vec3 sky=skyRadiance(ray);
+    bool raining=!veil&&!fragment&&region[i].w>0.;
     if(raining&&start<14.){
       vec2 local=(origin.xz*vec2(1.,-1.)-source)/span+.5;
-      vec3 profile=profileAt(i,origin.xz*vec2(1.,-1.));
+      vec3 profile=sampleProfile(i,origin.xz*vec2(1.,-1.),localMap,wideMap,veil||fragment);
       vec2 bounds=mix(vec2(slab[i].x),vec2(slab[i].y),profile.rg);
       float wet=profile.b*smoothstep(0.,3.,min(origin.y-bounds.x,bounds.y-origin.y));
       if(wet>0.&&all(lessThan(abs(local-.5),vec2(.5)))){
@@ -186,16 +200,19 @@ const march=`
         result.rgb+=result.a*wet*glint*(.26*nearRain+.14*farRain);
       }
     }
+    float curve=veil?0.:1.-smoothstep(0.,450.,start);
+    vec2 along=lamp.xz*vec2(1.,-1.);
+    float lowMist=1.-smoothstep(170.,700.,slab[i].y);
+    float sunWeight=smoothstep(0.,.06,sunDir.y);
     for(int k=0;k<48;k++){
       if(float(k)>=steps||result.a<.008)break;
       // Quadratic spacing near the eye resolves ropes inside a deep bank.
       float fraction=(float(k)+jitter)/steps;
-      float curve=veil?0.:1.-smoothstep(0.,450.,start);
       float dist=start+(end-start)*mix(fraction,fraction*fraction,curve);
       float segment=ds*mix(1.,(2.*float(k)+1.)/steps,curve);
       vec3 p=origin+ray*dist;
       vec2 point=p.xz*vec2(1.,-1.);
-      vec3 profile=profileAt(i,point);
+      vec3 profile=sampleProfile(i,point,localMap,wideMap,veil||fragment);
       float height=(profile.g-profile.r)*thickness;
       if(profile.b<.001||height<=0.)continue;
       float h=(p.y-slab[i].x-profile.r*thickness)/height;
@@ -238,13 +255,7 @@ const march=`
         continue;
       }
       q.y*=1.6;
-      float billow=grain(q);
-      float curl=grain(q.zxy*2.8+vec3(.008,-.013,.021)*elapsed);
-      float wisp=grain(q.yzx*8.3+vec3(-.016,.042,-.026)*elapsed);
-      float turbulence=detail*(billow+.53*curl+.29*wisp);
-      float ridges=grain(q*1.68+vec3(curl,billow,wisp)*.85);
-      turbulence+=detail*(.52*ridges+.22*grain(q*4.6+ridges));
-      float edge=smoothstep(0.,.10,min(h,1.-h)+turbulence*.21);
+      float turbulence,edge;
       if(raining){
         // Long wind-slanted bands under the ceiling. The shared field
         // already contains the authored precipitation strength.
@@ -253,6 +264,14 @@ const march=`
         turbulence=detail*(1.25*grain(shaft)+.62*grain(shaft*vec3(4.,4.,1.))
                       +.65*grain(shaft*vec3(.26,.26,.15)));
         edge=smoothstep(0.,.10,min(h,1.-h));
+      }else{
+        float billow=grain(q);
+        float curl=grain(q.zxy*2.8+vec3(.008,-.013,.021)*elapsed);
+        float wisp=grain(q.yzx*8.3+vec3(-.016,.042,-.026)*elapsed);
+        turbulence=detail*(billow+.53*curl+.29*wisp);
+        float ridges=grain(q*1.68+vec3(curl,billow,wisp)*.85);
+        turbulence+=detail*(.52*ridges+.22*grain(q*4.6+ridges));
+        edge=smoothstep(0.,.10,min(h,1.-h)+turbulence*.21);
       }
       float density=clamp(profile.b*(1.+turbulence),0.,1.)*edge;
       float optical=density*slab[i].z*segment;
@@ -261,9 +280,8 @@ const march=`
       // Two probes along the light path. The first resolves the side
       // of a billow, the second looks for larger banks blocking the sun.
       float reach=min(height*.34,scale*.74);
-      vec2 along=lamp.xz*vec2(1.,-1.);
-      vec3 neighbour=profileAt(i,point+along*reach);
-      vec3 bank=profileAt(i,point+along*reach*3.8);
+      vec3 neighbour=sampleProfile(i,point+along*reach,localMap,wideMap,veil||fragment);
+      vec3 bank=sampleProfile(i,point+along*reach*3.8,localMap,wideMap,veil||fragment);
       vec3 delta=lamp*vec3(1.,1.6,1.)*(reach/scale);
       float next=grain(q+delta)+.44*grain((q+delta).zxy*2.8+vec3(.008,-.013,.021)*elapsed);
       float overhead=slab[i].x+neighbour.g*thickness-p.y-lamp.y*reach;
@@ -273,13 +291,12 @@ const march=`
       float slopeLight=clamp(.58+detail*(turbulence-next)*.83,.08,1.);
       float direct=exp(-opticalSun*1.18)*(.15+1.06*slopeLight);
       float bounce=.105*exp(-opticalSun*.25);
-      float sunlit=mix(1.,mountainSun(p),smoothstep(0.,.06,sunDir.y));
+      float sunlit=mix(1.,mountainSun(p),sunWeight);
       float rim=pow(1.-density,2.)*glow;
       vec3 light=ambient*(.34+.68*h+.27*turbulence);
       light+=beam*sunlit*(bounce+direct*(.49+glow*.58)+rim*.57);
       // Sky bounce in sheltered low fog is strongest on the upper
       // surface facing the bright edge of the sky.
-      float lowMist=1.-smoothstep(170.,700.,slab[i].y);
       light+=lowMist*twilight*daylight*(.42+.58*h)*
         (vec3(.084,.072,.052)+vec3(.62,.32,.105)*glow*(.36+.64*slopeLight));
       if(raining){
@@ -294,7 +311,7 @@ const march=`
         light+=vec3(.052,.022,.007)*city.r*occupancy*exp(-rise/180.);
       }
       light=mix(light,distant,.64*smoothstep(2400.,14700.,dist));
-      light=mix(light,skyRadiance(ray),smoothstep(14000.,24700.,dist));
+      light=mix(light,sky,smoothstep(14000.,24700.,dist));
       float absorbed=1.-exp(-optical);
       result.rgb+=result.a*absorbed*light;
       result.a*=1.-absorbed;
@@ -308,7 +325,8 @@ const march=`
     vec4 c=vec4(0.,0.,0.,1.);
     for(int k=0;k<6;k++){
       if(k>=count||c.a<.008)break;
-      layer(order[ray.y>=0.?k:count-1-k],ray,limit,jitter,c);
+      int i=order[ray.y>=0.?k:count-1-k];
+      ${dispatchLayer(args=>`layer(${args},ray,limit,jitter,c);`)}
     }
     // Shafts of sunlight in the intervening aerosol layer. Estimate the
     // lit fraction along the view ray, terminating at the actual surface.
@@ -338,7 +356,8 @@ const composite=`
   uniform vec2 grid;
   // Approximate sunlight extinction at three points across the slab.
   // Clip to the local cloud column so peaks and ships above it stay lit.
-  float shade(int i,vec3 p,vec3 lamp){
+  float shade(int i,sampler2D localMap,sampler2D wideMap,bool veil,bool fragment,vec3 p,vec3 lamp){
+    if(veil)return 0.;
     if(p.y>=slab[i].y)return 0.;
     float bottom=max(p.y,slab[i].x);
     float dz=(slab[i].y-bottom)/3.;
@@ -346,7 +365,7 @@ const composite=`
     for(int j=0;j<3;j++){
       float y=bottom+float(j)*dz;
       vec2 q=p.xz+lamp.xz*((y+.5*dz-p.y)/lamp.y);
-      vec3 profile=profileAt(i,q*vec2(1.,-1.));
+      vec3 profile=sampleProfile(i,q*vec2(1.,-1.),localMap,wideMap,fragment);
       vec2 bounds=mix(vec2(slab[i].x),vec2(slab[i].y),profile.rg);
       column+=profile.b*max(0.,min(bounds.y,y+dz)-max(bounds.x,y));
     }
@@ -363,7 +382,7 @@ const composite=`
     float tau=0.;
     for(int i=0;i<6;i++){
       if(i>=count)break;
-      if(region[i].w!= -1.)tau+=shade(i,point,lamp);
+      ${dispatchLayer(args=>`tau+=shade(${args},point,lamp);`)}
     }
     float diffuse=1.-smoothstep(1800.,11000.,length(offset));
     float dim=strength*diffuse*(1.-exp(-tau));
@@ -396,17 +415,23 @@ const composite=`
 export function createClouds(light){
   const horizon=new T.WebGLRenderTarget(320,320,{format:T.RedFormat,depthBuffer:false})
   let lastSun
-  const opaque=new T.WebGLRenderTarget(1,1,{
-    colorSpace:T.SRGBColorSpace,depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType)
+  // Both views share the world-space skyline, lamp map and noise. Keep
+  // separate framebuffers so alternating sizes never reallocates them.
+  const targets=()=>({
+    opaque:new T.WebGLRenderTarget(1,1,{
+      colorSpace:T.SRGBColorSpace,depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType)
+    }),
+    volume:new T.WebGLRenderTarget(1,1,{
+      depthBuffer:false,minFilter:T.NearestFilter,magFilter:T.NearestFilter
+    })
   })
-  const volume=new T.WebGLRenderTarget(1,1,{
-    depthBuffer:false,minFilter:T.NearestFilter,magFilter:T.NearestFilter
-  })
+  const main=targets()
+  let reflection
   const vectors=Type=>({value:Array.from({length:6},()=>new Type())})
   const u={
     centre:{value:new T.Vector2()},relief:{value:relief},ridge:{value:horizon.texture},
-    ...light,sceneDepth:{value:opaque.depthTexture},planes:{value:new T.Vector2()},
-    sceneColor:{value:opaque.texture},volume:{value:volume.texture},grid:{value:new T.Vector2()},
+    ...light,sceneDepth:{value:null},planes:{value:new T.Vector2()},
+    sceneColor:{value:null},volume:{value:null},grid:{value:new T.Vector2()},
     origin:{value:new T.Vector3()},unproject:{value:new T.Matrix4()},grain3:{value:cloudNoise()},
     order:{value:new Int32Array(6)},currents:{value:null},windRegion:{value:new T.Vector3()},
     veilMap:{value:null},scudMap:{value:null},capMap:{value:null},
@@ -431,6 +456,10 @@ export function createClouds(light){
   return (renderer,scene,camera,fields,time,mirror=null,meter)=>{
     if(mirror)size.set(mirror.width,mirror.height)
     else renderer.getDrawingBufferSize(size)
+    const {opaque,volume}=mirror?(reflection??=targets()):main
+    u.sceneDepth.value=opaque.depthTexture
+    u.sceneColor.value=opaque.texture
+    u.volume.value=volume.texture
     const budget=420000*Math.min(1,3/Math.max(1,fields.length))
     const scale=mirror?.5:Math.min(1,Math.sqrt(budget/(size.x*size.y)))
     const hdr=renderer.extensions.has('EXT_color_buffer_float')

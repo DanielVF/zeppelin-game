@@ -59,6 +59,8 @@ function smokeMesh(light){
     transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
     uniforms:{...light,daylight:{value:1}},
     vertexShader:`
+      #include <common>
+      #include <logdepthbuf_pars_vertex>
       varying vec3 plumePoint;
       attribute vec3 center;
       attribute vec4 shape;
@@ -71,12 +73,14 @@ function smokeMesh(light){
         float c=cos(shape.z),s=sin(shape.z);
         mvPosition.xy+=mat2(c,s,-s,c)*(position.xy*shape.xy);
         gl_Position=projectionMatrix*mvPosition;
+        #include <logdepthbuf_vertex>
         disk=position.xy;
         appearance=shade;
         pattern=shape.w;
         plumePoint=(modelMatrix*vec4(center,1.)).xyz;
       }`,
     fragmentShader:`
+      #include <logdepthbuf_pars_fragment>
       ${atmosphere}
       varying vec3 plumePoint;
       varying vec2 disk;
@@ -92,6 +96,7 @@ function smokeMesh(light){
           mix(hash(cell+vec2(0,1)),hash(cell+vec2(1,1)),u.x),u.y);
       }
       void main(){
+        #include <logdepthbuf_fragment>
         vec2 cell=disk*3.5+12.*pattern;
         float turbulence=.7*billow(cell)+.3*billow(cell*2.3-3.);
         float body=1.-smoothstep(.04,1.,dot(disk,disk)+.42*turbulence);

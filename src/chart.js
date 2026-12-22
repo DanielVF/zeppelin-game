@@ -1,7 +1,8 @@
+import {conditions} from './conditions.js'
 import {estates} from './towns/plans.js'
 import {railways} from './railways.js'
 import {station,instruments} from './instruments.js'
-import { destination, dock, mandello, departure, home, havens, sights, landmarks, lakes, terrainHeight, region } from './terrain.js';
+import { destination, dock, mandello, varenna, departure, home, havens, sights, landmarks, lakes, terrainHeight, region } from './terrain.js';
 
 const w = 420;
 const h = 350;
@@ -12,7 +13,6 @@ const coordinate = (east, north) => [
   (11 + (mapNorth - north) * scale).toFixed(2),
 ].join(' ');
 const bearing = (value) => String(Math.round(value) % 360).padStart(3, '0') + '°';
-const clock = (time = 0) => new Date(Math.floor(time) * 1000).toISOString().slice(11, 19);
 
 function drawRailways(){
   return railways.map(({points,stops})=>{
@@ -99,7 +99,7 @@ function layoutSites(layer, estateLayer, zoom) {
   for (const {text} of small) text.style.display = close ? '' : 'none';
   const occupied = towns.map(({x,y}) => ({x,y,rx:2.5,ry:2.5}));
   for (const {x,y} of small) occupied.push({x,y,rx:1.5,ry:1.5});
-  for (const {east,north} of [...havens,mandello,{east:home[0],north:home[1]}]) {
+  for (const {east,north} of [...havens,mandello,varenna,{east:home[0],north:home[1]}]) {
     occupied.push({x:east*scale,y:-north*scale,rx:5,ry:5});
   }
   for (const {text,x,y,width,size} of close ? [...towns,...small] : towns) {
@@ -189,9 +189,6 @@ export function initChart(element, send, view) {
         </g>
         <g class="chart-fix" style="display:none" fill="none" stroke="#3b6c64" stroke-width="1.4">
           <circle r="6"/><path d="M-4 0h8M0 -4v8"/>
-        </g>
-        <g class="campaign-position" style="display:none" pointer-events="none" stroke="#992d20" fill="none">
-          <circle r="7" stroke-width="1.4"/><circle r="3.5" fill="#ad301c" stroke="#fff2ce"/>
         </g>
         <g class="chart-waypoint" style="display:none" fill="#a25135">
           <path d="M0 -6L6 0L0 6L-6 0Z" stroke="#eee2c1" stroke-width="1.3"/>
@@ -467,28 +464,15 @@ export function initChart(element, send, view) {
   share.addEventListener('click', () => send({ type: 'share', value: 0 }));
   clear.addEventListener('click', () => send({ type: 'clear', value: 0 }));
 
-  // Lend the actual table to the campaign, retaining ink, selected tool and pan.
-  const homeSlot=document.createComment('navigation table')
-  element.before(homeSlot)
-  const position=get('.campaign-position')
-  function mount(slot){
-    if(slot)slot.append(element)
-    else homeSlot.after(element)
-    position.style.display=slot?'':'none'
-    show(!!slot||view.station===5&&!view.side)
-    fit()
-  }
   function update(state, canControl) {
-    if(position.style.display!=='none'){
-      position.setAttribute('transform','translate('+coordinate(state.east,state.north)+') scale('+1/zoom+')')
-    }
     if(mission!==state.mission){
       const refit=mission===3||state.mission===3
       mission=state.mission
       get('[data-zoom="0"]').textContent=mission===3?'Fit race':'Fit lake'
       if(refit)resize(0)
     }
-    desk.update(state)
+    const local = conditions(state.worldTime)
+    desk.update(state, local.hour)
     diversion.style.display=state.mission===2?'':'none';
     get('.arrival').style.display=mission===0?'none':''
     target=destination(state)
@@ -499,7 +483,7 @@ export function initChart(element, send, view) {
     sight.disabled = !enabled;
     share.disabled = !enabled || !state.waypoint;
     clear.disabled = !enabled || (!state.waypoint && !state.plot?.length);
-    time.textContent = clock(state.time);
+    time.textContent = local.clock;
     const plot = state.plot ?? [];
     const nextPlot = plot.map(({ i, b }) => i + ':' + b).join(',');
     if (nextPlot !== currentPlot) {
@@ -516,11 +500,14 @@ export function initChart(element, send, view) {
     if(!state.plot.length&&!state.waypoint)notes.push(mission===0?'Free flight':'Destination · '+target.name)
 
     if (last && sights[last.i]) notes.push(sights[last.i].name + ' ' + bearing(last.b));
-    if (state.fix) notes.push('Fix ' + clock(state.fix.at));
+    if (state.fix) {
+      const at = state.fix.worldTime ?? state.worldTime - (state.time - state.fix.at) * 1000
+      notes.push('Fix ' + conditions(at).clock)
+    }
     if(state.mission===2)notes.push(state.drift ? 'Drift '+Math.hypot(...state.drift).toFixed(1)+' m/s toward '+bearing((360+Math.atan2(...state.drift)*180/Math.PI)%360)+(state.corrected?' · Corrected':' · Adjust heading or altitude') : state.fix?'Next fix in '+Math.max(0,Math.ceil(30-state.time+state.fix.at))+' s':'Take two fixes 30 s apart');
     if (Number.isFinite(state.proposal)) notes.push('Shared course ' + bearing(state.proposal));
     if(state.sightIssue)notes.unshift(state.sightIssue)
     reading.textContent = notes.join(' · ') || 'Sight two landmarks to plot a fix.';
   };
-  return Object.assign(update,{show,mount,leave:desk.leave,sight:desk.sight})
+  return Object.assign(update,{show,leave:desk.leave,sight:desk.sight})
 }
