@@ -207,7 +207,10 @@ export function createCity(scene,light,smoke){
       const show=(t,d)=>{
         t.group.visible=shown&&d<15000
         t.near.visible=d<1700
-        for(const o of t.group.children)if(o.isInstancedMesh)o.visible=o.userData.far===(d>1100)
+        for(const o of t.group.children)if(o.isInstancedMesh){
+          o.visible=o.userData.far===(d>1100)
+          if(o.userData.far)o.geometry=o.userData.shapes[d>3200?2:1]
+        }
       }
       for(const t of trials)show(t,max(0,hypot(viewer.x-t.ox,viewer.z+t.on)-t.radius*.55)/detail.zoom)
       if(shown)stream.update(viewer.x,-viewer.z,city.perFrame,city.budget)

@@ -114,3 +114,10 @@ assert len(parts) >= 2 and len({f['id'] for f in rows}) == len(rows)
 assert area*.8 < sum(tweak.shape(f['geometry']).area for f in parts) < area
 assert all((tweak.FOLDER/f'{n}.json').read_text() == t for n, t in files.items()), 'nothing is written without --write'
 print('ok')
+
+# The warp in milan-colour.py gives a plain shift back, also between its points.
+import numpy as np
+colour = tool('milan-colour')
+spots = np.array([(x, y) for x in range(5) for y in range(4)], float)/10
+bend = colour.spline(spots, np.stack([12+30*spots[:, 0], -8+0*spots[:, 0]], 1), .004)
+assert np.abs(bend(np.array([[.15, .25]]))-[16.5, -8]).max() < .01, 'warp bends a straight shift'

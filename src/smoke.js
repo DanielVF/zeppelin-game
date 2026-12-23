@@ -12,7 +12,7 @@ const styles={
   // Named works carry black plumes for kilometres. Close stacks hand over to
   // one cheaper combined plume per complex as they merge at a distance.
   works:{span:72,interval:step,rise:8,radius:3.6,spread:.78,density:.98,tone:.06,band:[-2,-1,2300,3300]},
-  complex:{span:104,interval:step,rise:8,radius:11,spread:.92,density:.98,tone:.06,band:[2300,3300,9500,12500]},
+  complex:{span:104,interval:2,rise:8,radius:11,spread:.92,density:.98,tone:.06,band:[2300,3300,9500,12500]},
   steamer:{span:35,interval:step,rise:4.4,radius:1.5,spread:.67,density:.44,tone:.41}
 }
 const clamp=x=>min(1,max(0,x))
@@ -123,7 +123,7 @@ function smokeMesh(light){
   return mesh
 }
 
-export function createSmoke(scene,{sampleWind=windAt,ambient=windAir,light}={}){
+export function createSmoke(scene,{sampleWind=windAt,ambient=windAir,light,budget=Infinity}={}){
   const mesh=smokeMesh(light)
   scene.add(mesh)
   const sources=[],visible=[],particles=[],bridges=[],airCache=new Map(),windCache=new Map()
@@ -133,7 +133,7 @@ export function createSmoke(scene,{sampleWind=windAt,ambient=windAir,light}={}){
     const {kind='chimney',domestic=kind==='chimney',seed=round(spec.east*7+spec.north*11)}=spec
     const base=styles[kind],variety=hash(seed+47)
     const style=domestic?{...base,rise:base.rise*(.66+.66*variety),density:base.density*(.56+.52*variety)}:base
-    sources.push({...spec,kind,domestic,seed,style,puffs:[],active:false})
+    sources.push({...spec,kind,domestic,seed,style,puffs:[],active:false,tick:undefined})
   }
 
   function weatherAt(tick){
@@ -147,10 +147,15 @@ export function createSmoke(scene,{sampleWind=windAt,ambient=windAir,light}={}){
     return air
   }
 
-  // Puffs share fine wind samples while near one another. A half-second
-  // simulation clock also bounds work when the camera cuts to another town.
-  function integrate(first,last,backfill){
+  // Resume history one half-second at a time. A camera cut can expose
+  // dozens of stacks with over a minute of wind history apiece.
+  function integrate(source,first,last,deadline){
+    const {style,puffs}=source
+    // Distant industrial plumes are already combined across a whole site.
+    const spacing=source.kind==='complex'?160:40
+    const vertical=source.kind==='complex'?60:12
     for(let tick=first;tick<=last;tick++){
+      if(performance.now()>=deadline)return
       const time=tick*step
       const snapshot=floor(tick/windTicks)*windTicks
       const air=weatherAt(snapshot)
@@ -160,47 +165,42 @@ export function createSmoke(scene,{sampleWind=windAt,ambient=windAir,light}={}){
         windCache.set(snapshot,winds)
       }
       function flow(puff){
-        const x=round(puff.east/40),n=round(puff.north/40),h=max(1,round(puff.alt/12))
-        const key=(x*16384+n)*4096+h
+        const x=round(puff.east/spacing)*spacing,n=round(puff.north/spacing)*spacing
+        const h=max(12,round(puff.alt/vertical)*vertical)
+        const key=(x*262144+n)*16384+h
         let wind=winds.get(key)
         if(!wind){
-          wind=sampleWind(x*40,n*40,h*12,snapshot*step,missionId,air)
+          wind=sampleWind(x,n,h,snapshot*step,missionId,air)
           winds.set(key,wind)
         }
         return wind
       }
 
-      for(const source of visible){
-        if(backfill===source.active)continue
-        const {style,puffs}=source
-        while(puffs.length&&(tick-puffs[0].tick)*step>=style.span)puffs.shift()
-        // During a three-dimensional camera cut, ages are rebuilt using
-        // only births with enough lifetime to survive to the new frame.
-        if(backfill&&time<(last*step-style.span))continue
-        const interval=style.interval/step
-        if((tick+abs(source.seed))%interval===0&&(!source.domestic||chimneyFire(source.seed,air))){
-          const birth=source.locate?source.locate(time,missionId):source
-          if(birth){
-            const {east,north,alt}=birth
-            let strength=birth.strength??1
-            // Stokers fire in rounds, so neighbouring stacks breathe out of step.
-            if(style.band)strength*=.74+.26*sin(time/(9+source.seed%7)+source.seed)
-            const phase=hash(source.seed+tick*11)
-            puffs.push({east,north,alt,base:alt,tick,phase,strength})
-          }
-        }
-        for(const puff of puffs){
-          const age=(tick-puff.tick)*step
-          // Velocities start at the birth position. Later steps use the
-          // position resulting from the previous local atmosphere sample.
-          if(age){
-            puff.east+=puff.velocity.east*step
-            puff.north+=puff.velocity.north*step
-            puff.alt+=puff.velocity.up*step
-          }
-          puff.velocity=smokeVelocity(puff,style,flow(puff),age,air?.profile)
+      while(puffs.length&&(tick-puffs[0].tick)*step>=style.span)puffs.shift()
+      const interval=style.interval/step
+      if((tick+abs(source.seed))%interval===0&&(!source.domestic||chimneyFire(source.seed,air))){
+        const birth=source.locate?source.locate(time,missionId):source
+        if(birth){
+          const {east,north,alt}=birth
+          let strength=birth.strength??1
+          // Stokers fire in rounds, so neighbouring stacks breathe out of step.
+          if(style.band)strength*=.74+.26*sin(time/(9+source.seed%7)+source.seed)
+          const phase=hash(source.seed+tick*11)
+          puffs.push({east,north,alt,base:alt,tick,phase,strength})
         }
       }
+      for(const puff of puffs){
+        const age=(tick-puff.tick)*step
+        // Velocities start at the birth position. Later steps use the
+        // position resulting from the previous local atmosphere sample.
+        if(age){
+          puff.east+=puff.velocity.east*step
+          puff.north+=puff.velocity.north*step
+          puff.alt+=puff.velocity.up*step
+        }
+        puff.velocity=smokeVelocity(puff,style,flow(puff),age,air?.profile)
+      }
+      source.tick=tick
     }
   }
 
@@ -219,6 +219,7 @@ export function createSmoke(scene,{sampleWind=windAt,ambient=windAir,light}={}){
       windCache.clear()
       for(const source of sources){
         source.puffs.length=0
+        source.tick=undefined
         source.active=false
       }
     }
@@ -254,19 +255,27 @@ export function createSmoke(scene,{sampleWind=windAt,ambient=windAir,light}={}){
     const maxSpan=max(0,...visible.map(source=>source.style.span))
     if(!view?.binoculars)visible.length=min(maxSources,visible.length)
     for(const source of sources){
-      if(source.active&&!visible.includes(source)){
+      if(source.tick!==undefined&&!visible.includes(source)){
+        source.tick=undefined
         source.active=false
         source.puffs.length=0
       }
     }
     const first=end-maxSpan/step+1
-    if(lastTick!==undefined&&lastTick>=first)integrate(lastTick+1,end,false)
-    else for(const source of visible){
-      source.active=false
-      source.puffs.length=0
+    // Keep running plumes moving before spending spare time on new ones.
+    const deadline=performance.now()+budget
+    for(const active of [true,false])for(const source of visible){
+      if(source.active!==active)continue
+      const oldest=end-source.style.span/step+1
+      if(source.tick!==undefined&&source.tick<oldest-1){
+        source.puffs.length=0
+        source.tick=undefined
+        source.active=false
+        if(active)continue
+      }
+      integrate(source,source.tick===undefined?oldest:source.tick+1,end,deadline)
+      if(source.tick===end)source.active=true
     }
-    if(visible.some(source=>!source.active))integrate(first,end,true)
-    for(const source of visible)source.active=true
     lastTick=end
     const oldestSnapshot=floor(first/windTicks)*windTicks
     for(const tick of airCache.keys())if(tick<oldestSnapshot)airCache.delete(tick)
@@ -298,6 +307,7 @@ export function createSmoke(scene,{sampleWind=windAt,ambient=windAir,light}={}){
       }
     }
     for(const source of visible){
+      if(!source.active)continue
       const {style,puffs,distance,outlet}=source
       const apparent=distance/(view?.zoom??1)
       const detail=style.band?plumeShare(source.kind,apparent):view?.binoculars?1:1-smooth((apparent-850)/(plumeRange-850))
@@ -315,6 +325,8 @@ export function createSmoke(scene,{sampleWind=windAt,ambient=windAir,light}={}){
         const fade=style.band?(age/style.span-.25)/.75:age/style.span
         puff.opacity=puff.strength*style.density*detail*(1-smooth(fade))*(.72+.28*phase)
         puff.tone=style.tone*(.86+.26*phase)
+        // One distant puff represents four overlapping half-second emissions.
+        if(source.kind==='complex')puff.opacity=1-(1-clamp(puff.opacity))**4
         puff.trapping=velocity.spread
         draw(puff)
         // Bridge the dense core between consecutive emissions. Leave older,
@@ -348,6 +360,7 @@ export function createSmoke(scene,{sampleWind=windAt,ambient=windAir,light}={}){
     mesh.geometry.instanceCount=particles.length
     mesh.material.uniforms.daylight.value=air?.daylight??1
     mesh.visible=particles.length>0
+    return visible.some(source=>source.tick!==end)
   }
 
   // Rebuild every plume from its recent history on the next update.

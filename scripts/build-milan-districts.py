@@ -1,6 +1,6 @@
 """Build streamed scenery tiles for the Milan districts.
 
-python3 scripts/build-milan-districts.py [heart castello brera ambrogio senato monforte ospedale magenta genova ticinese romana centrale]
+python3 scripts/build-milan-districts.py [heart castello brera ambrogio senato monforte ospedale magenta genova ticinese romana centrale monumentale pagano lazzaretto]
 
 Reads data/milan/districts/*.json. Writes data/milan/tiles/<district>_<i>_<j>.json,
 one per 500 m cell. Uses the block and roof rules of build-milan-trials.py.
@@ -20,6 +20,7 @@ import tempfile
 from pathlib import Path
 
 import shapely
+import shapely.affinity
 from shapely.geometry import LineString, Point, Polygon, box, shape
 from shapely.ops import linemerge, unary_union
 
@@ -41,7 +42,7 @@ divide = trials.lots
 # A thin range can lose every lot to the minimum size. Keep it whole.
 trials.lots = lambda mass, width, rng: divide(mass, width, rng) or [mass]
 polygons, flat, seeded = trials.polygons, trials.flat, trials.seeded
-NAMES, SIZE, GRID = ('heart', 'castello', 'brera', 'ambrogio', 'senato', 'monforte', 'ospedale', 'magenta', 'genova', 'ticinese', 'romana', 'centrale'), 500, 50
+NAMES, SIZE, GRID = ('heart', 'castello', 'brera', 'ambrogio', 'senato', 'monforte', 'ospedale', 'magenta', 'genova', 'ticinese', 'romana', 'centrale', 'monumentale', 'pagano', 'lazzaretto'), 500, 50
 ROOF = .05
 SOLID = ('block', 'landmark', 'station', 'works')
 
@@ -131,6 +132,14 @@ def build(name, all_features, limits, trial, canal):
             problems.append(f"{f['id']}: leaves the district by {out.area or out.length:.0f}")
         if f['properties']['kind'] in SOLID and f['g'].intersection(canal).area > 1:
             problems.append(f"{f['id']}: stands in the canal")
+    # The ridge of a single hall follows its axis. Across the hall it makes a huge tent.
+    for f in kind('works'):
+        if f['properties'].get('single'):
+            a, b, c, d = f['properties']['axis']
+            u = math.atan2(d-b, c-a)
+            x0, y0, x1, y1 = shapely.affinity.rotate(f['g'], -u, origin=(0, 0), use_radians=True).bounds
+            if y1-y0 > 1.3*(x1-x0):
+                problems.append(f"{f['id']}: the ridge runs across the hall, turn its axis along the long side")
     tree = shapely.STRtree([f['g'] for f in solids])
     for i, f in enumerate(solids):
         for j in tree.query(f['g'], 'intersects'):
@@ -207,7 +216,8 @@ def build(name, all_features, limits, trial, canal):
         surface('pale', f['g'])
     ponds = unary_union([f['g'] for f in kind('water')] or [Polygon()])
     for f in kind('lawn'):
-        surface('edge', f['g'].buffer(.35))
+        # Only a rim. A full sheet under the grass shows through where the ground twists.
+        surface('edge', f['g'].buffer(.35).difference(f['g'].buffer(-.4)))
         surface('lawn', f['g'].difference(ponds))
     for f in kind('path'):
         surface('gravel', f['g'])
@@ -251,6 +261,22 @@ def build(name, all_features, limits, trial, canal):
         x, n = f['g'].coords[0]
         put(x, n, 'models', dict(f['properties'].get('props', {}), m=f['properties']['model'], e=x, n=n,
                                  a=f['properties'].get('angle', 0)))
+    # A stack stands in its own model and smokes black. One wide plume per works takes
+    # over at a distance. "idle": true leaves the smoke out.
+    complexes = []
+    for f in kind('stack'):
+        p, (x, n) = f['properties'], f['g'].coords[0]
+        put(x, n, 'models', dict(m='works/stack', e=x, n=n, h=p['height'], r=p['radius']))
+        if p.get('idle'):
+            continue
+        put(x, n, 'smoke', dict(kind='works', e=x, n=n, up=p['height']+.6, strength=1 if p['height'] > 40 else .72, seed=round(-3*x-n)))
+        group = next((c for c in complexes if any(math.dist(q[:2], (x, n)) < 160 for q in c)), None)
+        if group is None:
+            complexes.append(group := [])
+        group.append((x, n, p['height']))
+    for c in complexes:
+        x, n, h = (sum(q[i] for q in c)/len(c) for i in range(3))
+        put(x, n, 'smoke', dict(kind='complex', e=round(x, 1), n=round(n, 1), up=round(h, 1), strength=round(min(1, .5+.17*len(c)), 2), seed=round(-x-n)))
     for f in kind('lamps'):
         for x, n in (q.coords[0] for q in f['g'].geoms):
             put(x, n, 'lamps', [x, n])
@@ -282,7 +308,7 @@ def build(name, all_features, limits, trial, canal):
         (DATA/f'tiles/{name}_{i}_{j}.json').write_text(text)
     count = lambda k: sum(len(t.get(k, ())) for t in tiles.values())
     print(name, f'{extent.area/1e6:.2f} km2', len(kind('block')), 'blocks', *(f'{count(k)} {k}' for k in (
-        'buildings', 'surfaces', 'trees', 'bridges', 'models')), f'{size/1e6:.1f} MB in {len(tiles)} tiles', sep=' · ')
+        'buildings', 'surfaces', 'trees', 'bridges', 'models', 'smoke')), f'{size/1e6:.1f} MB in {len(tiles)} tiles', sep=' · ')
     return problems
 
 

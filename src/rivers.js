@@ -73,18 +73,21 @@ function separation(s,x,n){
   const t=Math.min(1,Math.max(0,(u*s.dx+v*s.dn)/(s.length*s.length)))
   return Math.hypot(u-s.dx*t,v-s.dn*t)
 }
+// Keep a bounded FIFO of river cells. Restarting a Map iterator for every
+// eviction repeatedly walks deleted slots during long terrain sweeps.
+const order=new Int32Array(60000)
+let cursor=0
 function segments(i,j){
   const id=key(i,j)
   let list=near.get(id)
   if(list!==undefined)return list
-  list=null
   const all=buckets.get(key(Math.floor(i*cell/bucket),Math.floor(j*cell/bucket)))
-  if(all){
-    list=all.filter(s=>separation(s,(i+.5)*cell,(j+.5)*cell)<s.r+cell*.7072)
-    if(!list.length)list=null
-  }
-  // Long flights cross many cells. Drop the oldest instead of growing.
-  if(near.size>60000)near.delete(near.keys().next().value)
+  if(!all)return null
+  list=all.filter(s=>separation(s,(i+.5)*cell,(j+.5)*cell)<s.r+cell*.7072)
+  if(!list.length)list=null
+  if(near.size===order.length)near.delete(order[cursor])
+  order[cursor]=id
+  cursor=(cursor+1)%order.length
   near.set(id,list)
   return list
 }

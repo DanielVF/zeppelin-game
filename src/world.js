@@ -66,7 +66,7 @@ function oakGeometry(){
 }
 
 // Stream 2 km tiles. Only nearby woods need individual tree meshes.
-function hills(scene,water,light) {
+function hills(scene,water,light,preview) {
   const forestZoom={value:1}
   let activeOverlay
   const ground=hillsideMaterial({...light,forestZoom})
@@ -327,18 +327,37 @@ function hills(scene,water,light) {
       tiles.delete(key)
     }
     for(const t of tiles.values())t.showTrees=false
+    // On a jump the whole 13.5 km disc may be missing. Build nearby
+    // ground first, then favour tiles in the current field of view.
+    const missing=[]
     const i=Math.floor(east/2000),j=Math.floor(north/2000)
     for(let a=i-7;a<=i+7;a++)for(let b=j-7;b<=j+7;b++){
       const x=a*2000+1000,n=b*2000+1000,d=Math.hypot(x-east,n-north)
       if(d>13500)continue
       const key=a*100+b
-      if(!tiles.has(key))tiles.set(key,build(x,n))
-      const tile=tiles.get(key)
+      if(!tiles.has(key)){
+        const priority=d<3000||detail.inFrame(x,n,650,2000)?d:d+13500
+        missing.push({key,x,n,priority})
+      }
+    }
+    missing.sort((a,b)=>a.priority-b.priority)
+    const begin=performance.now()
+    let pending=false
+    for(const {key,x,n} of missing){
+      tiles.set(key,build(x,n))
+      if(!preview&&performance.now()-begin>=4){
+        pending=true
+        break
+      }
+    }
+    for(const tile of tiles.values()){
+      const {x,n}=tile,d=Math.hypot(x-east,n-north)
+      if(d>13500)continue
       tile.forest.update(detail)
       tile.showTrees=detail.woodedTile(x,n,d)
       if(tile.showTrees&&!tile.trees)scatter(tile)
     }
-    return tiles
+    return {tiles,pending}
   }
 }
 
@@ -540,8 +559,8 @@ export function createWorld(canvas,{preview=false,getOverlay,placeGlasses,bindPi
   const sky=atmosphere(scene,light)
   const clouds=createClouds(light),maps=weatherMaps(!preview)
   const {water,reflect}=lake(scene,light,clouds)
-  const terrain=hills(scene,water,light)
-  const smoke=createSmoke(scene,{light,...smokeWind&&{sampleWind:smokeWind}})
+  const terrain=hills(scene,water,light,preview)
+  const smoke=createSmoke(scene,{light,budget:preview?Infinity:2,...smokeWind&&{sampleWind:smokeWind}})
   const villages=addVillages(scene,water,settlementMaterial(light),smoke,light)
   // Milan is 45 km from the usual start. Load it on approach, clear of the
   // worker and every lake flight.
@@ -701,11 +720,12 @@ export function createWorld(canvas,{preview=false,getOverlay,placeGlasses,bindPi
     meter?.stage("Birds, wind & smoke")
     birds(state,air)
     vegetation.update(camera.position,state,air,weatherKey)
-    smoke.update(time,state.mission,air,camera.position,state.worldTime,detail)
+    if(smoke.update(time,state.mission,air,camera.position,state.worldTime,detail))previousFrame=undefined
     meter?.stage("Sky & terrain")
     sky(camera,time,site)
-    const tiles=terrain(east,north,detail,overlay)
+    const {tiles,pending}=terrain(east,north,detail,overlay)
     city?.update(camera.position,detail,overlay)
+    if(pending||city?.pending)previousFrame=undefined
     for(const t of tiles.values())for(const tree of t.trees??[])tree.visible=false
     meter?.stage("Lake reflections",true)
     // The half-resolution mirror retains the skyline and shaded canopy.

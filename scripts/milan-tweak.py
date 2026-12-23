@@ -16,6 +16,7 @@ Every change is only shown until you add --write. With --build the districts tha
 changed are rebuilt as well. IDs may be shortened: "ponte-croce", "b065" if unique.
 Look at the result with milan-overlay.py (map) or milan-preview.mjs (model).
 Limits and the canal course are shared by neighbours, so this tool only checks them.
+A barge or lock may lie in the water: give it "afloat": true.
 """
 import argparse
 import heapq
@@ -323,15 +324,19 @@ def show(city, f):
 
 def check(city):
     faults = []
+    decks = shapely.union_all([f['g'].buffer(f['properties']['width']/2, cap_style='flat') for f in city.features.values()
+                               if f['properties']['kind'] == 'bridge'])
     for f in city.solids():
         d = f['g'].distance(city.water)
         if d < .55:
             faults.append(f'quay    {f["id"]} is {d:.2f} m from the canal. Try: clear {f["id"]}')
     for f in city.features.values():
         p, g = f['properties'], f['g']
-        if p['kind'] in builder.SOLID or p['kind'] in ('extent', 'tram', 'tramcar', 'bridge'):
+        if p['kind'] in builder.SOLID or p['kind'] in ('extent', 'tramcar', 'bridge') or p.get('afloat'):
             continue
         wet = g.intersection(city.water)
+        if p['kind'] in ('tram', 'track') and not wet.is_empty:
+            wet = wet.difference(decks)
         if wet.area > .5 or wet.length > .5 or not wet.is_empty and 'Point' in g.geom_type:
             faults.append(f'water   {f["id"]} ({p["kind"]}) reaches into the canal')
     for f in city.of('bridge'):

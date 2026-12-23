@@ -43,13 +43,14 @@ function call(path,body){
 }
 const absent=e=>['ENOENT','ECONNREFUSED'].includes(e.code)
 
-export function parseView(text,presets){
+// The survey page cannot go below 21 m. The preview can.
+export function parseView(text,presets,low=21){
   if(Object.hasOwn(presets,text))return {name:text,view:text}
   const [,name,list]=text.match(/^(?:([\w.-]+)=)?([-\d.,]+)$/)??[]
   const v=list?.split(',').map(Number)
   if(!v||v.length!==5||v.some(n=>!Number.isFinite(n)))throw Error(`${text}: not a preset, nor east,north,height,angle,bearing`)
   const [east,north,height,angle,bearing]=v
-  if(height<21||height>10900)throw Error(`${text}: height ${height} m is outside 21–10900. Give metres, not the logarithm`)
+  if(height<low||height>10900)throw Error(`${text}: height ${height} m is outside ${low}–10900. Give metres, not the logarithm`)
   if(angle<8||angle>90)throw Error(`${text}: angle ${angle} is outside 8–90`)
   if(east< -40000||east>40000||north< -65100||north>34900)throw Error(`${text}: outside the terrain`)
   return {name:name??v.map(Math.round).join('_'),east,north,height,angle:Math.round(angle),heading:(Math.round(bearing)%360+360)%360}

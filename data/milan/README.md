@@ -1,6 +1,6 @@
 # Milano · historical atlas v1
 
-**1898 working day** · [Open offline atlas](../../../milan-library/atlas.html) · [Full overview](overview.png) · [Source register](SOURCES.md) · [Campaign](../../MILAN-BUILDING.md)
+**1898 working day** · [Pass 3 results and lessons](#pass-3--south-southwest-and-centrale) · [Open offline atlas](../../../milan-library/atlas.html) · [Full overview](overview.png) · [Source register](SOURCES.md) · [Campaign](../../MILAN-BUILDING.md)
 
 For a first inspection, open `../milan-library/atlas.html` from the checkout's parent directory structure. Choose 1895 and 1899 and move the slider over Piazza del Duomo. Switch to circa 1894 and 1904 before following the railways out past the gates. Turn on **Evidence gaps** for disputed sectors. Click repeatedly to inspect overlapping features. Search a place, work area or stable feature ID. No server or internet connection is needed.
 
@@ -67,4 +67,137 @@ Run `python3 data/milan/validate.py` with Shapely 2 and Pillow. It checks geomet
 
 ## District construction data
 
-[districts](districts) holds the reviewed features of each district, the shared limits (`limits.json`), and the trams and bridges that cross them (`shared.json`). `python3 scripts/build-milan-districts.py [name…]` writes the streamed [tiles](tiles). Do not edit those. [ground.json](ground.json) is the street-level grid, written by `scripts/build-milan-ground.py` from the Lombardy DTM 5X5. Adjust single features with `python3 scripts/milan-tweak.py`. See the [pass 1](../../MILAN-BUILDING.md#pass-1-results--december-2026) and [pass 2 results](../../MILAN-BUILDING.md#pass-2-results--december-2026).
+[districts](districts) holds the reviewed features of each district, the shared limits (`limits.json`), and the trams and bridges that cross them (`shared.json`). `python3 scripts/build-milan-districts.py [name…]` writes the streamed [tiles](tiles). Do not edit those. [ground.json](ground.json) is the street-level grid, written by `scripts/build-milan-ground.py` from the Lombardy DTM 5X5. Adjust single features with `python3 scripts/milan-tweak.py`. See the [pass 1](../../MILAN-BUILDING.md#pass-1-results--december-2026) [pass 2](../../MILAN-BUILDING.md#pass-2-results--december-2026) [pass 3](#pass-3--south-southwest-and-centrale) and [pass 4](#pass-4--monumentale-western-rail-and-lazzaretto) results.
+
+## Pass 4 · Monumentale, western rail and Lazzaretto
+
+Built in December 2026. Every work area now has scenery: districts and trials cover **all 19.7 km²** inside the city limit.
+
+| District | Area | Blocks | Buildings | Stacks (smoking) | What it holds |
+|---|---:|---:|---:|---:|---|
+| `monumentale` A05 | 1.88 km² | 87 | 2,869 | 4 (3) | Cimitero Monumentale with Famedio, galleries, crematorium and tombs, Porta Volta, Porta Garibaldi, goods yard, Santissima Trinità |
+| `pagano` A07 | 0.98 km² | 52 | 647 | 2 (2) | Western goods yard and depot, barracks on Via Mario Pagano, villas on Via Venti Settembre, empty building plots |
+| `lazzaretto` A15 | 0.85 km² | 51 | 1,319 | none | Lazzaretto grid, San Carlo, Santa Francesca Romana, Corso Loreto, cemetery of San Gregorio, northern fields |
+| `centrale` A06, added strip | 0.07 km² | 2 | 40 | none | A loose piece beside the north trial that belonged to no district |
+
+Views: [monumentale](../../scenery-previews/milan-district-monumentale.jpg) · [pagano](../../scenery-previews/milan-district-pagano.jpg) · [lazzaretto](../../scenery-previews/milan-district-lazzaretto.jpg). All are **detailed**, none is flight checked. Survey presets: the three names, `plan-` plus each name, `famedio` and `porta-garibaldi`.
+
+**Do not trust these yet**
+
+- **Every stack position is assumed**, and all landmark heights are estimates. The Famedio, gates and chapel follow their C10 footprints. Their elevations come from general knowledge, not a dated photograph.
+- **Outlines come from S04 (1904)**, checked against S94 where it is legible. 53 of 204 blocks and works are low confidence. Houses of 1898–1904 may be included.
+- **Typical, not surveyed:** tombs, wagons, yard tracks, garden planting and lamps.
+
+**Left out on purpose**
+
+| Where | Why |
+|---|---|
+| Piazza Cenisio and its tram, −3390,−50860 | On S04, not on S94. Drawn as field |
+| Gasholder near −540,−52165 | On S04, not on S94 |
+| Corpus Domini, −3712,−52255 | Thought to be built about 1899–1901 |
+| Trotter, −1090,−51080 | Drawn as open ground. No track or stands |
+
+**New tool.** `.venv/bin/python scripts/milan-colour.py AREA --out FILE --picture FILE` warps S04 onto C10 and sorts its tints into outlines: buildings, yards, fields, streets and water. An area takes 35–90 s and about 390 MB. In these districts the warp held to 0.4–0.7 m RMS at the matched points. About half the points tried were usable, and only 10 of 42 in the small northern strip. Look at the picture before trusting a corner without matches.
+
+**Lessons**
+
+- S94 sits about 30 m off C10 in places here, and B99 40–60 m off in the villa quarter. Shift each sheet locally before asking it for a date.
+- Take street centrelines first and cut the tinted blocks with them. Lettering, folds and tram lines on S04 otherwise leave ragged fronts and slivers of yard.
+- Extending a limit changes the neighbours' outer edges. `castello`, `brera`, `senato` and `magenta` were rebuilt for this, with no change to their data.
+
+**Checks.** 199 tests, the production build, both simulated routes, the tool tests, the browser check and the atlas validator pass. The city check finds 0 faults, and lint finds none in the three districts or `centrale`. The 29 lint faults in `castello` and `brera` date from pass 1. With the whole city loaded, the software renderer took 25–44 s for the overview frame at 678 draw calls and about 610 MB of heap, on a busy machine. Rendered flight and a real GPU remain untested.
+
+## Pass 3 · south, southwest and Centrale
+
+Built in December 2026 by four agents working at the same time, one per district. This section combines their reports with the coordinator's. Districts and trials then covered 15.9 of 19.7 km². [Pass 4](#pass-4--monumentale-western-rail-and-lazzaretto) built the rest.
+
+### Results
+
+| District | Area | Blocks | Buildings | Stacks (smoking) | Bridges | What it holds |
+|---|---:|---:|---:|---:|---:|---|
+| `genova` A10 | 2.63 km² | 79 | 1,504 | 7 (5) | 13 | Darsena, Naviglio Grande and Pavese, Conchetta lock, Porta Genova station and yard, long works, fields |
+| `ticinese` A11 | 1.41 km² | 66 | 1,475 | 3 (3) | 5 | Sant'Eustorgio, San Celso, the Cagnola arch, gas works on the Vettabbia, southern fields |
+| `romana` A12 | 2.20 km² | 110 | 2,191 | 7 (5) | 8 | Porta Romana and Vigentina, Corso Lodi beside the Redefossi, goods yard, Miani Silvestri works |
+| `centrale` A06 | 0.89 km² | 55 | 921 | 6 (5) | 6 | Porta Nuova, Martesana, both railways, Volturno workshops, gasholders |
+
+Views: [genova](../../scenery-previews/milan-district-genova.jpg) · [ticinese](../../scenery-previews/milan-district-ticinese.jpg) · [romana](../../scenery-previews/milan-district-romana.jpg) · [centrale](../../scenery-previews/milan-district-centrale.jpg). All four are **detailed**, none is flight checked.
+
+**Water.** The Darsena, Grande, Pavese, Martesana, Olona, Vettabbia and Redefossi were retraced on C10. They had been up to 20 m out, and some lay level with the street. The surface is now 2–4 m below the street between quay walls, and the Darsena, Grande and Pavese share one level where they meet. The Redefossi ends at the belt railway, where C10 shows it covered.
+
+**Smoke.** Long narrow halls carry tall brick stacks with black smoke, at most five smoking per district. `idle` stacks stand cold. Up close each stack smokes by itself. From about 3 km a works shows one combined plume.
+
+### Do not trust these yet
+
+- **Every stack position is assumed.** The maps show the works, not the chimneys. All landmark heights are estimates.
+- **Outer houses may be too late.** Beyond the walls, outlines rest mainly on S04 (1904) and C10 (1910), checked against S94 where it is legible. In `centrale`, 21 of 87 blocks and works are low confidence.
+- **Typical, not surveyed:** yard tracks, wagons, barges, quay goods, field patterns, garden beds and lamps.
+- **Gas works:** S94 shows no gasholders in `ticinese` or `centrale`, S04 does. The number standing in 1898 is a guess.
+- **Belt railway:** its western curve north of the Vigevano line may be later than 1898.
+- **Bastions** have a parapet but no drop.
+
+### Known faults and gaps
+
+| Where | What is missing |
+|---|---|
+| Corso di Porta Ticinese, −2876,−54230 | The medieval Porta Ticinese. No district builds it |
+| Viale di Porta Nuova, −2118,−51605 | The bridge stands about 20 m northeast of its place on C10, because the limit with `brera` runs between them |
+| Northern bastion ditch and the Seveso along Via Ponte Seveso | Open water on S94, drawn as slope and street |
+| Vettabbia north of the Viale, second Olona branch west of −4550 | On S94, not in `water.json` |
+| North trial | Main line 15–20 m south of C10 at the Martesana, Monza line about 13 m east. Bare paving near −1650,−51150 |
+| Corso Lodi at the city limit | The road and tram stop at the red line |
+| Tram on Via Vigentina, station ring tram | Left out. The first is on S04 only |
+
+### What made the work faster
+
+**Before splitting the work**
+
+1. **Lay the shared lines over C10 first.** Water and limits were corrected before launch, so no district had to move its houses back from a wrong canal, as in pass 1. The belt railway and ring tram were not checked closely enough: the railway was up to about 30 m out and the tram 10 m, and an agent found both. Straighten each line with `milan-strip.py` and read the offset in metres.
+2. **Check that every shared line crosses the whole gap** between neighbours. Two trams stopped 57 m and 99 m short.
+3. **Give each district a stub file.** The tests, checker and previews then cover the whole city from the first minute.
+4. **Let districts own the bridges and trams inside them.** Only lines that cross a limit belong in `shared.json`. Four agents never needed the same file.
+5. **Freeze shared data while agents work.** The coordinator changed the river file mid-run. One bad version raised dozens of false faults, and agents spent time on them. Test a change on a copy, then swap it in.
+
+**Tracing**
+
+1. **Write one generator script per district from the start.** All four did. A change to water or tracks then costs one rerun. Fix the script, not the JSON, while it is in use.
+2. **Type coordinates from picture pixels.** Invert `milan_map.pixels` in a few lines and read corners straight off the crop. First traces landed on the streets.
+3. **Streets first, blocks second.** Draw rough blocks, then subtract street centrelines with their widths. Fronts come out straight. Measure centrelines from pixels: one read by eye was 14 m out.
+4. **Let colour trace the outskirts.** S04 tints buildings, yards, green and streets differently. Sorting its colours gave `romana` nearly all its blocks in a minute. Mask lettering, tram lines and scribbles first, or they become houses.
+5. **Warp S04, do not shift it.** Its offset from C10 changes across a district, up to 33 m east and 48 m north. `romana` fitted a smooth warp to 44 measured points, mostly good to 5 m.
+6. **Use S94 to ask whether, not where.** `--align` failed on it almost everywhere outside the walls. It still settles which bridges, streets and works existed.
+7. **Fill open ground by subtraction:** limit minus streets, rail, water and buildings.
+
+**Building**
+
+- Compute bridge ends from `waterways()` across the full deck width. All 13 in `genova` landed dry the first time.
+- Look at the neighbour's blocks along the limit before drawing yours. `ticinese` lost four rebuilds to a row that `ambrogio` already had.
+- Halls need a shared wall or a 2.6 m gap. The ridge of a `single` hall follows its `axis`, so set that along the long side.
+- After a `TopologyException`, inset the block 0.2 m. Let the generator retry by itself.
+- Clip to the city limit with 4 cm to spare. The test is stricter than the builder.
+
+**Checking**
+
+- Order: builder, `milan-lint.py`, `milan-tweak.py check`, preview, browser. The first four take seconds to a minute. A browser view took minutes in the shared queue, so keep it for smoke and the final look.
+- **Look at water from 12–15 m up.** Overhead views hide a wrong level, a missing wall or a gap under a bridge.
+- Smoke needs a warm-up. Judge it in the third view of a batch, not the first.
+- **Finish with one wide browser view per district.** It showed pale slivers across the fields that the preview and every number check had missed. Lawns now have a rim instead of a full pale sheet underneath.
+- If a clean district suddenly fails, compare the times of the shared files before changing anything.
+
+### Tools added in this pass
+
+| Need | Command |
+|---|---|
+| Rebuild the city's canals and streams from `water.json`, offline, in 10 s | `.venv/bin/python scripts/build-milan-water.py --write` |
+| Straighten a canal, railway or tram on a map sheet and read its offset | `.venv/bin/python scripts/milan-strip.py s-belt-1a --reach 45` |
+
+- The builder has a `stack` kind for chimneys with smoke, and warns when a ridge runs across its hall.
+- `milan-tweak.py check` finds tracks and trams over open water. Mark barges and locks `"afloat": true`.
+- `milan-overlay.py --layers shared` works, and basins cut by the picture edge now show.
+- `milan-preview.mjs` goes down to 10 m and skips a mistyped view instead of cancelling the batch.
+- The first district test lists every feature outside the limit, so one agent's error no longer hides another's.
+
+**Checks.** 199 tests, the production build, both simulated routes, the tool tests, the browser check and the atlas validator pass. The city check finds 0 faults, and lint finds none in these four districts. Rendered flight and a real GPU remain untested.
+
+The generator scripts were temporary and are not in the repository. The files in `districts` are now the source: edit them directly or with `milan-tweak.py`.
+
+**Best next step:** fly the whole city on a real GPU and measure it. No district has been flight checked.

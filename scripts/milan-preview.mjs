@@ -33,7 +33,7 @@ import {kindOf} from './milan-roofs.mjs'
 const root=fileURLToPath(new URL('..',import.meta.url)),data=join(root,'data/milan')
 const read=f=>JSON.parse(readFileSync(join(data,f)))
 const {photos,presets}=JSON.parse(readFileSync(join(root,'src/milan/views.json')))
-const names=['heart','castello','brera','ambrogio','senato','monforte','ospedale','magenta'],rad=Math.PI/180
+const names=['heart','castello','brera','ambrogio','senato','monforte','ospedale','magenta','genova','ticinese','romana','centrale','monumentale','pagano','lazzaretto'],rad=Math.PI/180
 
 // Every scenery file with the ground it covers. The trials join as two or three large tiles.
 function sources(){
@@ -55,7 +55,7 @@ function sources(){
 async function modelMap(){
   const all={'trial/duomo':duomo,'trial/monument':monument,
     'trial/galleria':k=>galleria(k,{north:-53376+53146,cross:-53376+53284,half:18.5,arm:51,width:13.6})}
-  for(const n of names)for(const [k,f] of Object.entries((await import(`../src/milan/districts/${n}.js`)).models))all[n+'/'+k]=f
+  for(const n of [...names,'works'])for(const [k,f] of Object.entries((await import(`../src/milan/districts/${n}.js`)).models))all[n+'/'+k]=f
   return all
 }
 
@@ -226,10 +226,17 @@ async function main(){
   const size=o.size.match(/^(\d+)x(\d+)$/)?.slice(1).map(Number)
   if(!size)throw Error('--size takes WxH')
   const known=Object.fromEntries(Object.entries(presets).map(([k,[name,east,north,height,angle,heading]])=>[k,{east,north,height,angle,heading}]))
-  const views=positionals.map(p=>p.replace(/^=/,'')).map(p=>{
+  // A mistyped view is reported and skipped, the others are still drawn.
+  const views=positionals.map(p=>p.replace(/^=/,'')).flatMap(p=>{
     if(Object.hasOwn(photos,p))return {name:p,photo:photos[p]}
-    const v=spotFor(p,+o.bearing)??parseView(p,known)
-    return {...known[v.view],...v}
+    try{
+      const v=spotFor(p,+o.bearing)??parseView(p,known,10)
+      return {...known[v.view],...v}
+    }catch(e){
+      console.error('! '+e.message)
+      process.exitCode=1
+      return []
+    }
   })
   if(o.only&&views.some(v=>!v.id))throw Error('--only needs building or block IDs')
   const out=resolve(o.out??join(root,'scenery-previews/shots'))

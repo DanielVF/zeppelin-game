@@ -151,6 +151,14 @@ All landmark heights are estimates.
 - **Not modelled.** B99 shows water outside the Porta Romana bastion, probably the Redefossi. It needs an entry in `water.json`. The Olona passes just south of `magenta`. The Venezia trial leaves bare paving behind Corso Venezia, and Palazzo Rocca-Saporiti inside it has no model.
 - **Checks.** 198 tests, the production build, both simulated routes, the tool tests and the atlas validator pass. Rendered flight and a real GPU remain untested.
 
+### Pass 3 results · December 2026
+
+Four districts take the city to its southern and southwestern limit and to the old Centrale: **genova** (A10), **ticinese** (A11), **romana** (A12) and **centrale** (A06). They add 7.1 km², so districts and trials cover 15.9 of 19.68 km². **Results, open faults and lessons are in the [Milan README](data/milan/README.md#pass-3--south-southwest-and-centrale).**
+
+### Pass 4 results · December 2026
+
+The last three districts, **monumentale** (A05), **pagano** (A07) and **lazzaretto** (A15), and a loose strip added to `centrale` complete the city: districts and trials cover all 19.68 km². All are **detailed**, none is flight checked. **Results and open questions are in the [Milan README](data/milan/README.md#pass-4--monumentale-western-rail-and-lazzaretto).**
+
 ## Lessons from the trials
 
 ### Work in this order
@@ -188,6 +196,7 @@ All landmark heights are estimates.
 - While iterating, serve with `npx vite --port 5199` and run two or three views at a time: `URL=http://localhost:5199/ VIEWS=M01,M02 CAPTURES=/some/dir node checks/milan-trials.mjs`. Run one browser at a time.
 - Run the test files in two parallel halves on a two-core machine. This took about 35 seconds.
 - Stop on the first page error. Shader failures otherwise look like a timeout. The haze code already declares `winter`, `daylight` and `twilight`, so do not declare them again.
+- `checks/milan.mjs` needs `LD_LIBRARY_PATH=~/.cache/zeppelins/chromium-libs` on this machine. Stop the capture service first (`milan-shots.mjs --stop`), or memory runs out.
 - If Chromium cannot find `libatk`, its system libraries are missing. Install them with `npx playwright install-deps chromium`, or put an unpacked copy on `LD_LIBRARY_PATH`.
 - `validate.py` reads every feature collection in `data/milan`. Put construction data elsewhere or exclude it by name.
 
@@ -250,6 +259,7 @@ Built after pass 1. Each explains itself with `--help`.
 - **`--align` measures each sheet's offset from C10** near the middle of the picture and refuses weak matches. It lands within 3 m of the stored C84 matches. Offsets are local, so use a small area.
 - **Record a reviewed exception** in the feature: `"accept": {"quay": "Stands on the water in S94"}`.
 - Pillow is in `.venv`. Rebuild it with `python3 -m venv --without-pip --system-site-packages .venv && pip --python .venv/bin/python install pillow`. The capture service also looks for unpacked Chromium libraries in `~/.cache/zeppelins/chromium-libs`.
+- Two more came with pass 3: `build-milan-water.py` and `milan-strip.py`. See the [README](data/milan/README.md#tools-added-in-this-pass).
 - Run `python3 scripts/test_milan_tools.py` and `node --test test/milanTools.test.js` after changing a tool.
 
 **What the checker finds in pass 1.** 62 faults remain in the first four districts, mostly walls sliced along a limit and slots too narrow for an alley. The bridge landings and quays are fixed. The pass 2 districts have none.
@@ -285,9 +295,9 @@ First block out every major landmark, square and protected sightline at city sca
 | Pass | Places and historical checks |
 | --- | --- |
 | 1. Civic heart (**A01 and A03 detailed**) | Complete Duomo, Piazza Mercanti, Galleria Vittorio Emanuele II, Piazza della Scala, theatre and Brera. Check the arcade openings and roof silhouette from above. |
-| 2. Castle and west (**A02 and A08 detailed**) | Trace the changing approach to Castello Sforzesco. Match the restoration stage using the [castle history](https://www.comune.milano.it/en/web/castello-sforzesco/il-castello/la-storia-del-castello/il-castello-nel-novecento). Omit the later rebuilt Filarete tower. Continue through Parco Sempione, Arena Civica, Arco della Pace and the Napoleonic axis. Include Santa Maria delle Grazie and the western rail approaches. |
-| 3. North and east (**A04 and A14 detailed**) | Join Brera, Porta Garibaldi, Porta Nuova, the period station and works, Porta Venezia, gardens and eastern gate roads. Verify development lot by lot beyond the bastions. |
-| 4. South and southwest (**A09 and A13 detailed**) | Connect Porta Romana, Ospedale Maggiore, Sant'Ambrogio, San Lorenzo and its Roman columns, Porta Ticinese, Darsena and canal yards. Model Roman remains visible at the time. Exclude later excavations. |
+| 2. Castle and west (**A02, A07 and A08 detailed**) | Trace the changing approach to Castello Sforzesco. Match the restoration stage using the [castle history](https://www.comune.milano.it/en/web/castello-sforzesco/il-castello/la-storia-del-castello/il-castello-nel-novecento). Omit the later rebuilt Filarete tower. Continue through Parco Sempione, Arena Civica, Arco della Pace and the Napoleonic axis. Include Santa Maria delle Grazie and the western rail approaches. |
+| 3. North and east (**A04, A05, A06, A14 and A15 detailed**) | Join Brera, Porta Garibaldi, Porta Nuova, the period station and works, Porta Venezia, gardens and eastern gate roads. Verify development lot by lot beyond the bastions. |
+| 4. South and southwest (**A09 to A13 detailed**) | Connect Porta Romana, Ospedale Maggiore, Sant'Ambrogio, San Lorenzo and its Roman columns, Porta Ticinese, Darsena and canal yards. Model Roman remains visible at the time. Exclude later excavations. |
 | 5. Closure | Sweep the inner canal circuit and every wedge between radial roads. Reconcile seams, missing courts, surviving ramparts and fields. Account for every polygon inside the limit, including deliberate open ground. |
 
 ## Production and sign-off

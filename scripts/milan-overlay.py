@@ -50,9 +50,9 @@ def layer(name, zone):
     if name.endswith('.json'):
         fs = [(f['id'], f['properties'], shape(f['geometry'])) for f in json.loads(Path(name).read_text())['features']]
     elif name == 'canal':
-        fs = [('canal', {}, builder().waterways(zone))]
+        fs = [('canal', {}, builder().waterways(zone.buffer(700)))]  # basins must lie wholly inside
     else:
-        fs = m.read({'limits': 'districts/limits', 'cuts': 'districts/streets'}.get(name, name if name not in m.DISTRICTS else f'districts/{name}'))
+        fs = m.read({'limits': 'districts/limits', 'shared': 'districts/shared', 'cuts': 'districts/streets'}.get(name, name if name not in m.DISTRICTS else f'districts/{name}'))
     return [(i, p, g) for i, p, g in fs if g.intersects(zone)]
 
 

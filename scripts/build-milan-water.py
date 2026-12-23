@@ -55,12 +55,27 @@ def main():
     pool = min(low(q) for q in dense(list(ring.exterior.coords)))
 
     kept, old = [], None
-    for c, p in lines:
-        if limit.buffer(5).covers(LineString([q[:2] for q in p])):
+    area = limit.buffer(EASE+500).bounds
+    local = lambda p: any(area[0] < q[0] < area[2] and area[1] < q[1] < area[3] for q in p)
+    # Only the neighbourhood of the city can change. Everything else passes through.
+    far = [r for r in lines if not local(r[1])]
+    for c, p in (r for r in lines if local(r[1])):
+        inside = LineString([q[:2] for q in p])
+        if inside.intersection(limit).length > .9*inside.length and len(p) > 3:
             if len(p) > 60:
                 old = p
-        else:
-            kept.append((c, p))
+            continue
+        line = LineString([q[:2] for q in p])
+        if not c and len(p) < 6 and line.distance(limit) < 60:
+            # The modern Olona skirts the limit above street level. Keep it below, and drop its stub inside.
+            if line.length < 30:
+                continue
+            last, low_ = 0, []
+            for q in p:
+                last = min(last, q[2], low(q)) if limit.distance(Point(q[:2])) < 400 else min(last, q[2])
+                low_.append((*q[:2], last, *q[3:]))
+            c, p = 1, low_
+        kept.append((c, p))
 
     def reach(points, half, start=None, floor=None):
         """Downstream nodes in decimetre units."""
@@ -92,7 +107,16 @@ def main():
     for i, (_, p) in enumerate(kept):
         nodes['end'].append((Point(p[-1][:2]), i))
         nodes['start'].append((Point(p[0][:2]), i))
-    touch = lambda side, q: [i for a, i in nodes[side] if a.distance(Point(q[:2])) < 45]
+    touch = lambda side, q, gap=45: [i for a, i in nodes[side] if a.distance(Point(q[:2])) < gap]
+    # Meet the city course at the same point, without the jog of the old join.
+    for p in made.values():
+        for q in (p[0], p[-1]):
+            for side, step in (('end', -1), ('start', 1)):
+                for i in touch(side, q):
+                    c, r = kept[i]
+                    r = r[::step]
+                    r = [(*q[:2], *r[0][2:])]+[v for k, v in enumerate(r[1:]) if k > 1 or k == len(r)-2 or Point(v[:2]).distance(Point(q[:2])) > 20]
+                    kept[i] = c, r[::step]
     moved = {}
 
     def upstream(q, delta, far):
@@ -108,8 +132,8 @@ def main():
             moved[i] = c, out[::-1]
             upstream(p[0], delta, s)
 
-    def downstream(q, level):
-        for i in touch('start', q):
+    def downstream(q, level, gap=45):
+        for i in touch('start', q, gap):
             c, p = kept[i]
             p = moved.get(i, (c, p))[1]
             if p[0][2] <= level:
@@ -121,7 +145,8 @@ def main():
         for j in touch('end', p[0]):
             upstream(p[0], kept[j][1][-1][2]-p[0][2], 0)
         if i in ('canal-002', 'stream-002', 'stream-003'):
-            downstream(p[-1], p[-1][2])
+            # The Redefossi passes under the railway, so its next reach starts about 80 m on.
+            downstream(p[-1], p[-1][2], 90 if i == 'stream-003' else 45)
     for i, r in moved.items():
         kept[i] = r
 
@@ -134,6 +159,9 @@ def main():
         return (*q[:2], min(q[2], node[2]), *q[3:])
     city = []
     for c, p in banks:
+        if not local(p):
+            city.append((c, p))
+            continue
         shape_ = Polygon([q[:2] for q in p])
         if shape_.distance(Point(ring.centroid)) < 60:
             # The basin, counterclockwise so that the water lies on its left.
@@ -144,12 +172,14 @@ def main():
             city.append((c, [lowered(q) for q in p]))
         else:
             city.append((c, p))
+    if not any(c and len(p) == len(ring.exterior.coords) and p[0][2] == pool for c, p in city):
+        raise SystemExit('The Darsena was not replaced')
     for i, p in made.items():
         drops = [m.street(*q[:2])-q[2] for q in p]
         print(f'{i}: {len(p)} nodes, level {p[0][2]/10:.1f} to {p[-1][2]/10:.1f}, {min(drops)/10:.1f}-{max(drops)/10:.1f} m below the street')
     print(f'Darsena {pool/10:.1f}. {len(moved)} outside reaches eased')
     if '--write' in sys.argv:
-        path.write_text(f"{head}\nexport default '{m.encode([kept+[(1, p) for p in made.values()], city])}'\n")
+        path.write_text(f"{head}\nexport default '{m.encode([far+kept+[(1, p) for p in made.values()], city])}'\n")
 
 
 if __name__ == '__main__':

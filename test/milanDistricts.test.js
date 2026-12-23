@@ -8,7 +8,7 @@ import {riverAt} from '../src/rivers.js'
 
 const root=new URL('../data/milan/',import.meta.url)
 const read=name=>JSON.parse(readFileSync(new URL(name,root)))
-const names=['heart','castello','brera','ambrogio','senato','monforte','ospedale','magenta']
+const names=['heart','castello','brera','ambrogio','senato','monforte','ospedale','magenta','genova','ticinese','romana','centrale','monumentale','pagano','lazzaretto']
 const sources=Object.fromEntries([...names,'shared','limits'].map(n=>[n,read(`districts/${n}.json`).features]))
 const tiles=readdirSync(new URL('tiles/',root)).map(file=>({file,name:file.split('_')[0],...read('tiles/'+file)}))
 const flat=c=>typeof c[0]==='number'?[c]:c.flatMap(flat)
@@ -27,12 +27,14 @@ const inside=(list,x,n)=>{
 test('district features have one owner, evidence and stay inside the city limit',()=>{
   const ids=Object.values(sources).flat().map(f=>f.id)
   assert.equal(new Set(ids).size,ids.length)
+  const faults=[]
   for(const f of Object.values(sources).flat()){
     const p=f.properties
-    assert.equal(p.targetYear,1898,f.id)
-    assert.ok(p.sources.length&&p.confidence&&p.status,f.id)
-    for(const [x,n] of flat(f.geometry.coordinates))assert.ok(inMilan(x,n),f.id)
+    if(p.targetYear!==1898||!p.sources.length||!p.confidence||!p.status)faults.push(f.id+' lacks its record')
+    const out=flat(f.geometry.coordinates).find(([x,n])=>!inMilan(x,n))
+    if(out)faults.push(`${f.id} leaves the city at ${out}`)
   }
+  assert.deepEqual(faults,[])
 })
 const infill=new Set(Object.values(sources).flat().filter(f=>f.properties.infill).map(f=>f.id))
 test('every built tile belongs to its district and nothing stands in two',()=>{
@@ -96,12 +98,12 @@ test('tram rails and bridges continue across limits',()=>{
   for(const p of pieces)for(const [x,n] of [[p[0],p[1]],p.slice(-2)])ends.set(key(x,n),(ends.get(key(x,n))??0)+1)
   const loose=pieces.flatMap(p=>[[p[0],p[1]],p.slice(-2)]).filter(([x,n])=>!near(x,n))
   // Loose ends are only the real ends of a line, a limit without a neighbour or a trial.
-  const lines=sources.shared.filter(f=>f.properties.kind==='tram').map(f=>f.geometry.coordinates)
+  const lines=Object.values(sources).flat().filter(f=>f.properties.kind==='tram').map(f=>f.geometry.coordinates)
   for(const [x,n] of loose){
     const end=lines.some(l=>[l[0],l.at(-1)].some(q=>Math.hypot(q[0]-x,q[1]-n)<3))
     const around=[[3,0],[-3,0],[0,3],[0,-3]]
     const border=around.some(([a,b])=>!names.some(k=>inside(limits[k],x+a,n+b)))
     assert.ok(end||border,`${x} ${n}`)
   }
-  assert.equal(tiles.flatMap(t=>t.bridges??[]).length,sources.shared.filter(f=>f.properties.kind==='bridge').length)
+  assert.equal(tiles.flatMap(t=>t.bridges??[]).length,Object.values(sources).flat().filter(f=>f.properties.kind==='bridge').length)
 })

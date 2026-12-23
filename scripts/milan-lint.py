@@ -1,6 +1,6 @@
 """Check reviewed Milan districts by number, before anyone opens a picture.
 
-python3 scripts/milan-lint.py [heart castello brera ambrogio senato monforte ospedale magenta] [--skip roofs] [--all]
+python3 scripts/milan-lint.py [heart castello brera ambrogio senato monforte ospedale magenta genova ticinese romana centrale monumentale pagano lazzaretto] [--skip roofs] [--all]
 
 Faults, marked !, set the exit code:
   quay     a wall within 0.55 m of the canal, on the coping of the quay
@@ -116,7 +116,7 @@ def main():
     trial = [dict(f, g=m.shape(f['geometry'])) for f in json.loads((m.DATA/'trials.json').read_text())['features']]
     edge = unary_union([f['g'] for f in trial if f['properties']['kind'] == 'extent'])
     solid = lambda fs: [f for f in fs if f['properties']['kind'] in build.SOLID and f['g'].geom_type == 'Polygon']
-    bridges = [f for f in every['shared'] if f['properties']['kind'] == 'bridge']
+    bridges = [f for fs in every.values() for f in fs if f['properties']['kind'] == 'bridge']
     canal = build.waterways(unary_union([limits[n] for n in names]).buffer(50))
     shown = 0
     for at, name in enumerate(names):

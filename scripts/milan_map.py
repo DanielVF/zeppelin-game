@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT/'data/milan'
 LIBRARY = ROOT.parent/'milan-library/maps/registered'
 SHEETS = {'C10': '1910full', 'C84': '1884full', 'S94': 's94', 'S04': 's04', 'B95': 'b95', 'B99': 'b99'}
-DISTRICTS = ('heart', 'castello', 'brera', 'ambrogio', 'senato', 'monforte', 'ospedale', 'magenta')
+DISTRICTS = ('heart', 'castello', 'brera', 'ambrogio', 'senato', 'monforte', 'ospedale', 'magenta', 'genova', 'ticinese', 'romana', 'centrale', 'monumentale', 'pagano', 'lazzaretto')
 SIZE = 6000, 6500
 
 

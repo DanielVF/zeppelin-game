@@ -153,6 +153,7 @@ export function planting(list,{shapes,material},{local,y,group,near}){
     far.instanceColor=mesh.instanceColor
     far.boundingSphere=mesh.boundingSphere
     far.userData.far=true
+    far.userData.shapes=shapes[kind]
     group.add(far)
   })
 }
@@ -191,7 +192,7 @@ export function crowns(){
   const make=(lobes,detail,trunk)=>{
     const p=[],c=[],leaf=[]
     for(const [x,y,z,r,h] of lobes){
-      const g=new T.IcosahedronGeometry(1,detail),a=g.attributes.position
+      const g=detail<0?new T.OctahedronGeometry(1):new T.IcosahedronGeometry(1,detail),a=g.attributes.position
       for(let i=0;i<a.count;i++){
         const u=a.getX(i),v=a.getY(i),w=a.getZ(i),n=1+.10*sin(u*9+w*7+v*5)
         p.push(x+u*r*n,y+v*h,z+w*r*n)
@@ -216,6 +217,8 @@ export function crowns(){
   }
   const broad=[[-.3,.60,.16,.68,.24],[.36,.62,-.18,.64,.25],[.02,.76,.10,.60,.24]]
   const conifer=[[0,.34,0,.92,.24],[0,.58,0,.66,.24],[0,.80,0,.36,.20]]
-  return [[make(broad,1,true),make([[0,.67,0,.96,.33]],1,false)],
-    [make(conifer,1,true),make([[0,.55,0,.72,.45]],0,false)],[fronds()]]
+  // At several kilometres a crown spans only a few pixels. Keep the
+  // canopy height and widen the diamond to compensate for its tapered sides.
+  return [[make(broad,1,true),make([[0,.67,0,.96,.33]],0,false),make([[0,.67,0,1.14,.33]],-1,false)],
+    [make(conifer,1,true),make([[0,.55,0,.72,.45]],0,false),make([[0,.55,0,.85,.45]],-1,false)],[fronds()]]
 }

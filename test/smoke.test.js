@@ -59,3 +59,24 @@ test('the same group of chimneys lights more domestic fires in cold weather',()=
   assert(cold.length>2*warm.length)
   assert(warm.every(seed=>cold.includes(seed)))
 })
+
+test('flight spreads a cold factory plume across frames and matches a still capture',t=>{
+  let clock=0
+  t.mock.method(performance,'now',()=>clock++)
+  function make(budget){
+    const scene=new Scene(),viewer=new Vector3(0,850,6000)
+    const air={profile:{temperature:18}}
+    const smoke=createSmoke(scene,{budget,ambient:()=>air,sampleWind:()=>({east:5,north:0,up:0})})
+    smoke.addSource({kind:'complex',seed:3,east:0,north:0,alt:40})
+    return {geometry:scene.children[0].geometry,update:()=>smoke.update(0,1,air,viewer,0)}
+  }
+  const flight=make(12),still=make(Infinity)
+  assert.equal(flight.update(),true)
+  assert.equal(flight.geometry.instanceCount,0)
+  let frames=1
+  while(flight.update())assert.ok(++frames<30)
+  assert.equal(still.update(),false)
+  assert.ok(flight.geometry.instanceCount>0)
+  assert.equal(flight.geometry.instanceCount,still.geometry.instanceCount)
+  assert.deepEqual(flight.geometry.attributes.center.array,still.geometry.attributes.center.array)
+})
