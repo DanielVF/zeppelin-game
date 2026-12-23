@@ -2,6 +2,7 @@ import {elevation} from './elevation.js'
 import {Assembly} from './assembly.js'
 import {landmarks,noise,terrainHeight,waterLevel} from './terrain.js'
 import {nearbyRail} from './railways.js'
+import {inRiver} from './rivers.js'
 import {townAt} from './towns/plans.js'
 
 // Regional reconstruction, not surveyed cadastral boundaries. Keep natural
@@ -198,7 +199,7 @@ export function farmTile(x,n){
       for(const [e,y,angle] of rows){
         if(e<x-1000||e>=x+1000||y<n-1000||y>=n+1000)continue
         const h=terrainHeight(e,y),court=angle!==undefined
-        if(cover(e,y,h)<.58||waterLevel(e,y)!==null||nearbyRail(e,y,court?50:16))continue
+        if(cover(e,y,h)<.58||waterLevel(e,y)!==null||nearbyRail(e,y,court?50:16)||inRiver(e,y,court?50:7))continue
         if(court){
           if([-25,0,25].every(dx=>[-25,0,25].every(dy=>
             Math.abs(terrainHeight(e+dx,y+dy)-h)<1.8&&waterLevel(e+dx,y+dy)===null&&

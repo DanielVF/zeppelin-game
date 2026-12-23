@@ -6,7 +6,8 @@ import squall from '../scenery-previews/squall-after.jpg'
 const photos={golden,alpine,squall}
 import './weatherPanel.css'
 import {kinds,parameters,environment,presets,layer,scenario,validWeather,interpolate} from './weather.js'
-import {lakes,tracks} from './terrain.js'
+import {milanStarts} from './milan.js'
+import {lakes,tracks,region,landmarks} from './terrain.js'
 
 const names={
  seed:'Seed',haze:'Haze',temperature:'Air °C',dew:'Dew point °C',lake:'Lake °C',wetness:'Wet ground',
@@ -25,11 +26,17 @@ const rows=(keys,ranges)=>keys.map(k=>{
  <input type="number" id="wx-${k}" data-key="${k}" min="${min}" max="${max}" step="any"></div>`
 }).join('')
 
+const scale=480/(region.north-region.south),top=region.north*scale
+const left=320-(region.east+region.west)*scale/2
+const places=['Como','Lecco','Bellagio','Colico'].map(name=>landmarks.find(t=>t.name===name))
+places.push({...milanStarts[1],name:'Milano'})
 function map(canvas,l){
  const ctx=canvas.getContext('2d')
  ctx.setTransform(1,0,0,1,0,0)
  ctx.clearRect(0,0,640,480)
- ctx.setTransform(.01,0,0,-.01,320,310)
+ ctx.setTransform(scale,0,0,-scale,left,top)
+ ctx.fillStyle='#335052'
+ ctx.fillRect(region.west,region.south,region.east-region.west,region.north-region.south)
  function trace(points){
   ctx.beginPath()
   for(const [e,n] of points)ctx.lineTo(e,n)
@@ -42,17 +49,22 @@ function map(canvas,l){
  ctx.setTransform(1,0,0,1,0,0)
  ctx.font='500 23px Barlow, sans-serif'
  ctx.fillStyle='#f7efd8'
- for(const [label,x,y] of [['Como',142,462],['Lecco',478,433],['Bellagio',365,246],['Argegno',161,308],['Colico',503,61]])ctx.fillText(label,x,y)
+ for(const {name,east,north} of places){
+  const x=left+east*scale,y=top-north*scale
+  ctx.fillRect(x-2,y-2,4,4)
+  ctx.textAlign=east<0?'right':'left'
+  ctx.fillText(name,x+Math.sign(east)*7,y+6)
+ }
  if(!l.radius)return
  ctx.fillStyle='#ffd07533'
  ctx.strokeStyle='#ffcf7f'
  ctx.lineWidth=3
  ctx.beginPath()
- ctx.arc(320+l.east/100,310-l.north/100,l.radius/100,0,Math.PI*2)
+ ctx.arc(left+l.east*scale,top-l.north*scale,l.radius*scale,0,Math.PI*2)
  ctx.fill()
  ctx.stroke()
  ctx.fillStyle='#ffd075'
- ctx.fillRect(316+l.east/100,306-l.north/100,8,8)
+ ctx.fillRect(left-4+l.east*scale,top-4-l.north*scale,8,8)
 }
 
 export function openWeather(state,apply,setClock){
@@ -82,7 +94,7 @@ export function openWeather(state,apply,setClock){
  <details><summary>Shape &amp; motion</summary>${rows(['scale','softness','variation','detail','wind','growth','decay'],parameters)}</details>
  <details><summary>Geographic extent</summary>
  <small>Click to centre or drag a radius. Zero covers the entire region.</small>
- <canvas width="640" height="480" aria-label="Lake Como weather region"></canvas>
+ <canvas width="640" height="480" aria-label="Lake Como and Milan weather region"></canvas>
  ${rows(locationKeys,parameters)}</details>
  </div></div>`
  document.body.append(box)
@@ -246,8 +258,10 @@ export function openWeather(state,apply,setClock){
  }
  const position=e=>{
   const rect=canvas.getBoundingClientRect()
-  return [Math.round((e.clientX-rect.left)*640/rect.width-320)*100,
-          Math.round(310-(e.clientY-rect.top)*480/rect.height)*100]
+  const snap=v=>Math.round(v/scale/50)*50
+  const x=snap((e.clientX-rect.left)*640/rect.width-left)
+  const n=snap(top-(e.clientY-rect.top)*480/rect.height)
+  return [Math.max(region.west,Math.min(region.east,x)),Math.max(region.south,Math.min(region.north,n))]
  }
  let centre
  canvas.onpointerdown=e=>{

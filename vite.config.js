@@ -5,7 +5,7 @@ import {defineConfig} from 'vite'
 
 export default defineConfig(({mode})=>mode==='pages' ? {
   base:'./',
-  build:{outDir:'docs',emptyOutDir:false},
+  build:{outDir:'docs',emptyOutDir:false,rollupOptions:{input:{index:'index.html',milan:'milan.html'}}},
   plugins:[{
     name:'github-pages',
     generateBundle(){
@@ -23,13 +23,17 @@ export default defineConfig(({mode})=>mode==='pages' ? {
     name:'precompress-lan-assets',
     apply:'build',
     enforce:'post',
-    generateBundle(_,bundle){
-      for(const file of Object.values(bundle)){
-        if(!/\.(js|css)$/.test(file.fileName))continue
-        const source=gzipSync(file.type==='chunk'?file.code:file.source)
-        this.emitFile({type:'asset',fileName:file.fileName+'.gz',source})
+    // Compress only after Vite replaces dynamic import preload markers.
+    generateBundle:{
+      order:'post',
+      handler(_,bundle){
+        for(const file of Object.values(bundle)){
+          if(!/\.(js|css)$/.test(file.fileName))continue
+          const source=gzipSync(file.type==='chunk'?file.code:file.source)
+          this.emitFile({type:'asset',fileName:file.fileName+'.gz',source})
+        }
       }
     }
   }],
-  build:{rollupOptions:{input:{index:'index.html',forest:'forest.html',towns:'towns.html',buildings:'buildings.html'}}}
+  build:{rollupOptions:{input:{index:'index.html',milan:'milan.html',forest:'forest.html',towns:'towns.html',buildings:'buildings.html'}}}
 })

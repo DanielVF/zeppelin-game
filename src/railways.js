@@ -1,4 +1,5 @@
 import {elevation} from './elevation.js'
+import {inRiver} from './rivers.js'
 
 // East, north, rail height above the lake, optional stop. Separate the
 // vertical profile from the survey grid so the line can cross ravines.
@@ -82,6 +83,7 @@ for(const line of railways){
   for(let i=0;i<points.length;i++){
     const p=points[i]
     p.station=stops.some(stop=>Math.abs(p.s-stop.s)<70)
+    p.bridge=inRiver(p.x,p.n,3)
     if(p.ground-p.h>22&&!p.station){
       start??=i
     }else if(start!==undefined){
@@ -130,7 +132,8 @@ export function railTerrain(x,n,ground){
   const delta=hit.height-.65-ground
   // Fill only the station forecourt. Leave hollows beneath the track
   // for battered stone walls and open arches.
-  if(delta>0&&!hit.station)return ground
+  // A river keeps its bed through a station.
+  if(delta>0&&(!hit.station||inRiver(x,n,10)))return ground
   const width=hit.station?19:5
   return ground+delta*clamp(1-(hit.distance-width)/14)
 }

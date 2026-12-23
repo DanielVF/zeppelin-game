@@ -1,9 +1,11 @@
+import region from './region.json' with {type:'json'}
 import {foliageGLSL} from './vegetation.js'
 import {atmosphere} from './optics.js'
 import {weatherSampling} from './weatherSampling.js'
 import * as T from 'three'
 import {limestoneMap} from './limestone.js'
 import {elevation} from './elevation.js'
+import {texel,texels} from './rivers.js'
 
 // Filter the small marks into a wash at long range. World coordinates
 // keep the brushwork continuous over tile boundaries and in the mirror.
@@ -49,15 +51,20 @@ function crownMap(){
   map.generateMipmaps=map.needsUpdate=true
   return map
 }
-// The 80 km elevation map runs south to north, opposite the scene z axis.
-// One byte per 100 m cell keeps the sun visibility lookup under 650 kB.
+// Relief samples sit on grid nodes, lamps at cell centres. Both textures
+// run south to north, opposite scene Z. Keep CPU and shader origins paired.
+export const mapWidth=(region.east-region.west)/100,mapHeight=(region.north-region.south)/100
+export function mapUV(point,nodes=false){
+  const pad=nodes?50:0
+  return `((${point}-vec2(${region.west-pad}.,${region.south-pad}.))/vec2(${mapWidth*100+2*pad}.,${mapHeight*100+2*pad}.))`
+}
 function reliefMap(){
-  const data=new Uint8Array(801*801)
-  for(let j=0;j<=800;j++)for(let i=0;i<=800;i++){
-    const metres=elevation(i*100-40000,j*100-45100)
-    data[j*801+i]=Math.min(255,Math.round(metres/14))
+  const w=mapWidth+1,h=mapHeight+1,data=new Uint8Array(w*h)
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+    const metres=elevation(i*100+region.west,j*100+region.south)
+    data[j*w+i]=Math.min(255,Math.round(metres/14))
   }
-  const tex=new T.DataTexture(data,801,801,T.RedFormat)
+  const tex=new T.DataTexture(data,w,h,T.RedFormat)
   tex.magFilter=tex.minFilter=T.LinearFilter
   tex.needsUpdate=true
   return tex
@@ -75,7 +82,7 @@ const terrainLight=`
     for(int i=0;i<16;i++){
       vec3 ray=point+sunDir*d;
       if(exposure<=0. || ray.y>3400.)break;
-      vec2 uv=(vec2(ray.x,-ray.z)+vec2(40050.,45150.))/80100.;
+      vec2 uv=${mapUV('vec2(ray.x,-ray.z)',true)};
       float hill=texture2D(relief,uv).r*3570.-198.;
       float width=14.+d*.012;
       exposure=min(exposure,smoothstep(-width,width,ray.y+15.-hill));
@@ -156,7 +163,7 @@ const paint=`
 
 export function hillsideMaterial(light){
   return new T.ShaderMaterial({
-    uniforms:{limestone:{value:limestoneMap()},crowns:{value:crownMap()},parcels:{value:null},canopy:{value:null},tileCentre:{value:new T.Vector2()},hazeScale:{value:1},...light,grain:{value:grain},relief:{value:relief}},side:T.DoubleSide,
+    uniforms:{limestone:{value:limestoneMap()},crowns:{value:crownMap()},parcels:{value:null},canopy:{value:null},rivers:{value:null},tileCentre:{value:new T.Vector2()},hazeScale:{value:1},...light,grain:{value:grain},relief:{value:relief}},side:T.DoubleSide,
     vertexShader:`
       #include <common>
       #include <logdepthbuf_pars_vertex>
@@ -203,7 +210,19 @@ export function hillsideMaterial(light){
         return texture2D(canopy,at/2000.+.5).r*36.43;
       }
       ${paint}
-      uniform sampler2D parcels;
+      uniform sampler2D parcels,rivers;
+      // Capillary texture drifts with the current in two staggered phases.
+      float current(vec2 q,vec2 v,float scale,float period){
+        float phase=fract(leafTime/period);
+        float a=wash((q-v*(phase-.5)*period)*scale);
+        float b=wash((q-v*(fract(phase+.5)-.5)*period)*scale+.37);
+        return mix(a,b,smoothstep(0.,1.,abs(phase*2.-1.)))-.5;
+      }
+      #ifdef SURVEY
+        uniform sampler2D atlas;
+        uniform vec4 atlasRect;
+        uniform float atlasAlpha;
+      #endif
       void main(){
         #include <logdepthbuf_fragment>
         #include <clipping_planes_fragment>
@@ -354,6 +373,28 @@ export function hillsideMaterial(light){
         stone=mix(stone,vec3(.29,.24,.22),.6*band(.64,ledge));
         c=mix(stone*vec3(1.22,1.09,.91),c,max(outcrop,smoothstep(1.,7.+17.*grove,rim)));
         c*=.80+.24*brush+.16*fleck;
+        // Rivers lie on the ground mesh. Their banks come from a signed
+        // distance map, so the shoreline stays smooth between vertices. Past
+        // a few metres per pixel, switch to filtered coverage.
+        vec4 channel=texture2D(rivers,(vec2(p.x,-p.z)-tileCentre)/${texel*texels}.+.5);
+        float offshore=32.-channel.r*63.75;
+        float pixel=max(length(dFdx(p.xz)),length(dFdy(p.xz)));
+        float wet=mix(smoothstep(-.5,.5,offshore/max(pixel,.35)),channel.a,smoothstep(2.,6.,pixel));
+        vec2 stream=(channel.gb*255.-128.)/127.*vec2(1.,-1.);
+        float swift=length(stream);
+        float still=1.-smoothstep(.17,.28,swift);
+        if(offshore>-30.){
+          float damp=smoothstep(-24.,-2.,offshore)*(1.-snow);
+          // Gravel on the fast rivers, silt and lush grass on the plain and
+          // a pale stone coping along the canals.
+          float ragged=offshore+7.*(grove-.5)+3.*(brush-.5);
+          vec3 gravel=mix(vec3(.20,.185,.155),vec3(.47,.44,.38),fleck*.6+brush*.4);
+          float bar=smoothstep(-7.-9.*swift,-1.,ragged)*smoothstep(.34,.62,swift);
+          c=mix(c,c*vec3(.62,.80,.58),damp*(1.-street)*.62);
+          c=mix(c,gravel,bar*.88*(1.-snow));
+          c=mix(c,vec3(.19,.155,.085),smoothstep(-2.2,-.2,offshore)*(1.-still)*(1.-bar)*.6);
+          c=mix(c,vec3(.43,.385,.31)*(.8+.4*fleck),smoothstep(-3.2,-2.4,offshore)*still);
+        }
         vec3 skyFill=mix(vec3(.19,.28,.42),vec3(.05,.10,.23),twilight);
         float exposure=.52+.48*max(n.y,0.);
         vec3 shade=c*skyFill*exposure+vec3(.003,.007,.015)*n.y;
@@ -381,7 +422,45 @@ export function hillsideMaterial(light){
         vec3 alpine=c*beam*(1.31+.57*twilight);
         vec3 night=c*tint*(.25+.7*light);
         c=mix(night,shade+alpine,daylight);
+        if(wet>.002){
+          float fine=1.-smoothstep(.5,3.,pixel);
+          float broad=1.-smoothstep(4.,22.,pixel);
+          vec2 v=stream*mix(1.4,4.2,swift);
+          float ripple=current(p.xz,v,.41,7.)*fine;
+          float eddy=current(p.xz+17.,v*.8,.085,15.)*broad;
+          vec2 tilt=normalize(stream+vec2(.0001))*(.20*ripple+.10*eddy)*(.35+swift);
+          vec3 up=normalize(vec3(tilt.x,1.,tilt.y));
+          vec3 eye=normalize(cameraPosition-p);
+          float fresnel=.03+.82*pow(1.-clamp(dot(eye,up),0.,1.),4.);
+          vec3 mirror=reflect(-eye,up);
+          mirror.y=abs(mirror.y);
+          // Olive and still on the plain, turquoise over pale mountain gravel.
+          // Full colour within a few metres, so a 6 m stream still reads as water.
+          float depth=smoothstep(-.5,5.,offshore+1.2*eddy)*(.72+.28*smoothstep(4.,28.,offshore));
+          vec3 lowland=mix(vec3(.15,.25,.15),vec3(.020,.150,.165),depth);
+          vec3 alpine=mix(vec3(.24,.41,.34),vec3(.014,.185,.235),depth);
+          vec3 body=mix(lowland,alpine,smoothstep(.36,.62,swift));
+          body*=1.+.26*eddy+.45*ripple;
+          vec3 water=body*mix(tint*.42,vec3(.34,.42,.52)+.78*sunlight,daylight);
+          vec3 above=skyRadiance(normalize(mirror+vec3(0.,.06,0.)));
+          // Banks and trees stand in the reflection beside a narrow channel.
+          float open=smoothstep(-1.,7.,offshore);
+          above=mix(vec3(.030,.052,.026)*(.35+.65*daylight),min(above,vec3(1.6)),.62+.38*open);
+          water=mix(water,above,(.20+.78*fresnel)*mix(.72,1.,depth));
+          // Broken water where the bed is steep.
+          float rapid=smoothstep(.60,.98,swift);
+          float foam=smoothstep(.56-.30*rapid,.80-.25*rapid,.5+1.25*ripple+.75*eddy)*rapid;
+          foam=mix(rapid*.20,foam,fine);
+          water=mix(water,vec3(.74,.82,.83)*(.12*tint+.88*daylight*(.45+.55*sunlight)),foam*.72);
+          c=mix(c,water,wet);
+        }
         gl_FragColor=vec4(haze(c,p,dist),1.);
+        #ifdef SURVEY
+          // The atlas is a survey annotation on the actual terrain fragments.
+          vec2 uv=(vec2(p.x,-p.z)-atlasRect.xy)/atlasRect.zw;
+          vec4 ink=texture2D(atlas,uv);
+          gl_FragColor.rgb=mix(gl_FragColor.rgb,ink.rgb,ink.a*atlasAlpha);
+        #endif
         #include <colorspace_fragment>
       }`
   })

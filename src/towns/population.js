@@ -1,5 +1,6 @@
 import {landmarks,terrainHeight} from '../terrain.js'
 import {plans,worldPoint} from './plans.js'
+import {riverAt} from '../rivers.js'
 import {piazza} from './piazza.js'
 import {westernCrowd} from './crowds-west.js'
 import {northernCrowd} from './crowds-north.js'
@@ -13,7 +14,9 @@ for(const site of landmarks){
   const plan=layout??{...site,angle:site.side*Math.PI/2,seed:site.east*31+site.north}
   function ground(x,z){
     const {east,north}=worldPoint(plan,x,z)
-    return terrainHeight(east,north)
+    const h=terrainHeight(east,north),river=riverAt(east,north)
+    // Streets and their walkers cross streams on a low footbridge.
+    return river&&river.distance<4?Math.max(h,river.level+1.6):h
   }
   const crowd=layout?(plan.crowd??westernCrowd(plan,ground)??northernCrowd(plan,ground)??inlandCrowd(plan,ground))
     :piazza(site,ground)

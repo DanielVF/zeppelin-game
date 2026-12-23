@@ -90,6 +90,18 @@ function receive(s){
 }
 const meter=frameMeter($('#fps'),$('#timings'))
 let draw,lastFrame,noWebGL=false
+// Local visual aid only. Never include textures in snapshots or checkpoints.
+let flightAtlas,showAtlas=new URLSearchParams(location.search).get('atlas')==='milan'
+async function loadAtlas(){
+ const {atlas,layers}=await import('./milanAtlas.js')
+ if(flightAtlas)return
+ const map=atlas()
+ map.paint(layers.map(([id])=>id),.95)
+ map.uniforms.atlasAlpha.value=.9
+ flightAtlas=map.uniforms
+}
+if(showAtlas)loadAtlas()
+const getOverlay=s=>showAtlas&&s.mission===0?flightAtlas:undefined
 function render(t){
  const seconds=Math.min(.15,(t-(lastFrame??t))/1000)
  lastFrame=t
@@ -108,7 +120,7 @@ function render(t){
   if(view.side)chart.sight(s.heading)
   if(canvas.clientWidth&&(view.station!==5||view.side)){
    if(!draw){
-     try { draw=createWorld(canvas,{placeGlasses:bridge.place,bindPicker:pick=>pickStation=pick}) }
+     try { draw=createWorld(canvas,{getOverlay,placeGlasses:bridge.place,bindPicker:pick=>pickStation=pick}) }
      catch(error){
        console.error(error)
        modal('3D view unavailable','<p>Enable WebGL2 and hardware acceleration, then reload the page. Station controls remain available.</p>')
@@ -532,6 +544,10 @@ onkeydown=e=>{
  const key=e.key.toLowerCase()
  if(/^[1-6]$/.test(key))select(+key)
  if(key==='f'&&!e.ctrlKey&&!e.metaKey&&!e.altKey)$('#fps').click()
+ if(key==='m'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&state?.mission===0){
+   showAtlas=!showAtlas
+   if(showAtlas&&!flightAtlas)loadAtlas()
+ }
  if(key==='p')$('#pause').click()
  if(view.station===1&&!view.sky&&['w','a','s','d'].includes(key))walking.add(key)
  if(key==='b'&&view.station===1&&!view.sky)bridge.toggle()

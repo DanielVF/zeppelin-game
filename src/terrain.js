@@ -1,16 +1,18 @@
+import region from './region.json' with {type:'json'}
 import {nessoBank} from './nesso.js'
 import {railTerrain,raceStation} from './railways.js'
 import {quayAt,estates} from './towns/plans.js'
 import {elevation} from './elevation.js'
+import {milanGround} from './milanGrade.js'
 import lakes from './lakes.js'
+import {riverGround} from './rivers.js'
 import towns from './settlements.js'
-export {lakes}
+export {lakes,region}
 const {floor}=Math
-export const region={west:-40000,east:40000,south:-45100,north:34900}
 // Heights and flight instruments use Lake Como (198 m ASL) as zero.
 // Rasterize horizontal slices once, retaining islands via even-odd fill.
 const levels=[2,0,2,0,0,-5,73,73,73,40,26,26,60,61,83,176,252]
-const rows=Array.from({length:3201},()=>[])
+const rows=Array.from({length:(region.north-region.south)/25+1},()=>[])
 lakes.forEach((rings,i)=>{
   const edges=new Map()
   for(const ring of rings)for(let j=1;j<ring.length;j++){
@@ -22,7 +24,7 @@ lakes.forEach((rings,i)=>{
   }
   for(const [k,list] of edges){
     list.sort((a,b)=>a-b)
-    for(let j=0;j<list.length;j+=2)rows[k+1600]?.push(list[j],list[j+1],levels[i])
+    for(let j=0;j<list.length;j+=2)rows[k-region.south/25]?.push(list[j],list[j+1],levels[i])
   }
 })
 export function waterLevel(x,n){
@@ -30,14 +32,16 @@ export function waterLevel(x,n){
   if(quay)return quay.z<quay.q.front?0:null
   const bank=nessoBank(x,n)
   if(bank!==undefined)return bank<=0?0:null
-  const row=rows[Math.round(n/25)+1600]
+  const row=rows[Math.round(n/25)-region.south/25]
   if(row)for(let i=0;i<row.length;i+=3)if(x>=row[i]&&x<row[i+1])return row[i+2]
   return null
 }
+// Lakes only. Rivers slope, so terrainHeight carries their surface and
+// riverAt in rivers.js gives the distance to the bank.
 export function terrainHeight(x,n){
   const quay=quayAt(x,n)
   if(quay)return quay.z<quay.q.front?0:quay.q.height
-  return waterLevel(x,n)??railTerrain(x,n,elevation(x,n)-198)
+  return waterLevel(x,n)??railTerrain(x,n,riverGround(x,n,milanGround(x,n,elevation(x,n)-198)))
 }
 
 export const home=[-6250,-260]

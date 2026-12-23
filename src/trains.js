@@ -214,7 +214,10 @@ function permanentWay(scene,line){
     const u=sections[i-1],v=sections[i]
     const strip=(color,z,y,w,h)=>b.face(color,u(z,y),v(z,y),v(w,h),u(w,h))
     strip('#766d60',-2.85,-.22,2.85,-.22)
-    if(i>lastArch&&elevated(a)&&elevated(c)&&elevated(points[i+1])){
+    // Tall viaducts, and one arch over any stream below a solid bank.
+    const next=points[i+1]
+    if(i>lastArch&&next&&(elevated(a)&&elevated(c)&&elevated(next)||
+      (c.bridge||next.bridge&&!points[i+2]?.bridge)&&!next.tunnel)){
       viaduct(b,u,v,sections[i+1])
       lastArch=i+1
     }

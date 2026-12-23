@@ -9,13 +9,22 @@ const styles={
   chimney:{span:38,interval:2,rise:3.2,radius:.75,spread:.40,density:.44,tone:.40},
   industrial:{span:48,interval:1,rise:5.1,radius:1.7,spread:.52,density:.50,tone:.27},
   train:{span:26,interval:step,rise:4.2,radius:.80,spread:.72,density:.50,tone:.59},
+  // Named works carry black plumes for kilometres. Close stacks hand over to
+  // one cheaper combined plume per complex as they merge at a distance.
+  works:{span:72,interval:step,rise:8,radius:3.6,spread:.78,density:.98,tone:.06,band:[-2,-1,2300,3300]},
+  complex:{span:104,interval:step,rise:8,radius:11,spread:.92,density:.98,tone:.06,band:[2300,3300,9500,12500]},
   steamer:{span:35,interval:step,rise:4.4,radius:1.5,spread:.67,density:.44,tone:.41}
 }
-const maxSpan=Math.max(...Object.values(styles).map(style=>style.span))
 const clamp=x=>min(1,max(0,x))
 function smooth(x){
   x=clamp(x)
   return x*x*(3-2*x)
+}
+
+// Share of a banded plume visible at an apparent distance in metres.
+export function plumeShare(kind,apparent){
+  const [a,b,c,d]=styles[kind].band
+  return smooth((apparent-a)/(b-a))*(1-smooth((apparent-c)/(d-c)))
 }
 
 function hash(seed){
@@ -54,7 +63,7 @@ function smokeGeometry(capacity){
 }
 
 function smokeMesh(light){
-  const geometry=smokeGeometry(maxSources*(maxSpan/step+64))
+  const geometry=smokeGeometry(maxSources*160)
   const material=new T.ShaderMaterial({
     transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
     uniforms:{...light,daylight:{value:1}},
@@ -172,7 +181,10 @@ export function createSmoke(scene,{sampleWind=windAt,ambient=windAir,light}={}){
         if((tick+abs(source.seed))%interval===0&&(!source.domestic||chimneyFire(source.seed,air))){
           const birth=source.locate?source.locate(time,missionId):source
           if(birth){
-            const {east,north,alt,strength=1}=birth
+            const {east,north,alt}=birth
+            let strength=birth.strength??1
+            // Stokers fire in rounds, so neighbouring stacks breathe out of step.
+            if(style.band)strength*=.74+.26*sin(time/(9+source.seed%7)+source.seed)
             const phase=hash(source.seed+tick*11)
             puffs.push({east,north,alt,base:alt,tick,phase,strength})
           }
@@ -234,9 +246,12 @@ export function createSmoke(scene,{sampleWind=windAt,ambient=windAir,light}={}){
       // plume whose chimney is just outside it. Depth testing still applies.
       if(view?.binoculars){
         if(view.inFrame(current.east,current.north,current.alt+32,240))visible.push(source)
-      }else if(source.distance<plumeRange*(view?.zoom??1))visible.push(source)
+      }else if(source.distance<(source.style.band?.[3]??plumeRange)*(view?.zoom??1)&&
+        !(source.style.band&&source.distance<source.style.band[0]*(view?.zoom??1)))visible.push(source)
     }
-    visible.sort((a,b)=>a.distance-b.distance)
+    // Reserve slots for named works before nearer household chimneys and trains.
+    visible.sort((a,b)=>!!b.style.band-!!a.style.band||a.distance-b.distance)
+    const maxSpan=max(0,...visible.map(source=>source.style.span))
     if(!view?.binoculars)visible.length=min(maxSources,visible.length)
     for(const source of sources){
       if(source.active&&!visible.includes(source)){
@@ -285,7 +300,7 @@ export function createSmoke(scene,{sampleWind=windAt,ambient=windAir,light}={}){
     for(const source of visible){
       const {style,puffs,distance,outlet}=source
       const apparent=distance/(view?.zoom??1)
-      const detail=view?.binoculars?1:1-smooth((apparent-850)/(plumeRange-850))
+      const detail=style.band?plumeShare(source.kind,apparent):view?.binoculars?1:1-smooth((apparent-850)/(plumeRange-850))
       let previous
       for(const puff of puffs){
         const age=(end-puff.tick)*step+remainder
@@ -296,7 +311,9 @@ export function createSmoke(scene,{sampleWind=windAt,ambient=windAir,light}={}){
         puff.drawX=puff.east+remainder*velocity.east+sin(age*.75+phase*9)*expansion*.14
         puff.drawY=puff.alt+remainder*velocity.up+cos(age*.55+phase*13)*expansion*.10
         puff.drawZ=-puff.north-remainder*velocity.north+cos(age*.64+phase*9)*expansion*.14
-        puff.opacity=puff.strength*style.density*detail*(1-smooth(age/style.span))*(.72+.28*phase)
+        // Heavy coal smoke stays dense for the first quarter of its life.
+        const fade=style.band?(age/style.span-.25)/.75:age/style.span
+        puff.opacity=puff.strength*style.density*detail*(1-smooth(fade))*(.72+.28*phase)
         puff.tone=style.tone*(.86+.26*phase)
         puff.trapping=velocity.spread
         draw(puff)
@@ -333,5 +350,7 @@ export function createSmoke(scene,{sampleWind=windAt,ambient=windAir,light}={}){
     mesh.visible=particles.length>0
   }
 
-  return {addSource,update}
+  // Rebuild every plume from its recent history on the next update.
+  function reset(){lastTick=undefined}
+  return {addSource,update,reset}
 }

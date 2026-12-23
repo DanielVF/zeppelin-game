@@ -4,11 +4,15 @@ Free flight and four built-in presets for one to six desktop browsers with six p
 
 [Lake Como town checklist](data/town-coverage.md) tracks layouts, custom landmarks and photo studies within 10 km of the lake.
 
+[Building Milan](MILAN-BUILDING.md) sets out the 1890–1900 reconstruction campaign. See the [historical atlas](data/milan/README.md) for period maps, work areas and the city boundary.
+
+Open the [Milan survey](http://localhost:9341/milan.html) for the 1898 atlas on the flight terrain. Use **M** to toggle it in the survey or free flight. Start from the survey or choose **Sandbox → Jump to → Milan** for the northern approach, Duomo or southern circuit. City construction has yet to begin.
+
 ## GitHub Pages (solo)
 
 In the repository’s **Settings → Pages**, choose **Deploy from a branch**, select `master` and `/docs`, then save. The checked-in site works at a project URL such as `https://username.github.io/zeppelins/`.
 
-After changing the game, run `npm ci` once per checkout and `npm run build:pages` for each release. Commit and push the updated `docs/` files. The build refreshes `index.html`, `.nojekyll`, `elevation-credits.txt` and the generated `assets/` directory. Pages also serves the existing research files in `docs/`.
+After changing the game, run `npm ci` once per checkout and `npm run build:pages` for each release. Commit and push the updated `docs/` files. The build refreshes `index.html`, `milan.html`, `.nojekyll`, `elevation-credits.txt` and the generated `assets/` directory. Pages also serves the existing research files in `docs/`.
 
 Preview locally with `python3 -m http.server 9341 --directory docs` and open [localhost](http://localhost:9341/). Free flight, all four presets and controller settings work in the browser. Hosting and joining rooms require the LAN server below.
 
@@ -116,7 +120,7 @@ The panel averages CPU work, draw calls and triangles per rendered frame over ro
 
 ### Finding your way around the lake
 
-Presets 01 and 02 depart over the water at **Argegno**. Preset 03 begins beside **Lomazzo** station. The 80 × 80 km map uses a 50 m elevation grid. The altimeter measures from the centre of the front cab’s underside, accounting for pitch and roll. Altitude orders and sandbox starts use the same point. The altimeter and chart use Lake Como as zero. Town sizes reflect selected 1910–1911 population figures. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) via OpenFreeMap. See the bundled map data and credits for sources.
+Presets 01 and 02 depart over the water at **Argegno**. Preset 03 begins beside **Lomazzo** station. The 80 × 100 km map uses a 50 m elevation grid, with [rivers and canals](data/rivers.md) cut into it. The altimeter measures from the centre of the front cab’s underside, accounting for pitch and roll. Altitude orders and sandbox starts use the same point. The altimeter and chart use Lake Como as zero. Town sizes reflect selected 1910–1911 population figures. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) via OpenFreeMap. See the bundled map data and credits for sources.
 
 At Navigation, use **Fit lake** to see Lake Como, scroll to zoom around the pointer and drag to pan. Plot a waypoint to check the terrain there. A shared course gives a straight bearing. Check for intervening ridges. The preset card shows direct distance, which can be substantially shorter than the path over water.
 

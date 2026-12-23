@@ -1,4 +1,4 @@
-Lake Como elevation model
+Lake Como and Milan elevation model
 
 Source: Mapzen Terrain Tiles (Skadi), N45E008, N45E009, N46E008, N46E009.
 https://registry.opendata.aws/terrain-tiles/
@@ -17,3 +17,8 @@ https://geodati.gov.it/geoportale/visualizzazione-metadati/scheda-metadati?metad
 https://creativecommons.org/licenses/by/4.0/
 Cropped, reprojected, filtered, quantized and blended with the regional map.
 The gorge and lakeside scenery include artistic reconstruction.
+
+River levels — Regione Lombardia, DTM 5X5 (CC BY 4.0), as above.
+Sampled along the rivers, filtered and quantized.
+River courses and banks © OpenStreetMap contributors (ODbL 1.0).
+https://www.openstreetmap.org/copyright

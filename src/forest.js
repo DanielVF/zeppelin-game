@@ -1,7 +1,9 @@
+import {inMilan} from './milan.js'
 import * as T from 'three'
 import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js'
 import {landmarks,noise,waterLevel} from './terrain.js'
 import {elevation} from './elevation.js'
+import {riverAt} from './rivers.js'
 import {nearbyRail} from './railways.js'
 import {townAt} from './towns/plans.js'
 import {foliageGLSL} from './vegetation.js'
@@ -27,9 +29,16 @@ function mountainCover(e,n,h,stand){
   return (.045+.955*(1-high)**2)*ramp(treeLimit,openSlope,h)
 }
 
+// Grass and gravel keep the water visible between the crowns. The margin
+// wanders, so a wood reaches the bank in some places and stands back in others.
+function riverside(e,n){
+  const d=riverAt(e,n)?.distance??Infinity
+  return d<9?0:ramp(0,14,d-9-27*noise(e/83+41,n/83))
+}
+
 function clearing(e,n,towns){
   const rail=nearbyRail(e,n,48)
-  return (rail&&(rail.station||rail.distance<16))||townAt(e,n)||
+  return inMilan(e,n)||(rail&&(rail.station||rail.distance<16))||townAt(e,n)||
     towns.some(t=>abs(e-t.east)<150&&abs(n-t.north)<150)
 }
 
@@ -43,7 +52,7 @@ export function woodland(x,n){
     const grove=noise(e/68,y/79)
     const amount=.62*stand+.38*grove+.12*ramp(.08,.45,slope)
     const density=ramp(.29,.53,amount)*ramp(1.35,.94,slope)*mountainCover(e,y,h,stand)*
-      ramp(20,50,bank)*ramp(.33,.08,farm)
+      ramp(20,50,bank)*ramp(.33,.08,farm)*riverside(e,y)
     const pine=ramp(.05,.95,.92*ramp(230,1100,h)+.7*(grove-.35))
     return [density,pine]
   }
@@ -89,7 +98,7 @@ export function woodland(x,n){
           // used to define a continuous lowland forest.
           if(random()>=ramp(.12*ramp(openSlope,thinning,h),.83,density))continue
           if(h>=treeLimit||bank.getX(a)*r+bank.getX(b)*s+bank.getX(c)*t<25||
-             farms.cover(e,y,h)>.33||clearing(e,y,towns)||waterLevel(e,y)!==null)continue
+             farms.cover(e,y,h)>.33||clearing(e,y,towns)||waterLevel(e,y)!==null||riverside(e,y)<.5)continue
           const conifer=random()<.18+.82*(wood.getY(a)*r+wood.getY(b)*s+wood.getY(c)*t)
           const height=(14+random()*11+4*density)*(conifer?1.22:1)*(1-.48*ramp(thinning,treeLimit,h))
           plant(e,y,h,height,conifer)
@@ -449,7 +458,7 @@ export function forestRenderer(scene,light,grain){
         const dx=max(0,abs(eye.x-tile.x)-1000),dz=max(0,abs(eye.z+tile.n)-1000)
         const distance=Math.hypot(dx,dz)
         const range=nearEnd*min(detail.zoom,1.6)
-        const visible=distance<farEnd||detail.inFrame(tile.x,tile.n,715,1640)
+        const visible=distance<farEnd||detail.inFrame(tile.x,tile.n,650,1680)
         const active=visible&&distance<farEnd*light.forestZoom.value
         if(active&&!loaded){
           mid=add(false)

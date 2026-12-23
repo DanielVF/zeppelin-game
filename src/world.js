@@ -16,6 +16,8 @@ import {windAir} from './weather.js'
 import {createAltitude} from './altitude.js'
 import {frontGondola} from './simulation.js'
 import {elevation} from './elevation.js'
+import {milanGround} from './milanGrade.js'
+import {riverRaster,texels} from './rivers.js'
 import {landscapeTile} from './shore.js'
 import {instanceHaze,hillsideMaterial,lakeMaterial,settlementMaterial} from './landscape.js'
 import {townAt} from './towns/plans.js'
@@ -24,6 +26,7 @@ import {vegetationWind,foliageGLSL,reedGeometry} from './vegetation.js'
 import {lakeWind} from './lakeWind.js'
 import * as T from 'three'
 import {terrainHeight,noise} from './terrain.js'
+import {bounds as milan} from './milan.js'
 import {addVillages,createShip,addMooring} from './models.js'
 
 const {min,max,sin,cos,abs,PI}=Math
@@ -63,6 +66,7 @@ function oakGeometry(){
 // Stream 2 km tiles. Only nearby woods need individual tree meshes.
 function hills(scene,water,light) {
   const forestZoom={value:1}
+  let activeOverlay
   const ground=hillsideMaterial({...light,forestZoom})
   const forest=forestRenderer(scene,{...light,forestZoom},ground.uniforms.grain.value)
   const stone=new T.MeshLambertMaterial({flatShading:true,fog:false})
@@ -139,6 +143,8 @@ function hills(scene,water,light) {
   const limestone=['#aa9984','#e0c297','#867f77','#c4b092'].map(c=>new T.Color(c))
   const matrix=new T.Matrix4()
   const tiles=new Map()
+  const dryLand=new T.DataTexture(new Uint8Array([255,128,128,0]),1,1)
+  dryLand.needsUpdate=true
   // Store the local canopy height in a tile-aligned texture. Tree bases
   // stay anchored as the sun turns and when the lake mirrors the slope.
   function canopy(tile,trees){
@@ -229,9 +235,11 @@ function hills(scene,water,light) {
     for(let i=0;i<land.length;i+=3){
       const e=land[i],y=-land[i+2]
       fields.push(farms.cover(e,y,land[i+1]))
+      // Slopes come from the ground beside a river, not from its cut.
       const step=detailRadius(e,y)<300?2:25
-      const dx=(elevation(e+step,y)-elevation(e-step,y))/(2*step)
-      const dz=(elevation(e,y-step)-elevation(e,y+step))/(2*step)
+      const level=(x,n)=>milanGround(x,n,elevation(x,n)-198)
+      const dx=(level(e+step,y)-level(e-step,y))/(2*step)
+      const dz=(level(e,y-step)-level(e,y+step))/(2*step)
       gradient.push(dx,dz)
       cover.push(...woods.cover(e,y,land[i+1],Math.hypot(dx,dz),bank[i/3],fields[i/3]))
     }
@@ -276,7 +284,17 @@ function hills(scene,water,light) {
       tile.parcels=new T.CanvasTexture(canvas)
       tile.parcels.flipY=false
     }
+    const channel=riverRaster(x,n)
+    if(channel){
+      const map=new T.DataTexture(channel,texels,texels)
+      map.magFilter=T.LinearFilter
+      map.minFilter=T.LinearMipmapLinearFilter
+      map.anisotropy=8
+      map.generateMipmaps=map.needsUpdate=true
+      tile.rivers=map
+    }
     mesh.onBeforeRender=()=>{
+      ground.uniforms.rivers.value=tile.rivers??dryLand
       ground.uniforms.parcels.value=tile.parcels??null
       ground.uniforms.canopy.value=tile.canopy??null
       ground.uniforms.tileCentre.value.set(x,n)
@@ -284,7 +302,16 @@ function hills(scene,water,light) {
     }
     return tile
   }
-  return (east,north,detail)=>{
+  return (east,north,detail,overlay)=>{
+    // Compile the extra sampler only when a survey is requested.
+    if(activeOverlay!==overlay){
+      activeOverlay=overlay
+      if(overlay){
+        Object.assign(ground.uniforms,overlay)
+        ground.defines.SURVEY=1
+      }else delete ground.defines.SURVEY
+      ground.needsUpdate=true
+    }
     forestZoom.value=min(3,detail.zoom)
     // Skip the branch vertices entirely while the summer canopy is full.
     oak.setDrawRange(0,light.winter.value>0?Infinity:oak.userData.crownCount)
@@ -294,6 +321,7 @@ function hills(scene,water,light) {
       t.forest.dispose()
       t.canopy?.dispose()
       t.parcels?.dispose()
+      t.rivers?.dispose()
       tiles.delete(key)
     }
     for(const t of tiles.values())t.showTrees=false
@@ -492,7 +520,7 @@ export function flightRenderer(canvas){
   return new T.WebGLRenderer({canvas,antialias:true,alpha:false,logarithmicDepthBuffer:true})
 }
 
-export function createWorld(canvas,{preview=false,placeGlasses,bindPicker,profile}={}) {
+export function createWorld(canvas,{preview=false,getOverlay,placeGlasses,bindPicker,profile,onScenery,smokeWind}={}) {
   let bridge
   const stepOffset=new T.Vector3()
   const renderer=flightRenderer(canvas)
@@ -511,8 +539,22 @@ export function createWorld(canvas,{preview=false,placeGlasses,bindPicker,profil
   const clouds=createClouds(light),maps=weatherMaps(!preview)
   const {water,reflect}=lake(scene,light,clouds)
   const terrain=hills(scene,water,light)
-  const smoke=createSmoke(scene,{light})
+  const smoke=createSmoke(scene,{light,...smokeWind&&{sampleWind:smokeWind}})
   const villages=addVillages(scene,water,settlementMaterial(light),smoke,light)
+  // Milan is 45 km from the usual start. Load it on approach, clear of the
+  // worker and every lake flight.
+  let city,cityRequest
+  function milanScenery(east,north){
+    if(cityRequest||east<milan.west-20000||east>milan.east+20000||north<milan.south-20000||north>milan.north+20000)return
+    cityRequest=import('./milan/city.js').then(({createCity})=>{
+      city=createCity(scene,light,smoke)
+      previousFrame=undefined
+      onScenery?.(city,smoke)
+    }).catch(error=>{
+      console.error('Milan scenery failed to load',error)
+      cityRequest=undefined
+    })
+  }
   const people=addPeople(scene)
   const birds=addBirds(scene)
   const trains=addRailways(scene,smoke)
@@ -534,9 +576,11 @@ export function createWorld(canvas,{preview=false,placeGlasses,bindPicker,profil
     const air=windAir(state.worldTime==null?{...state,worldTime:Date.UTC(2026,5,15,7)}:state)
     const weatherKey=JSON.stringify(state.weather)
     const fields=maps(state,weatherKey)
-    const frame=[fields,weatherKey,air.second,view.station,view.sky,captain,state.target,state.freeHelm,state.rudder,state.rudderAngle,state.elevatorAngle,state.throttle?.join(),view.bridgeX,view.bridgeZ,view.binoculars,port,(port||captain)&&state.elevator,(port||captain)&&state.freePitch,(port||captain)&&state.ballast.join(),(port||captain)&&state.gas.join(),width,height,east,north,alt,heading,pitch,roll,time,speed,state.mission,state.mooring,view.external,view.yaw,view.pitch,view.zoom,view.side]
+    const overlay=getOverlay?.(state)
+    const frame=[overlay,fields,weatherKey,air.second,view.station,view.sky,captain,state.target,state.freeHelm,state.rudder,state.rudderAngle,state.elevatorAngle,state.throttle?.join(),view.bridgeX,view.bridgeZ,view.binoculars,port,(port||captain)&&state.elevator,(port||captain)&&state.freePitch,(port||captain)&&state.ballast.join(),(port||captain)&&state.gas.join(),width,height,east,north,alt,heading,pitch,roll,time,speed,state.mission,state.mooring,view.external,view.yaw,view.pitch,view.zoom,view.side]
     if(!preview&&previousFrame&&frame.every((v,i)=>v===previousFrame[i]))return
     meter?.begin(renderer)
+    milanScenery(east,north)
     previousFrame=frame
     if(width!==canvas.width||height!==canvas.height)renderer.setSize(width,height,false)
     camera.aspect=w/h
@@ -556,8 +600,9 @@ export function createWorld(canvas,{preview=false,placeGlasses,bindPicker,profil
     if(!view.external||preview||port||view.side||captain||seat)followTime=undefined
     if(preview){
       camera.position.set(east,alt,-north)
-      camera.lookAt(...view.target)
-      camera.fov=57
+      if(view.overhead!=null)camera.rotation.set(-PI/2,-view.overhead*rad,0,'YXZ')
+      else camera.lookAt(...view.target)
+      camera.fov=view.fov??57
     }else if(port){
       camera.position.set(-1.08,-frontGondola.down+.84,-frontGondola.forward-frontGondola.length/2+1.35+elevator.z)
         .applyQuaternion(ship.quaternion).add(ship.position)
@@ -615,6 +660,11 @@ export function createWorld(canvas,{preview=false,placeGlasses,bindPicker,profil
       camera.fov=57
     }
     camera.updateProjectionMatrix()
+    // Matched photographs were taken with a level, shifted lens.
+    if(preview&&view.shift){
+      camera.projectionMatrix.elements[9]+=view.shift
+      camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
+    }
     const detail=detailView(camera,view.binoculars)
     meter?.stage("Towns & people")
     villages(time,north,state.mission,air,detail,weatherKey)
@@ -626,7 +676,8 @@ export function createWorld(canvas,{preview=false,placeGlasses,bindPicker,profil
     smoke.update(time,state.mission,air,camera.position,state.worldTime,detail)
     meter?.stage("Sky & terrain")
     sky(camera,time,site)
-    const tiles=terrain(east,north,detail)
+    const tiles=terrain(east,north,detail,overlay)
+    city?.update(camera.position,detail,overlay)
     for(const t of tiles.values())for(const tree of t.trees??[])tree.visible=false
     meter?.stage("Lake reflections",true)
     // The half-resolution mirror retains the skyline and shaded canopy.
@@ -650,7 +701,7 @@ export function createWorld(canvas,{preview=false,placeGlasses,bindPicker,profil
       altitude(renderer,state,w,h,camera,sun,ambient)
     }
     meter?.end(renderer)
-    profile?.(renderer.info)
+    profile?.(renderer.info,camera)
     return true
   }
 }

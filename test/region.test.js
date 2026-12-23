@@ -7,7 +7,7 @@ import {checkpoint,restore} from '../src/checkpoint.js'
 
 test('both routes stay over Lake Como, from Argegno to their own pier',()=>{
  assert.equal(region.east-region.west,80000)
- assert.equal(region.north-region.south,80000)
+ assert.equal(region.north-region.south,100000)
  for(const [index,path] of tracks.entries()){
   const state=start(index+1),port=destination(state)
   assert.deepEqual([state.east,state.north],home)

@@ -1,21 +1,21 @@
 import {createFilm,scattering} from './optics.js'
-import {relief} from './landscape.js'
+import {relief,mapWidth,mapHeight,mapUV} from './landscape.js'
 import {weatherSampling} from './weatherSampling.js'
 import * as T from 'three'
-import {landmarks,terrainHeight} from './terrain.js'
+import {landmarks,terrainHeight,region} from './terrain.js'
 
 // Lamp glow is strongest above the settlement, falling off with distance
 // from its ground elevation. Store irradiance and local height at 100 m.
 function lampMap(){
-  const data=new Uint8Array(800*800*2)
+  const data=new Uint8Array(mapWidth*mapHeight*2)
   for(const {east,north,population} of landmarks){
-    const x=east/100+399.5,y=north/100+450.5
+    const x=(east-region.west)/100-.5,y=(north-region.south)/100-.5
     const h=Math.max(0,terrainHeight(east,north))
     const width=2+Math.sqrt(population)*.05
     const radius=Math.ceil(width*3)
-    for(let j=Math.max(0,Math.floor(y)-radius);j<=Math.min(799,y+radius);j++){
-      for(let i=Math.max(0,Math.floor(x)-radius);i<=Math.min(799,x+radius);i++){
-        const at=(j*800+i)*2
+    for(let j=Math.max(0,Math.floor(y)-radius);j<=Math.min(mapHeight-1,y+radius);j++){
+      for(let i=Math.max(0,Math.floor(x)-radius);i<=Math.min(mapWidth-1,x+radius);i++){
+        const at=(j*mapWidth+i)*2
         const d2=(i-x)**2+(j-y)**2
         const glow=Math.min(255,85+15*width)*Math.exp(-d2/(2*width**2))
         if(glow>data[at]){
@@ -25,7 +25,7 @@ function lampMap(){
       }
     }
   }
-  const tex=new T.DataTexture(data,800,800,T.RGFormat)
+  const tex=new T.DataTexture(data,mapWidth,mapHeight,T.RGFormat)
   tex.magFilter=tex.minFilter=T.LinearFilter
   tex.needsUpdate=true
   return tex
@@ -120,7 +120,7 @@ const skyline=`
    float d=60.;
    for(int i=0;i<30;i++){
      vec2 q=p+sunDir.xz*d;
-     float hill=texture2D(relief,(vec2(q.x,-q.y)+vec2(40050.,45150.))/80100.).r*3570.-198.;
+     float hill=texture2D(relief,${mapUV('vec2(q.x,-q.y)',true)}).r*3570.-198.;
      shade=max(shade,hill-d*sunDir.y);
      d=d*1.135+50.;
    }
@@ -306,7 +306,7 @@ const march=`
              +beam*(.012+.06*glow+.16*direct)*sunlit;
       }
       if(occupancy>0.){
-        vec2 city=texture2D(lamps,(p.xz*vec2(1.,-1.)+vec2(40000.,45100.))/80000.).rg;
+        vec2 city=texture2D(lamps,${mapUV('vec2(p.x,-p.z)')}).rg;
         float rise=abs(p.y-city.g*2040.);
         light+=vec3(.052,.022,.007)*city.r*occupancy*exp(-rise/180.);
       }

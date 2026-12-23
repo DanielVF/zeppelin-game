@@ -7,7 +7,7 @@ const argegno={
   quays:[
     {left:-210,right:-146,front:20,back:57,height:4},
     {left:-146,right:-82,front:8,back:55,height:4,opening:[-111,35]},
-    {left:-82,right:-58,front:62,back:73,height:4,opening:[-70,18]},
+    {left:-82,right:-58,front:62,back:73,height:4,gap:[-82,-58],bridge:false},
     {left:-58,right:34,front:-4,back:42,height:4,opening:[-12,33]},
     {left:34,right:143,front:11,back:45,height:4,opening:[72,30]}
   ],

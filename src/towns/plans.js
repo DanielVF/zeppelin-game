@@ -15,6 +15,7 @@ import centralEstates from './estates-central.js'
 import eastEstates from './estates-east.js'
 import bellagioEstates from './estates-bellagio.js'
 import westEstates from './estates-west.js'
+import {makeRoom} from './riverside.js'
 
 export function worldPoint(plan,x,z){
   const c=Math.cos(plan.angle??0),s=Math.sin(plan.angle??0)
@@ -35,7 +36,7 @@ export const estates=Object.values(estateGroups).flat().map(plan=>({
 const groups={como:[como],resorts,west,east,tremezzo,inland,north,lario,lecco,
   'south-como':southComo,erba,brianza,...estateGroups}
 export const planSources=new Map(Object.entries(groups).flatMap(([file,group])=>group.map(p=>[p.name,file])))
-const registered=Object.values(groups).flat()
+const registered=Object.values(groups).flat().map(p=>makeRoom(p,worldPoint))
 export const plans=new Map(registered.map(p=>[p.name,p]))
 if(plans.size!==registered.length)throw Error('Duplicate town plan')
 
@@ -77,7 +78,11 @@ export function quayAt(east,north){
     const {x,z}=localPoint(plan,east,north)
     if(z<plan.waterFront)continue
     for(const q of plan.quays){
-      if(x>=q.left&&x<q.right&&z<=q.back)return {q,x,z}
+      if(x>=q.left&&x<q.right&&z<=q.back){
+        // Behind the quay face a river mouth stays open ground.
+        if(q.gap&&x>q.gap[0]&&x<q.gap[1]&&z>=q.front)return
+        return {q,x,z}
+      }
     }
   }
 }

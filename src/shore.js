@@ -2,6 +2,18 @@ import {detailRadius,detailStep,nessoBank} from './nesso.js'
 import {nearbyRail,railTile} from './railways.js'
 import {waterLevel,terrainHeight,noise} from './terrain.js'
 import {quayAt,townAt} from './towns/plans.js'
+import {riverAt} from './rivers.js'
+
+// Longest edge allowed around a river, from the bank outwards. Undefined
+// where the regional mesh is enough. Depends on the midpoint and length only,
+// so neighbouring triangles and tiles split the same edges.
+function riverStep(x,n,length){
+  const r=riverAt(x,n)
+  if(!r)return
+  // Half the length guarantees that an edge splits whenever its halves would.
+  const d=Math.abs(r.distance)-length*.5
+  return d<9?13:d<26?26:undefined
+}
 
 // Signed distance to the bank in metres, positive inland. Include enough
 // neighbours for both the 150 m shallows and the smoothing kernel so adjacent
@@ -108,14 +120,17 @@ export function landscapeTile(west,south){
   const detailed=detailRadius(west+1000,south+1000)<1400
   const samples=new Map()
   function triangle(a,b,c){
-    if(!detailed)return clip(a,b,c)
     let longest=0,split
+    if(Math.abs((b.x-a.x)*(c.z-a.z)-(c.x-a.x)*(b.z-a.z))<2)return clip(a,b,c)
     for(const [u,v,w] of [[a,b,c],[b,c,a],[c,a,b]]){
       const x=(u.x+v.x)/2,z=(u.z+v.z)/2
-      const r=detailRadius(x,-z)
-      if(r>=330)continue
       const len=Math.hypot(u.x-v.x,u.z-v.z)
-      if(len<=longest||len<=detailStep(x,-z,r))continue
+      if(len<=longest)continue
+      const r=detailed?detailRadius(x,-z):Infinity
+      // Open water needs no channel. Only its shore can meet a river. Leave
+      // an edge whole if its midpoint already lies exactly on that shore.
+      const step=r<330?detailStep(x,-z,r):u.k<0&&v.k<0||Math.abs(u.d+v.d)<1e-6?0:riverStep(x,-z,len)
+      if(!step||len<=step)continue
       longest=len
       split={u,v,w,x,z}
     }
@@ -124,7 +139,7 @@ export function landscapeTile(west,south){
     let mid=samples.get(key)
     if(!mid){
       const d=nessoBank(x,-z)??(u.d+v.d)/2
-      const h=d<=0?0:terrainHeight(x,-z)
+      const h=d<=0?(u.k<0?u.h:v.k<0?v.h:0):terrainHeight(x,-z)
       const town=townAt(x,-z),s=town&&h<(town.streetHeight??Infinity)?1:0
       mid={x,z,d,h,s,k:d<=0?-1:vertex(x,h,z,d,s)}
       samples.set(key,mid)

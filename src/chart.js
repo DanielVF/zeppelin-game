@@ -1,6 +1,8 @@
+import {cityLimit} from './milan.js'
 import {conditions} from './conditions.js'
 import {estates} from './towns/plans.js'
 import {railways} from './railways.js'
+import {lines,banks} from './rivers.js'
 import {station,instruments} from './instruments.js'
 import { destination, dock, mandello, varenna, departure, home, havens, sights, landmarks, lakes, terrainHeight, region } from './terrain.js';
 
@@ -23,21 +25,42 @@ function drawRailways(){
   }).join('')
 }
 
+// Ink the rivers wide enough to matter for navigation: thin for streams,
+// thicker for rivers. The widest show their mapped banks and islands.
+function drawRivers(){
+  const classes=[[5,.3],[9,.5],[1e9,.8]],paths=['','','']
+  for(const {canal,points} of lines){
+    const half=points.reduce((s,p)=>s+p.half,0)/points.length
+    if(half<(canal?3.5:3))continue
+    let path='',last
+    points.forEach((p,i)=>{
+      if(last&&i<points.length-1&&Math.hypot(p.x-last.x,p.n-last.n)<90)return
+      path+=(last?'L':'M')+coordinate(p.x,p.n)
+      last=p
+    })
+    paths[classes.findIndex(([limit])=>half<limit)]+=path
+  }
+  const wide=banks.map(({points})=>'M'+points.filter((_,i)=>i%3===0).map(p=>coordinate(p.x,p.n)).join('L')+'Z').join('')
+  return `<g class="chart-rivers" fill="none" stroke="#5f9298" stroke-linejoin="round" stroke-linecap="round">
+    ${paths.map((d,i)=>`<path d="${d}" stroke-width="${classes[i][1]}"/>`).join('')}
+    <path fill-rule="evenodd" d="${wide}" fill="#8ab8bc" stroke-width=".3"/></g>`
+}
+
 function drawLake() {
   return lakes.flat().map(ring=>'M'+ring.map(p=>coordinate(...p)).join('L')+'Z').join('')
 }
 
 function drawContours() {
   const spacing = 400;
-  const cols = 200;
-  const rows = 200;
+  const cols = (region.east-region.west)/spacing;
+  const rows = (region.north-region.south)/spacing;
   const east = region.west;
   const north = region.south;
   const samples = Array.from({ length: rows + 1 }, (_, y) =>
     Array.from({ length: cols + 1 }, (_, x) => terrainHeight(east + x * spacing, north + y * spacing))
   );
   const paths = [];
-  for (const level of [120, 400, 750, 1150, 1550, 2000, 2500]) {
+  for (const level of [-100, -50, 120, 400, 750, 1150, 1550, 2000, 2500]) {
     const segments = [];
     for (let y = 0; y < rows; y++) {
       for (let x = 0; x < cols; x++) {
@@ -71,8 +94,10 @@ function drawEstates() {
   ).join('');
 }
 
+// Reference only. Milan has no sightable scenery yet.
+const chartSites=[...landmarks,{name:'Milano',east:-2054,north:-53446}]
 function drawLandmarks() {
-  return landmarks.map(({name,east,north}) =>
+  return chartSites.map(({name,east,north}) =>
     `<g transform="translate(${coordinate(east,north)})">
       <title>${name}</title><circle r="1.6" fill="#4b5144"/>
       <text>${name}</text>
@@ -92,7 +117,7 @@ function layoutSites(layer, estateLayer, zoom) {
     x: east * scale, y: -north * scale,
     width: measure.measureText(name).width * size / 100,
   }));
-  const towns = labels(landmarks, layer, size);
+  const towns = labels(chartSites, layer, size);
   const small = labels(estates, estateLayer, size * .8);
   estateLayer.setAttribute('font-size', size * .8);
   const close = zoom >= 3;
@@ -165,12 +190,17 @@ export function initChart(element, send, view) {
       <g class="chart-world">
         <rect x="-1000" y="-1000" width="2420" height="2358" fill="url(#chart-grid)" />
 
+        ${drawRivers()}
         <path fill-rule="evenodd" d="${lake}" fill="#8ab8bc" stroke="#315d66" stroke-width=".85"/>
         <path fill-rule="evenodd" d="${lake}" fill="url(#water-lines)"/>
 
         <g fill="none" stroke="#ac9061" stroke-width=".38">${drawContours()}</g>
         ${drawRailways()}
+        <rect transform="translate(${coordinate(region.west,region.north)})"
+          width="${(region.east-region.west)*scale}" height="${(region.north-region.south)*scale}"
+          fill="none" stroke="#8e5841" stroke-dasharray="6 2"><title>Flight limit</title></rect>
         <g class="chart-bearings" fill="none" stroke="#a25135" stroke-width="1.2" stroke-dasharray="5 3"></g>
+        <path d="M${cityLimit.map(p=>coordinate(...p)).join('L')}Z" fill="none" stroke="#8e5841" stroke-width=".85" stroke-dasharray="3 2"><title>Milano · survey limit</title></path>
         <g class="towns" font-family="Barlow Condensed, sans-serif" font-weight="600" text-anchor="middle"
            fill="#304140" paint-order="stroke" stroke="#eee2c1" stroke-width="1.6" stroke-linejoin="round">
           ${drawLandmarks()}
@@ -231,7 +261,7 @@ export function initChart(element, send, view) {
   let target=dock;
   const origin = get('.departure');
   const offset = { x: 0, y: 0 };
-  let zoom=1,mission
+  let zoom=1,mission,southernStart
   const towns = get('.towns'), estateLayer = get('.estates');
   layoutSites(towns, estateLayer, zoom);
   document.fonts.ready.then(() => layoutSites(towns, estateLayer, zoom));
@@ -283,9 +313,13 @@ export function initChart(element, send, view) {
   new ResizeObserver(fit).observe(map)
   function resize(change,center={x:w/2,y:h/2}){
     const race=mission===3
-    const next=change===0?(race?1:.55):Math.max(.35,Math.min(4,zoom*1.5**change))
+    const next=change===0?(race||southernStart?1:.55):Math.max(.35,Math.min(4,zoom*1.5**change))
     offset.x=change===0?(race?150:w*(1-next)/2):center.x-(center.x-offset.x)*next/zoom
     offset.y=change===0?(race?-185:130):center.y-(center.y-offset.y)*next/zoom
+    if(change===0&&southernStart){
+      offset.x=w/2-(w/2+southernStart.east*scale)*next
+      offset.y=h/2-(11+(mapNorth-southernStart.north)*scale)*next
+    }
     zoom=next
     layoutSites(towns, estateLayer, zoom);
     fit()
@@ -298,8 +332,8 @@ export function initChart(element, send, view) {
   let drag;
 
   function pan(x, y) {
-    offset.x = Math.max(w/2-690*zoom,Math.min(w/2+270*zoom,offset.x+x));
-    offset.y = Math.max(h/2-664*zoom,Math.min(h/2+296*zoom,offset.y+y));
+    offset.x = Math.max(w/2-(w/2+region.east*scale)*zoom,Math.min(w/2-(w/2+region.west*scale)*zoom,offset.x+x));
+    offset.y = Math.max(h/2-(11+(mapNorth-region.south)*scale)*zoom,Math.min(h/2-(11+(mapNorth-region.north)*scale)*zoom,offset.y+y));
     world.setAttribute('transform', 'translate(' + offset.x + ' ' + offset.y + ') scale('+zoom+')');
   }
 
@@ -465,10 +499,13 @@ export function initChart(element, send, view) {
   clear.addEventListener('click', () => send({ type: 'clear', value: 0 }));
 
   function update(state, canControl) {
-    if(mission!==state.mission){
-      const refit=mission===3||state.mission===3
+    const south=state.mission===0&&state.spawn.north< -20000?state.spawn:undefined
+    const moved=south?.east!==southernStart?.east||south?.north!==southernStart?.north
+    if(mission!==state.mission||moved){
+      southernStart=south
+      const refit=moved||mission===3||state.mission===3
       mission=state.mission
-      get('[data-zoom="0"]').textContent=mission===3?'Fit race':'Fit lake'
+      get('[data-zoom="0"]').textContent=mission===3?'Fit race':southernStart?'Fit start':'Fit lake'
       if(refit)resize(0)
     }
     const local = conditions(state.worldTime)

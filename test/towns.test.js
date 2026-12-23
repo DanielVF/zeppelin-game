@@ -13,7 +13,10 @@ test('plans use chart names and quay faces line up with the physical shoreline',
   for(const plan of plans.values()){
     assert.ok(sights.some(l=>l.name===plan.name),plan.name)
     for(const q of plan.quays??[]){
-      const x=(q.left+q.right)/2
+      const middle=(q.left+q.right)/2
+      // A river mouth may leave no masonry at all. Otherwise test beside it.
+      const x=q.gap&&middle>q.gap[0]&&middle<q.gap[1]?(q.left+q.gap[0])/2:middle
+      if(q.gap&&q.gap[0]-q.left<1&&q.right-q.gap[1]<1)continue
       const land=worldPoint(plan,x,q.front+.1),water=worldPoint(plan,x,q.front-.1)
       assert.equal(waterLevel(water.east,water.north),0)
       assert.equal(waterLevel(land.east,land.north),null)

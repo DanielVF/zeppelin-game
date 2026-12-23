@@ -1,3 +1,4 @@
+import {milanStarts} from './milan.js'
 import {cabAltitude} from './cab.js'
 import {landmarks,home,region} from './terrain.js'
 import {conditions,periods,preset,seasonForDate,seasons} from './conditions.js'
@@ -6,7 +7,7 @@ import {minimumAltitude,validPreset} from './sandbox.js'
 
 const storageKey='lario.sandbox.v1'
 const places=[{name:'Argegno · over water',east:home[0],north:home[1]},
- ...landmarks.slice().sort((a,b)=>a.name.localeCompare(b.name))]
+ ...milanStarts, ...landmarks.slice().sort((a,b)=>a.name.localeCompare(b.name))]
 const fields=[
  ['east','East · m',region.west,region.east],['north','North · m',region.south,region.north],
  ['alt','Altitude · m',20,3000],['heading','Heading · °',0,359],['speed','Speed · km/h',0,120]
@@ -31,7 +32,7 @@ export function sandboxPanel(state,modal,launch,briefing,editWeather){
  <label>Local time<input id="wallTime" type="time" required></label>
  </fieldset>
  <fieldset class="flightGrid">
- <legend>Starting position &amp; speed</legend>
+ <legend>Starting position &amp; speed · <a href="./milan.html" target="_blank" rel="noopener">Milan survey ↗</a></legend>
  <label>Jump to<select id="place"><option value="">Coordinates</option></select></label>
  ${fields.map(([id,title,min,max])=>`<label>${title}<input name="${id}" type="number" required min="${min}" max="${max}"></label>`).join('')}
  <p id="clearance"></p>
@@ -97,6 +98,10 @@ export function sandboxPanel(state,modal,launch,briefing,editWeather){
    const p=locations[place.value]
    input('east').value=p.east
    input('north').value=p.north
+   if(p.heading!=null){
+     input('heading').value=p.heading
+     input('alt').value=p.alt
+   }
    clearance(true)
  }
  form.oninput=e=>{

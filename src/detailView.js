@@ -17,7 +17,7 @@ export function detailView(camera,binoculars=false){
     woodedTile(x,n,distance){
       if(distance<3700)return true
       if(!binoculars&&distance>=3700*zoom)return false
-      box.min.set(x-1020,-30,-n-1020)
+      box.min.set(x-1020,-200,-n-1020)
       box.max.set(x+1020,1500,-n+1020)
       return frustum.intersectsBox(box)
     }

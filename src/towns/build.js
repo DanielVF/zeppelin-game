@@ -158,7 +158,23 @@ export function buildTown(plan,details={},record,crowd=plan.crowd){
     for(const i of [-1,0,1])b.part(crown,marble,[x+i*1.8,y+7.6-Math.abs(i),z],[.73,1,.73],upright)
   }
   // Continuous masonry embankment, with broad steps between the steamer piers.
-  function quay({left,right,front,back,height:y,opening}){
+  function quay({left,right,front,back,height:y,opening,gap,bridge=true}){
+    if(gap){
+      const [a,c]=gap
+      if(a-left>3)quay({left,right:a,front,back,height:y,opening})
+      if(right-c>3)quay({left:c,right,front,back,height:y,opening})
+      if(!bridge)return
+      // A shallow masonry arch carries the promenade over the river mouth.
+      const middle=(a+c)/2,span=c-a+2,z=front+9
+      slab('#dbc5a3',middle,y-.9,z,span,.95,18)
+      const strips=Math.ceil(span/2)
+      for(let i=0;i<strips;i++){
+        const u=(i+.5)/strips*2-1,low=(y-1.4)*Math.sqrt(1-u*u)
+        for(const s of [front+.5,front+17.5])slab('#b99a79',middle+u*span/2,low,s,span/strips+.02,y-.9-low,1)
+      }
+      for(const s of [front+.4,front+17.6])slab(stone,middle,y+.05,s,span,.95,.6)
+      return
+    }
     const x=(left+right)/2,w=right-left
     slab('#a29480',x,-6,(front+back)/2,w,y+6,back-front)
     slab('#dbc5a3',x,y-.55,(front+back)/2,w+.2,.6,back-front+.3)

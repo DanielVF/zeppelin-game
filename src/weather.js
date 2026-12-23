@@ -3,7 +3,7 @@ import alpine from './weatherScenes/alpine.js'
 import golden from './weatherScenes/golden.js'
 // All positions and heights use the flight chart's metre grid. Weather time
 // counts seconds since departure, independent of the host's wall clock.
-import {noise,terrainHeight} from './terrain.js'
+import {noise,terrainHeight,waterLevel,region} from './terrain.js'
 import {conditions} from './conditions.js'
 import {windAt} from './wind.js'
 
@@ -16,9 +16,9 @@ export const environment={
  inversion:[30,4000,10,2400]
 }
 export const parameters={
- base:[0,4500,5,320],top:[10,5000,5,550],coverage:[0,1,.01,.84],visibility:[40,5000,10,180],
+ base:[-200,4500,5,320],top:[10,5000,5,550],coverage:[0,1,.01,.84],visibility:[40,5000,10,180],
  scale:[120,5000,20,1200],softness:[10,600,10,130],variation:[0,500,5,45],detail:[0,1,.05,.65],
- wind:[0,2,.05,1],east:[-40000,40000,50,0],north:[-45100,34900,50,0],radius:[0,40000,50,0],
+ wind:[0,2,.05,1],east:[region.west,region.east,50,0],north:[region.south,region.north,50,0],radius:[0,40000,50,0],
  growth:[0,2,.05,1],decay:[0,2,.05,1],rain:[0,1,.05,0]
 }
 const defaults=ranges=>Object.fromEntries(Object.entries(ranges).map(([k,r])=>[k,r[3]]))
@@ -117,7 +117,7 @@ export function weatherAt(s){
   const wind=windAt(raw.east,raw.north,(raw.base+raw.top)/2,0,s.mission,steering)
   const windEast=wind.east*l.wind,windNorth=wind.north*l.wind
   return {...l,air,w,time:s.time,windEast,windNorth,seed:w.seed+17*i,
-    low:Math.max(0,l.base-.3*l.variation),high:l.top+l.variation}
+    low:Math.max(Math.min(0,l.base),l.base-.3*l.variation),high:l.top+l.variation}
  }).sort((a,b)=>a.low-b.low)
 }
 
@@ -132,7 +132,7 @@ export function column(l,e,n){
  const edge=Math.min(.25,l.softness/scale+.045)
  const cover=smooth(.5+(mass-1-edge+(1+2*edge)*l.coverage)/(2*edge))
  let density=region*clamp(cover*l.growth*Math.exp(.6*(1-l.decay)))
- let base=Math.min(l.top-5,Math.max(0,l.base+variation*.3*(roll*2-1)))
+ let base=Math.min(l.top-5,Math.max(l.low,l.base+variation*.3*(roll*2-1)))
  let top=l.top+variation*(mass*1.2+roll*.5+fine*.3-1)
  top=Math.max(base+5,top)
  // Wet, sheltered hollows retain a pool. The supply end stays tied to
@@ -141,7 +141,7 @@ export function column(l,e,n){
   const {w,air}=l
   const ground=terrainHeight(e,n)
   if(ground>=l.high)return null
-  const water=ground<=0
+  const water=waterLevel(e,n)!==null
   const speed=Math.hypot(u,v)
   const along=(x*u+y*v)/Math.max(.01,speed)
   const across=(y*u-x*v)/Math.max(.01,speed)

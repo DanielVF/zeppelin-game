@@ -1,6 +1,6 @@
 import {lakeFlow} from './breeze.js'
 import {ridgeFlow} from './ridge.js'
-import {terrainHeight,noise} from './terrain.js'
+import {terrainHeight,noise,waterLevel} from './terrain.js'
 const {sin,cos,atan2,hypot,abs,PI,min,max,exp,floor}=Math
 export const wrapAngle=a=>atan2(sin(a),cos(a))
 const clamp=(x,a,b)=>max(a,min(b,x))
@@ -34,7 +34,7 @@ function source(i,j,air){
   const e=600*(i+.1+.8*noise(i,j)),n=600*(j+.1+.8*noise(i+13,j-37))
   const base=terrainHeight(e,n)
   let p=null
-  if(base>0){
+  if(waterLevel(e,n)===null){
     const dx=(ground(e+100,n)-ground(e-100,n))/200
     const dy=(ground(e,n+100)-ground(e,n-100))/200
     const {east,south,elevation}=air??{east:1,south:.3,elevation:.62}
@@ -105,7 +105,7 @@ export function thermalAt(e,n,height,t,mission,air){
   let up=0,de=0,dn=0
   // The tilt is bounded to 255 m. With a 345 m outer radius, only the
   // surrounding eight cells and the current cell can contribute.
-  if(height<=0||air?.heat===0)return {east:0,north:0,up:0}
+  if((height<=0&&height<=terrainHeight(e,n))||air?.heat===0)return {east:0,north:0,up:0}
   const x=floor(e/600),y=floor(n/600)
   for(let i=x-1;i<=x+1;i++)for(let j=y-1;j<=y+1;j++){
     const p=source(i,j,air)

@@ -23,6 +23,7 @@ import bellagioEstates from './towns/estates-bellagio-details.js'
 import westEstates from './towns/estates-west-details.js'
 import {windAt,sailStep} from './wind.js'
 import * as T from 'three'
+import {inRiver} from './rivers.js'
 import { terrainHeight, waterLevel, mandello, varenna, sights, dock, havens, destination } from './terrain.js'
 
 const ink = '#283338', brass = '#dd9c54', ivory = '#ffefcd', red = '#bd3728', steel = '#4a6062'
@@ -280,7 +281,7 @@ function village(site,index,rand,record){
       if(i*i+row*row>(count+.4)**2||rand()<.13)continue
       const z=-north+i*26+rand()*4
       const x=site.east+row*25+rand()*4
-      if(waterLevel(x,-z)!==null)continue
+      if(waterLevel(x,-z)!==null||inRiver(x,-z,13))continue
       if(Math.abs(z+plazaN)<37 && Math.abs(x-plazaX)<44)continue
       const start=b.p.length
       const base=terrainHeight(x,-z)
