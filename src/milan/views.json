@@ -1,0 +1,38 @@
+{
+ "note":"Photographs: eye and look point in project metres east and north, eye height above the pavement, vertical field in degrees and lens shift. Presets: name, focus east, focus north, height, downward angle, bearing.",
+ "photos":{
+  "M01":{"name":"M01 · Piazza del Duomo photochrom","eye":[-2293.5,-53471.1,10.1],"toward":[-2197.7,-53442.5],"fov":43.0,"shift":0.027,"aspect":1.3636363636363635},
+  "M02":{"name":"M02 · Via Mercanti","eye":[-2268.1,-53408.6,2.7],"toward":[-2343.7,-53343.1],"fov":32.3,"shift":0.665,"aspect":1.263157894736842},
+  "M03":{"name":"M03 · cathedral frontage","eye":[-2208.8,-53399.8,1.6],"toward":[-2123.4,-53451.9],"fov":19.1,"shift":-0.227,"aspect":1.3574660633484164}
+ },
+ "presets":{
+  "heart":["District A01 · Duomo and Mercanti",-2200,-53380,520,38,20],
+  "castello":["District A02 · Castello and Sempione",-3040,-52600,560,35,315],
+  "brera":["District A03 · Brera and San Marco",-2260,-52480,520,38,15],
+  "ambrogio":["District A09 · Sant’Ambrogio and San Lorenzo",-3000,-53720,560,38,200],
+  "plan-heart":["District A01 · plan",-2150,-53420,1250,90,0],
+  "plan-castello":["District A02 · plan",-3040,-52450,1400,90,0],
+  "plan-brera":["District A03 · plan",-2230,-52430,1350,90,0],
+  "plan-ambrogio":["District A09 · plan",-3000,-53730,1450,90,0],
+  "seam-heart-brera":["Seam · Scala to Brera",-2200,-52925,260,42,0],
+  "seam-castello-brera":["Seam · Castello to Brera",-2640,-52400,300,42,90],
+  "seam-heart-castello":["Seam · Via Dante",-2690,-53020,260,42,315],
+  "seam-castello-ambrogio":["Seam · Castello to Sant’Ambrogio",-3040,-53088,280,42,180],
+  "seam-heart-ambrogio":["Seam · Cordusio to Sant’Ambrogio",-2580,-53620,300,42,240],
+  "seam-brera-venezia":["Seam · Brera to Porta Venezia",-1800,-52500,280,42,80],
+  "seam-heart-duomo":["Seam · Duomo trial edge",-2215,-53415,420,50,200],
+  "senato":["District A04 · Senato and San Babila",-1480,-52880,520,38,20],
+  "monforte":["District A14 · Monforte and Vittoria",-1080,-53380,560,38,20],
+  "ospedale":["District A13 · Ospedale Maggiore",-1780,-53900,560,38,20],
+  "magenta":["District A08 · Magenta and San Vittore",-3850,-53560,600,38,20],
+  "plan-senato":["District A04 · plan",-1150,-52650,1700,90,0],
+  "plan-monforte":["District A14 · plan",-940,-53650,1500,90,0],
+  "plan-ospedale":["District A13 · plan",-1600,-53820,1700,90,0],
+  "plan-magenta":["District A08 · plan",-4050,-53580,1600,90,0],
+  "canal-senato":["Canal · Via Senato",-1600,-52750,200,35,140],
+  "canal-damiano":["Canal · San Damiano",-1375,-53230,200,35,190],
+  "canal-ospedale":["Canal · behind the Ospedale",-1720,-53880,200,35,215],
+  "canal-sofia":["Canal · Santa Sofia",-2150,-54250,200,35,250],
+  "seam-brera-north":["Seam · Brera to the northern works",-2060,-51790,320,40,45]
+ }
+}

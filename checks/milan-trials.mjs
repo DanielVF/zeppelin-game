@@ -1,4 +1,4 @@
-// Trial views and measurements. VIEWS selects a subset so runs stay short.
+// City views and measurements. VIEWS selects a subset so runs stay short.
 import {chromium} from 'playwright'
 import assert from 'node:assert/strict'
 const views=(process.env.VIEWS||'M01,M02,trial-venezia,approach,all-trials').split(',')
@@ -11,10 +11,18 @@ try{
  page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
  const off=process.env.OFF??'overlay,controls'
  await page.goto(new URL(`milan.html?view=${views[0]}&off=${off}&${process.env.QUERY||''}`,process.env.URL||'http://localhost:9341/').href)
- await page.waitForFunction(()=>document.querySelector('canvas').dataset.scenery==='ready')
+ // A shader or module failure should surface at once, not as a timeout.
+ const ready=async()=>{
+  const failed=setInterval(()=>errors.length&&page.close().catch(()=>{}),1000)
+  try{await page.waitForFunction(()=>document.querySelector('canvas').dataset.scenery==='ready')}
+  catch(error){throw errors.length?Error('Page failed: '+errors.join('\n')):error}
+  finally{clearInterval(failed)}
+ }
+ await ready()
  const next=act=>page.evaluate(()=>+document.querySelector('canvas').dataset.frame).then(async f=>{
   await act()
   await page.waitForFunction(f=>+document.querySelector('canvas').dataset.frame>f,f)
+  await ready()
  })
  for(const view of views){
   if(await page.locator('#view').inputValue()!==view)await next(()=>page.selectOption('#view',view))

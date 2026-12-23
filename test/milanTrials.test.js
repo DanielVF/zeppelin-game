@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs'
 import {Scene,Vector3} from 'three'
 import {elevation} from '../src/elevation.js'
 import {terrainHeight} from '../src/terrain.js'
+import {streetHeight} from '../src/milanGrade.js'
 import {inMilan} from '../src/milan.js'
 import {createSmoke,plumeShare} from '../src/smoke.js'
 import source from '../data/milan/trials.json' with {type:'json'}
@@ -25,14 +26,16 @@ test('trial features have sources, one owner and stay inside milan-v1',()=>{
     for(const [e,n] of trees)assert.ok(inMilan(e,n))
   }
 })
-test('construction grades meet surveyed streets and return to the raw terrain',()=>{
+test('city grades meet surveyed streets and return to the raw terrain',()=>{
   for(const {benchmarks,slope,origin,asl} of grades.pads)for(const [e,n,h] of benchmarks){
     assert.ok(Math.abs(terrainHeight(e,n)+198-h)<1.4,`${e} ${n}`)
     // Exact plane under every building, with no terrain breaking the paving.
     const plane=asl-198+(e-origin[0])*slope[0]+(n-origin[1])*slope[1]
     assert.ok(Math.abs(terrainHeight(e,n)-plane)<1e-6)
   }
-  for(const [e,n] of [[-3500,-53500],[-2050,-45100],[0,-50000]])assert.equal(terrainHeight(e,n),elevation(e,n)-198)
+  // Street level under the rest of the city comes from the bare-earth grid.
+  for(const [e,n] of [[-3500,-53500],[-2800,-54000],[-2300,-52300]])assert.ok(Math.abs(streetHeight(e,n)+198-119.5)<3.5,`${e} ${n}`)
+  for(const [e,n] of [[-6000,-53500],[-2050,-45100],[800,-50000]])assert.equal(terrainHeight(e,n),elevation(e,n)-198)
 })
 test('works smoke comes from the reviewed stacks and the plume handover never leaves a gap',()=>{
   const stacks=source.features.filter(f=>f.properties.kind==='stack')

@@ -9,6 +9,8 @@ import {terrainHeight,region} from './terrain.js'
 import {windAt} from './wind.js'
 import {atlas,controls,districts,layers} from './milanAtlas.js'
 import {milanStarts} from './milan.js'
+import views from './milan/views.json'
+import {loadRange} from './milan/stream.js'
 
 const get=id=>document.getElementById(id)
 const canvas=document.querySelector('canvas'),view=get('view'),info=get('info')
@@ -31,14 +33,10 @@ Object.assign(presets,{
   'all-trials':['All three trials',-1750,-52350,1450,38,185],
   approach:['North approach · smoke',-1520,-51330,300,17,190],
   far:['North approach · distant plume',-1520,-51330,760,13,190]
-})
+},views.presets)
 // Solved from fixed points in each photograph. Eye height is
 // in metres above the local pavement, with the vertical field and lens shift.
-const photos={
-  M01:{name:'M01 · Piazza del Duomo photochrom',eye:[-2293.5,-53471.1,10.1],toward:[-2197.7,-53442.5],fov:43.0,shift:0.027,aspect:960/704},
-  M02:{name:'M02 · Via Mercanti',eye:[-2268.1,-53408.6,2.7],toward:[-2343.7,-53343.1],fov:32.3,shift:0.665,aspect:960/760},
-  M03:{name:'M03 · cathedral frontage',eye:[-2208.8,-53399.8,1.6],toward:[-2123.4,-53451.9],fov:19.1,shift:-0.227,aspect:600/442}
-}
+const {photos}=views
 for(const [id,p] of Object.entries(photos))presets[id]=[p.name,p.toward[0],p.toward[1],60,20,0]
 for(const {id,properties:{name,focus}} of districts)presets[id]=[id+' · '+name,...focus,1450,90,0]
 for(const [key,[name]] of Object.entries(presets))view.add(new Option(name,key))
@@ -100,7 +98,7 @@ function profile(info,camera){
 
 const state={...start(0),worldTime:epoch,weather:{...scenario('clear'),haze:.22}}
 const rad=Math.PI/180
-let x,n,draw,queued=false
+let x,n,draw,queued=false,range=loadRange
 // The regional model gives Milan a light breeze that never reverses. These
 // uniform test winds affect survey smoke only.
 const testWinds={west:{east:6,north:0,up:0},east:{east:-6,north:0,up:0}}
@@ -147,10 +145,14 @@ function render(){
   map.paint(active,h>3000?1.35:h>900?.8:.45)
   draw??=createWorld(canvas,{preview:true,getOverlay:()=>map.uniforms,profile,smokeWind,onScenery(city,smoke){
     scenery=city
+    city.perFrame=city.budget=city.parallel=Infinity
+    // One slow frame for a whole batch of tiles.
+    city.onChange=()=>city.loading||refresh()
     get('wind').onchange=()=>smoke.reset()
     smoke.reset()
     refresh()
   }})
+  if(scenery)scenery.range=range
   scenery?.setVisible(get('scenery').checked)
   const begin=performance.now()
   if(photo){
@@ -161,16 +163,37 @@ function render(){
   gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4))
   if(gl.isContextLost()||gl.getError()!==gl.NO_ERROR)throw Error('Survey rendering failed')
   const ms=Math.round(performance.now()-begin)
-  info.textContent=`Focus  E ${x.toFixed(1)}  N ${n.toFixed(1)} · ${(ground+198).toFixed(1)} m ASL · ${ground.toFixed(1)} m lake\n${ms} ms · ${calls} calls · ${memory.geometries} geometries · ${memory.textures} textures`
+  info.textContent=`Focus  E ${x.toFixed(1)}  N ${n.toFixed(1)} · ${(ground+198).toFixed(1)} m ASL · ${ground.toFixed(1)} m lake\n${ms} ms · ${calls} calls · ${memory.geometries} geometries · ${memory.textures} textures${scenery?.pending?` · ${scenery.pending} tiles loading`:''}`
   const off=toggles.filter(el=>!el.checked).map(el=>el.id)
   const query=new URLSearchParams({view:view.value,x:x.toFixed(2),n:n.toFixed(2)})
   for(const id of ['height','angle','heading','opacity','hour'])query.set(id,get(id).value)
   if(get('wind').value)query.set('wind',get('wind').value)
   if(off.length)query.set('off',off.join(','))
   history.replaceState(null,'','?'+query)
-  canvas.dataset.scenery=scenery?'ready':'loading'
-  canvas.dataset.profile=JSON.stringify({ms,calls,triangles,...memory,trials:scenery?.trials.map(t=>({name:t.name,...t.stats}))})
+  canvas.dataset.scenery=scenery&&!scenery.pending?'ready':'loading'
+  if(scenery?.waiting)refresh()
+  canvas.dataset.profile=JSON.stringify({ms,calls,triangles,...memory,trials:scenery?.trials.map(t=>({name:t.name,...t.stats})),tiles:scenery?.tiles})
   canvas.dataset.frame=String(Number(canvas.dataset.frame||0)+1)
+}
+// One whole camera in metres and degrees, for scripts/milan-shots.mjs.
+// A named view supplies whatever is not given.
+globalThis.survey={
+  presets:()=>Object.fromEntries(Object.entries(presets).map(([k,[name,east,north,height,angle,heading]])=>
+    [k,{name,east,north,height,angle,heading,photo:k in photos}])),
+  show(v){
+    view.value=v.view??'overview'
+    preset()
+    x=v.east??x
+    n=v.north??n
+    if(v.height!=null)get('height').value=Math.log(v.height)
+    for(const id of ['angle','heading'])if(v[id]!=null)get(id).value=v[id]
+    get('hour').value=v.hour??10
+    get('wind').value=v.wind??''
+    get('opacity').value=v.opacity??.95
+    range=v.range??loadRange
+    for(const el of toggles)el.checked=!(v.off??[]).includes(el.id)
+    refresh()
+  }
 }
 document.querySelector('aside').oninput=e=>{
   if(e.target===view)preset()

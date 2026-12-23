@@ -1,4 +1,5 @@
 import encoded from './rivers-data.js'
+import {bounds} from './milan.js'
 
 // Rivers, streams and canals share one distance field. The terrain mesh, the
 // painted water, the woods and the chart all read the same banks.
@@ -135,7 +136,9 @@ export function riverGround(x,n,ground){
   if(d<=0)return level
   const rise=ground-level
   const width=Math.min(reach-4,Math.max(12,Math.abs(rise)*1.7))
-  const foot=level+Math.min(r.canal?1.2:.7,d*.3)
+  // City canals run close under level streets. Never raise the paving there.
+  const city=r.canal&&x>bounds.west&&x<bounds.east&&n>bounds.south&&n<bounds.north
+  const foot=level+Math.min(r.canal?1.2:.7,d*.3,city?Math.max(0,rise):Infinity)
   return foot+(ground-foot)*smooth((d-2)/width)
 }
 

@@ -1,3 +1,4 @@
+import {photographer} from './photographer.js'
 import {cabAltitude} from './cab.js'
 import {engineBound,axisNames} from './flightControls.js'
 import {gamepadControls} from './gamepad.js'
@@ -23,7 +24,7 @@ import {createElement,Clock3,Users,Pause,Play,Flag,X,ShipWheel,MoveVertical,Cog,
 const $=s=>document.querySelector(s)
 function icon(shape){return createElement(shape,{class:'lucide'}).outerHTML}
 document.querySelectorAll('i[data-icon]').forEach(i=>i.outerHTML=icon({Clock3,Users,Pause,Flag,X}[i.dataset.icon]))
-const names=['Observer','Captain','Helm','Altitude','Engineering','Navigation','Exterior']
+const names=['Observer','Captain','Helm','Altitude','Engineering','Navigation','Exterior','Camera']
 const canvas=$('#sky'),dialog=$('dialog'),controls=$('#controls')
 const walking=new Set()
 const entrance={bridgeX:0,bridgeZ:4.02,yaw:0,pitch:-5,zoom:1}
@@ -43,6 +44,7 @@ function send(c){
 const act=(type,value=0)=>send({type,value})
 const mountGamepad=gamepadControls(()=>state,me,send)
 const bridge=captainPanel(view,act)
+const photo=photographer(view,canvas,()=>setGlass(false))
 function saveFlight(){
  if(!state||mode==='guest')return
  const hash=checkpoint(state,view)
@@ -114,11 +116,12 @@ function render(t){
   }
   s.heading=prev.heading+a*((state.heading-prev.heading+540)%360-180)
   if(view.station===1&&!view.sky){
-   walkBridge(view,walking,seconds)
+   walkBridge(view,walking,seconds,view.rig)
    if(view.binoculars)bridge.sight(s.heading+view.yaw)
   }
+  if(view.station===7)photo.move(walking,seconds)
   if(view.side)chart.sight(s.heading)
-  if(canvas.clientWidth&&(view.station!==5||view.side)){
+  if(!photo.reviewing&&canvas.clientWidth&&(view.station!==5||view.side)){
    if(!draw){
      try { draw=createWorld(canvas,{getOverlay,placeGlasses:bridge.place,bindPicker:pick=>pickStation=pick}) }
      catch(error){
@@ -130,6 +133,7 @@ function render(t){
    }
    if(meter.active)meter.frame(draw,s,view)
    else draw(s,view)
+   if(view.exposing)photo.capture()
   }else if(meter.active)meter.frame()
  }
  requestAnimationFrame(render)
@@ -138,8 +142,16 @@ const pad=(n,w=2)=>String(Math.floor(n)).padStart(w,'0')
 const deg=x=>pad(Math.round(x)%360,3)+'°'
 const escape=t=>String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 function text(sel,v){const el=$(sel);if(el&&el.textContent!==String(v))el.textContent=v}
-function resetView(){walking.clear();chart.leave();bridge.reset();view.sky=false;Object.assign(view,view.station===1?entrance:{bridgeX:0,bridgeZ:0,yaw:0,pitch:0,zoom:1})}
+function resetView(){photo.escape();walking.clear();chart.leave();bridge.reset();view.sky=false;Object.assign(view,view.station===1?entrance:{bridgeX:0,bridgeZ:0,yaw:0,pitch:0,zoom:1})}
+function setGlass(active){
+ walking.clear()
+ gesture=null
+ canvas.style.cursor='';canvas.title=''
+ view.glass=active
+ photo.show(active)
+}
 function select(k){
+ if(view.glass)setGlass(false)
  if(view.station===5&&k===1)returnPose={...returnPose,yaw:stationExits[5].yaw}
  if(view.station===1&&!view.sky){
    const {bridgeX,bridgeZ,yaw,pitch,zoom}=view
@@ -159,7 +171,7 @@ function leaveStation(){
  select(1)
 }
 $('#disconnect').onclick=leaveStation
-$('nav').innerHTML=[Shield,ShipWheel,MoveVertical,Cog,Map,Camera].map((sym,i)=>`<button>${icon(sym)}${names[i+1]}<kbd>${i+1}</kbd></button>`).join('')
+$('nav').innerHTML=[Shield,ShipWheel,MoveVertical,Cog,Map,Eye,Camera].map((sym,i)=>`<button>${icon(sym)}${names[i+1]}<kbd>${i+1}</kbd></button>`).join('')
 document.querySelectorAll('nav button').forEach((b,i)=>b.onclick=()=>select(i+1))
 $('#stats').innerHTML=[['Airspeed','km/h',Gauge],['Altitude','m',Mountain],['Heading','',Navigation],['Fuel','%',Fuel]].map(([label,unit,sym],i)=>`<div class="stat"><small>${icon(sym)}${label}</small><b id="s${i}"></b><em>${unit}</em></div>`).join('')
 $('#compass').innerHTML=`<svg viewBox="0 0 144 144"><circle cx="72" cy="72" r="68" fill="#10212dda" stroke="#fff3ce" stroke-width="1.5"/><circle cx="72" cy="72" r="64" fill="none" stroke="#edc37b" stroke-width=".8"/>
@@ -168,7 +180,9 @@ ${[...'NESW'].map((d,i)=>`<text x="72" y="36" transform="rotate(${90*i} 72 72)" 
 <path d="M72 39L82 77L72 71L62 77Z" fill="#f5bc62"/><path d="M72 39V71L62 77Z" fill="#ffefbe"/><path d="M64 80L72 75L80 80L72 105Z" fill="#e8eee8"/></svg><div id="wind"></div>`
 function panel(){
  const k=view.station,disabled=!owns()
- $('#disconnect').hidden=k<2||k>5
+ document.body.classList.toggle('positioning',k===7)
+ photo.show(k===7&&!!view.glass)
+ $('#disconnect').hidden=k<2||k===6
  // Keep keyboard and mouse controls available when the cabin cannot render.
  const fallback=(k===2||k===4)&&(noWebGL||!canvas.clientWidth)
  controls.hidden=k!==3&&!fallback
@@ -184,15 +198,14 @@ function panel(){
  if(controls.hidden){controls.replaceChildren();return}
  controls.innerHTML=k===3?altitudeControls():'<span class="eyebrow">'+(disabled?'Observing':'At controls')+'</span><h2>'+names[k]+'</h2>'+
  (k===4?'<div class="row">'+enginePresets.map(({id,label})=>`<button id="${id}">${label}</button>`).join('')+'</div>'+['All engines' ,'Port 1','Port 2','Starboard 1','Starboard 2'].map((name,i)=>`<label class="row">${name}<span id="power${i}"></span></label><input type="range" aria-label="${name}" data-engine="${i-1}" min="-100" max="100">`).join(''):
- `<p id="trend"></p><p id="airflow"></p><div class="row"><button id="minus">−5°</button><b id="hold"></b><button id="plus">+5°</button></div><p>A / D to steer · 0 to centre.</p>`+
- '<button id="assist"></button>')
+ `<p id="trend"></p><p id="airflow"></p><div class="row"><button id="minus">−5°</button><button id="centre">Centre rudder</button><button id="plus">+5°</button></div><p>Helm · <b id="hold"></b></p><p>A / D to steer · 0 to centre.</p>`)
  controls.querySelectorAll('button,input').forEach(el=>el.disabled=disabled)
  if(k===4)for(const {id,value} of enginePresets){
    $('#'+id).onclick=()=>send({type:'power',index:-1,value})
  }
  if(k===4)controls.querySelectorAll('input').forEach(el=>el.oninput=()=>send({type:'power',index:+el.dataset.engine,value:+el.value}))
  else if(k===2){
-   for(const id of ['minus','plus','assist'])$('#'+id).onclick=()=>helmCommand(id)
+   for(const id of ['minus','plus','centre'])$('#'+id).onclick=()=>helmCommand(id)
  }else{
    positionPanel()
    bindAltitude(controls,act,()=>state)
@@ -260,7 +273,6 @@ function update(){
  }
  if(k===2){
    for(const button of controls.querySelectorAll('button'))button.disabled=!owns()||!!rudder
-   text('#assist',s.freeHelm?'Hold heading':'Release hold')
    text('#hold',s.freeHelm?'Manual':deg(s.target))
  }else if(k===3){
    text('#angle',wheelAngle(s).toFixed(1)+'°')
@@ -467,15 +479,16 @@ $('#conditions').onclick=()=>{
  text('#moon',lunarReport(state.worldTime))
 }
 $('#pause').onclick=()=>act('pause')
-$('#camera').onclick=()=>{if(view.station===3)return;if([1,6].includes(view.station))return select(view.station===1?6:1);view.external=!view.external;resetView();update()}
+$('#camera').onclick=()=>{if(view.station===3||view.station===7)return;if([1,6].includes(view.station))return select(view.station===1?6:1);view.external=!view.external;resetView();update()}
 function helmCommand(id){
- if(id==='assist')act('free',state.freeHelm?0:1)
- else act('target',state.target+(id==='plus'?5:-5))
+ if(id==='centre')act('rudder',0)
+ else act('nudge',id==='plus'?5:-5)
 }
 function hit(e){
- if(!pickStation||view.sky||view.external||view.binoculars||![1,2,4].includes(view.station))return
+ if(!pickStation||view.sky||view.external||view.binoculars||![1,2,4,7].includes(view.station))return
  const rect=canvas.getBoundingClientRect()
  const item=pickStation(2*(e.clientX-rect.left)/rect.width-1,1-2*(e.clientY-rect.top)/rect.height)
+ if(view.station===7)return item?.station===7?item:undefined
  if(view.station===1)return item
  if(!owns()||item?.station!==view.station)return
  if((item.wheel||item.helm)&&state.bindings?.rudder)return
@@ -484,20 +497,22 @@ function hit(e){
 }
 function seated(){return !view.external&&!view.sky&&[2,4].includes(view.station)}
 canvas.onpointerdown=e=>{
- if(view.station===3||!e.isPrimary||e.button!==0)return
+ if(view.glass||view.station===3||!e.isPrimary||e.button!==0)return
  const item=hit(e)
  canvas.title=''
- gesture={item,x:e.clientX,y:e.clientY,id:e.pointerId,start:item?.wheel?(state.freeHelm?state.rudder*26:state.rudderAngle):item?.engine!=null?enginePower(state,item.engine):0}
+ gesture={item,x:e.clientX,y:e.clientY,id:e.pointerId,yaw:view.rig.yaw,pitch:view.rig.pitch,start:item?.wheel?(state.freeHelm?state.rudder*26:state.rudderAngle):item?.engine!=null?enginePower(state,item.engine):0}
  canvas.setPointerCapture(e.pointerId)
 }
 canvas.onpointermove=e=>{
+ if(view.glass)return
  if(!gesture){
    const item=hit(e)
-   const button=view.station===1||item?.preset||item?.helm
+   const button=view.station===1||view.station===7||item?.preset||item?.helm
    canvas.style.cursor=item?(button?'pointer':item.wheel?'ew-resize':'ns-resize'):seated()?'default':''
    if(!item)canvas.title=''
+   else if(view.station===7)canvas.title='Look through the ground glass · Enter'
    else if(view.station===1)canvas.title=names[item.station]+' · '+item.station
-   else if(item.helm)canvas.title=item.helm==='assist'?(state.freeHelm?'Hold heading':'Release hold'):'Adjust heading by 5°'
+   else if(item.helm)canvas.title=item.helm==='centre'?'Centre rudder':'Adjust rudder by 5°'
    else if(item.preset)canvas.title=item.preset.label
    else if(item.wheel)canvas.title='Drag left or right to steer'
    else canvas.title=item.engine===-1?'Master · Drag to set all engines':'Drag up or down to change power'
@@ -508,6 +523,11 @@ canvas.onpointermove=e=>{
  const dx=e.clientX-x,dy=e.clientY-y
  if(Math.hypot(dx,dy)>4)gesture.drag=true
  if(!gesture.drag)return
+ if(view.station===7){
+   view.rig.yaw=(gesture.yaw+dx*.25)%360
+   view.rig.pitch=Math.max(-80,Math.min(80,gesture.pitch-dy*.18))
+   return
+ }
  if(seated()){
    if(item?.wheel){
      act('rudder',Math.round(start+dx/5)/26)
@@ -527,31 +547,38 @@ canvas.onlostpointercapture=canvas.onpointerup=e=>{
  gesture=null
  if(!item||drag||e.type!=='pointerup')return
  const end=hit(e)
- if(view.station===1&&end?.station===item.station)select(item.station)
+ if(view.station===7&&end?.station===7)setGlass(true)
+ else if(view.station===1&&end?.station===item.station)select(item.station)
  else if(view.station===2&&item.helm&&end?.helm===item.helm)helmCommand(item.helm)
  else if(view.station===4&&item.preset&&end?.preset===item.preset)send({type:'power',index:-1,value:item.preset.value})
 }
-canvas.ondblclick=resetView
-canvas.onwheel=e=>{if(view.station!==3&&!seated())view.zoom=Math.max(.65,Math.min(3,view.zoom*Math.exp(-e.deltaY*.001)))}
+canvas.ondblclick=()=>{if(view.station!==7)resetView()}
+canvas.onwheel=e=>{if(view.station!==7&&view.station!==3&&!seated())view.zoom=Math.max(.65,Math.min(3,view.zoom*Math.exp(-e.deltaY*.001)))}
 onkeydown=e=>{
  if(dialog.open||e.repeat||e.defaultPrevented)return
  if(e.key==='Escape'){
+   if(view.glass){
+     if(!photo.escape())setGlass(false)
+     return
+   }
    if(view.station!==1)leaveStation()
    else if(view.binoculars)bridge.toggle()
    return
  }
  if(e.target.matches('input:not([type=range]),select'))return
  const key=e.key.toLowerCase()
- if(/^[1-6]$/.test(key))select(+key)
+ if(/^[1-7]$/.test(key))select(+key)
  if(key==='f'&&!e.ctrlKey&&!e.metaKey&&!e.altKey)$('#fps').click()
  if(key==='m'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&state?.mission===0){
    showAtlas=!showAtlas
    if(showAtlas&&!flightAtlas)loadAtlas()
  }
  if(key==='p')$('#pause').click()
- if(view.station===1&&!view.sky&&['w','a','s','d'].includes(key))walking.add(key)
+ if(view.station===7&&!view.glass&&key==='enter'){e.preventDefault();setGlass(true);return}
+ if(view.glass&&e.code==='Space'){e.preventDefault();photo.expose()}
+ if((view.station===1||view.station===7)&&!view.sky&&['w','a','s','d'].includes(key))walking.add(key)
  if(key==='b'&&view.station===1&&!view.sky)bridge.toggle()
- if(key==='v'&&view.station!==5)$('#camera').click()
+ if(key==='v'&&view.station!==5&&view.station!==7)$('#camera').click()
  if(stationBound())return
  if(owns()&&view.station===2&&key==='0'){releaseAxis();act('rudder',0)}
  if(owns()&&(view.station===2?['a','d']:view.station===3?['w','s']:[]).includes(key)){

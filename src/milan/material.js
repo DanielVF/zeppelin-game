@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {atmosphere} from '../optics.js'
+import {wallScale} from './mesher.js'
 
 // wall = (bays along the frontage, metres above the pavement, eave height, style).
 // Openings live in the shader. They filter to an average tone with distance,
@@ -76,7 +77,7 @@ export function cityMaterial(light){
     shader.vertexShader='attribute vec4 wall;\nvarying vec4 vWall;\nvarying vec3 cityPoint;\n'+
       shader.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
-        vWall=wall;
+        vWall=wall*vec4(${wallScale.map(v=>`${(1/v).toFixed(8)}`).join()});
         cityPoint=(modelMatrix*vec4(transformed,1.)).xyz;
       `)
     shader.fragmentShader=atmosphere+`

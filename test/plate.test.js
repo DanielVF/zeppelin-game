@@ -1,0 +1,77 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {walkBridge,tripodEye} from '../src/bridgeWalk.js'
+import {lensFov,lensPosition,initialRig,exposure,focusDistance,orthoWeights,restoreRig} from '../src/plate.js'
+import {checkpoint,restore} from '../src/checkpoint.js'
+import {start} from '../src/simulation.js'
+
+test('tripod stops short of the walls and helm, leaving an aisle to the aft windows',()=>{
+ const r={...initialRig,station:7}
+ assert.ok(r.bridgeX<-.5&&r.bridgeZ>3)
+ const move=(key,dt)=>walkBridge(r,new Set(key),dt)
+ move('w',5)
+ assert.ok(r.bridgeZ>=-.89&&r.bridgeZ<-.8)
+ move('d',3)
+ assert.ok(r.bridgeX<-.23)
+ move('s',9)
+ assert.ok(r.bridgeZ>3.9&&r.bridgeZ<=4.01)
+ move('d',5)
+ assert.ok(r.bridgeX>1.7&&r.bridgeX<=1.8)
+})
+test('the parked tripod blocks the captain on foot',()=>{
+ const player={bridgeX:initialRig.bridgeX,bridgeZ:4.02,yaw:0}
+ walkBridge(player,new Set('w'),3,initialRig)
+ assert.ok(player.bridgeZ>initialRig.bridgeZ+.55)
+})
+test('stops and shutter ratios affect exposure independently of rack focus',()=>{
+ assert.equal(exposure(initialRig),1)
+ assert.equal(exposure({...initialRig,iris:4}),.25)
+ assert.equal(exposure({...initialRig,shutter:4,focus:100}),2)
+ assert.equal(focusDistance({...initialRig,focus:0}),Infinity)
+ assert.equal(focusDistance({...initialRig,focus:100}),30)
+})
+test('chart 85 preserves neutral luminance while suppressing red',()=>{
+ const [r,g,b]=orthoWeights(readFileSync(new URL('../docs/camera/air-service.csv',import.meta.url),'utf8'))
+ assert.ok(r<.1&&g>.25&&b>.25)
+ assert.ok(Math.abs(r+g+b-1)<1e-7)
+})
+test('flight links restore the rig and never reopen a transient print',()=>{
+ const rig={...initialRig,lens:120,tilt:8,shift:-24,rise:31,focus:65,iris:4,shutter:2}
+ const view={station:7,external:false,yaw:0,pitch:0,zoom:1,rig}
+ assert.deepEqual(restore(checkpoint(start(),{...view,exposing:true})).view,view)
+ assert.deepEqual(restoreRig({bridgeX:.59,bridgeZ:-.31,focus:NaN}),initialRig)
+})
+
+test('the front element can reach within four centimetres of each window wall',()=>{
+ for(const yaw of [-90,0,90]){
+   const rig={...initialRig,station:7,bridgeZ:3.24,pitch:0,yaw}
+   walkBridge(rig,new Set('w'),8)
+   const lens=lensPosition(rig)
+   const gap=yaw?2.26-Math.abs(lens.x):lens.z+1.35
+   assert.ok(Math.abs(gap-.04)<1e-6)
+   for(let pitch=-80;pitch<=80;pitch+=10){
+     const {x,z}=lensPosition({...rig,pitch})
+     assert.ok(Math.abs(x)<2.26&&z> -1.35)
+   }
+ }
+})
+
+test('the positioning view stays inside the bridge and above the tripod',()=>{
+ for(const bridgeX of [-1.8,0,1.8])for(const bridgeZ of [-.89,1.5,4.01]){
+   for(let yaw=0;yaw<360;yaw+=15){
+     const eye=tripodEye({bridgeX,bridgeZ,yaw})
+     assert.ok(Math.abs(eye.x)<2.26&&eye.z> -1.35&&eye.z<4.45)
+     assert.ok(eye.y>.4&&eye.y<1&&eye.pitch<0)
+   }
+ }
+})
+
+test('lens selection changes framing and retains the original standard view',()=>{
+ const fov=lens=>lensFov({...initialRig,lens})
+ assert.ok(Math.abs(fov(200)-36)<1e-9)
+ assert.ok(fov(120)>56&&fov(300)<25)
+ assert.equal(restoreRig({lens:0}).lens,200)
+ assert.equal(restoreRig({lens:300}).lens,300)
+ assert.equal(exposure({...initialRig,lens:120}),exposure(initialRig))
+})

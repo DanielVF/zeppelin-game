@@ -3,3 +3,6 @@ dist/
 *.log
 forest-captures/
 /Zeppelin-*.zip
+.venv/
+scenery-previews/shots/
+__pycache__/

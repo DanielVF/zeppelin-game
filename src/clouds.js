@@ -453,7 +453,7 @@ export function createClouds(light){
   let film
   const flat=new T.OrthographicCamera()
   const size=new T.Vector2()
-  return (renderer,scene,camera,fields,time,mirror=null,meter)=>{
+  return (renderer,scene,camera,fields,time,mirror=null,meter,photo)=>{
     if(mirror)size.set(mirror.width,mirror.height)
     else renderer.getDrawingBufferSize(size)
     const {opaque,volume}=mirror?(reflection??=targets()):main
@@ -473,6 +473,13 @@ export function createClouds(light){
     opaque.samples=samples
     if(!mirror)film??=createFilm(light,quad)
     if(!fields.length){
+      if(photo){
+        opaque.setSize(size.x,size.y)
+        renderer.setRenderTarget(opaque)
+        renderer.render(scene,camera)
+        photo(opaque.texture,opaque.depthTexture)
+        return
+      }
       film.begin(renderer,size.x,size.y,opaque.texture.type,samples)
       renderer.render(scene,camera)
       meter?.stage("Film",true)
@@ -535,6 +542,7 @@ export function createClouds(light){
     if(mirror)renderer.setRenderTarget(mirror)
     else film.begin(renderer,size.x,size.y,opaque.texture.type)
     renderer.render(resolve,flat)
-    if(!mirror)film.finish(renderer)
+    if(photo)photo(renderer.getRenderTarget().texture,opaque.depthTexture)
+    else if(!mirror)film.finish(renderer)
   }
 }

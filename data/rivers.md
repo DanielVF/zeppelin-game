@@ -20,3 +20,5 @@ The map carries 3,600 km of rivers, mountain streams and canals: the Adda, Mera,
 ## Rebuild
 
 `python3 scripts/build-rivers.py WORK --fetch` downloads about 330 MB into `WORK` and writes `src/rivers-data.js`. It needs numpy, scipy, shapely 2 and Pillow, and takes under a minute once the downloads are in place.
+
+After editing `milan/water.json`, rebuild and then run `python3 scripts/splice-milan-rivers.py BEFORE NEW`, where BEFORE is the committed `src/rivers-data.js` and NEW is the rebuilt one. It replaces only the Milan reaches, because OpenStreetMap changes between downloads. It also holds the inner canal ring at least 2.2 m below street level where the street allows, falling all the way downstream. Beside city canals the bank never rises above the natural ground, so it cannot push through the paving.

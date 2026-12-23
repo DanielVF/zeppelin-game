@@ -198,3 +198,15 @@ body:has(#disconnect:not([hidden])) nav{padding-right:max(120px,(100vw - 1360px)
 #timings div:first-of-type,#timings div:last-of-type{color:var(--gold);border-top:1px solid var(--line);margin-top:5px;padding-top:4px}
 #timings footer{color:#c2d6dc}
 @media(max-width:450px),(max-height:500px){#fps{padding:4px;font-size:12px}#timings{font-size:10px;line-height:1.35}}
+
+/* Leave the seventh station and the disconnect key reachable on small screens. */
+@media(max-width:1400px){
+ nav button{padding:0 4px;gap:6px;font-size:15px;letter-spacing:1px}
+}
+@media(max-width:1200px){
+ nav button{flex-direction:column;gap:4px;font-size:13px}
+ nav kbd{display:none}
+}
+@media(max-width:760px){
+ nav button,body:has(#disconnect:not([hidden])) nav button{font-size:clamp(7px,1.45vw,11px);letter-spacing:0;padding:0}
+}

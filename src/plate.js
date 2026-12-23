@@ -1,0 +1,50 @@
+// Dimensions in bridge coordinates. The tripod feet sweep a 90 cm circle.
+export const parked={bridgeX:-.95,bridgeZ:3.12,yaw:0,pitch:-7}
+// The front element overhangs the tripod. At the travel stop there is
+// 4 cm between the glass and the window, with the feet still inside.
+export const lensReach=.42
+export const travel={side:1.80,front:-.89,aft:4.01}
+export function lensPosition({bridgeX,bridgeZ,yaw,pitch}){
+ const pan=yaw*Math.PI/180,tilt=pitch*Math.PI/180
+ const reach=lensReach*Math.cos(tilt)
+ return {x:bridgeX+reach*Math.sin(pan),y:lensReach*Math.sin(tilt),z:bridgeZ-reach*Math.cos(pan)}
+}
+// Nominal focal lengths in mm on a 13 × 18 cm plate. Retain the original
+// 36 degree vertical field for the standard lens.
+export const lenses=[120,200,300]
+export const lensFov=({lens})=>360/Math.PI*Math.atan(Math.tan(Math.PI/10)*200/lens)
+export const stops=[4.5,5.6,8,11,16,22,32,45]
+export const times=[1,2,5,10,25,50,100,200]
+export const initialRig={...parked,lens:200,iris:2,shutter:5,focus:16,tilt:0,shift:0,rise:0}
+export const limits={iris:[0,stops.length-1],shutter:[0,times.length-1],focus:[0,100],tilt:[-12,12],shift:[-35,35],rise:[-35,35]}
+export const clamp=(n,a,b)=>Math.min(b,Math.max(a,n))
+export const focusDistance=r=>r.focus===0?Infinity:30/(r.focus/100)**2
+export const exposure=r=>50/times[r.shutter]*(8/stops[r.iris])**2
+export function restoreRig(saved){
+ const r={...initialRig}
+ if(!saved)return r
+ if(lenses.includes(saved.lens))r.lens=saved.lens
+ for(const [k,[a,b]] of Object.entries(limits))if(Number.isInteger(saved[k]))r[k]=clamp(saved[k],a,b)
+ if(Number.isFinite(saved.yaw))r.yaw=saved.yaw%360
+ if(Number.isFinite(saved.pitch))r.pitch=clamp(saved.pitch,-80,80)
+ if(canRoll(saved.bridgeX,saved.bridgeZ)){
+   r.bridgeX=saved.bridgeX;r.bridgeZ=saved.bridgeZ
+ }
+ return r
+}
+export function canRoll(x,z){
+ return Number.isFinite(x)&&Number.isFinite(z)&&Math.abs(x)<=travel.side&&z>=travel.front&&z<=travel.aft&&
+   !(Math.abs(x-.59)<.83&&Math.abs(z+.31)<.68)&&
+   !(x>1.01&&Math.abs(z-1.65)<1.34)&&!(x< -1.01&&Math.abs(z-1.65)<1.16)
+}
+
+// Integrate broad RGB basis spectra against the published chart 85 contour.
+// Equal grid intervals mean factors of four in exposure. The tungsten test
+// and missing weak responses make this an artistic approximation for daylight.
+export function orthoWeights(csv){
+ const rows=csv.trim().split(/\r?\n/).slice(1).map(line=>line.split(',').map(Number))
+ const weights=[[610,24],[540,30],[455,25]].map(([centre,width])=>
+   rows.reduce((sum,[nm,h])=>sum+(h?4**h:0)*Math.exp(-.5*((nm-centre)/width)**2),0))
+ const total=weights.reduce((a,b)=>a+b)
+ return weights.map(v=>v/total)
+}

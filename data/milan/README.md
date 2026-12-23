@@ -64,3 +64,7 @@ Run `python3 data/milan/validate.py` with Shapely 2 and Pillow. It checks geomet
 ## Trial construction data
 
 [trials.json](trials.json) holds the 153 reviewed features for the three trials. [grades.json](grades.json) holds the construction ground levels. Edit the features, then run `python3 scripts/build-milan-trials.py` with Shapely 2.1 or later to regenerate [trial-geometry.json](trial-geometry.json). Do not edit that file. These are separate from the atlas layers and `validate.py` skips them. See the [trial results](../../MILAN-BUILDING.md#trial-results--december-2026).
+
+## District construction data
+
+[districts](districts) holds the reviewed features of each district, the shared limits (`limits.json`), and the trams and bridges that cross them (`shared.json`). `python3 scripts/build-milan-districts.py [name…]` writes the streamed [tiles](tiles). Do not edit those. [ground.json](ground.json) is the street-level grid, written by `scripts/build-milan-ground.py` from the Lombardy DTM 5X5. Adjust single features with `python3 scripts/milan-tweak.py`. See the [pass 1](../../MILAN-BUILDING.md#pass-1-results--december-2026) and [pass 2 results](../../MILAN-BUILDING.md#pass-2-results--december-2026).

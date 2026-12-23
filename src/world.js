@@ -1,8 +1,10 @@
+import {lensPosition,lensFov} from './plate.js'
+import {plateOptics} from './plateOptics.js'
 import {addBirds} from './birds.js'
 import {addPeople} from './towns/people.js'
 import {farmTile,cascina} from './farms.js'
 import {detailRadius} from './nesso.js'
-import {helm,engine,elevator} from './bridgeWalk.js'
+import {helm,engine,elevator,tripodEye} from './bridgeWalk.js'
 import {bridgeEye,createBridge} from './gondola.js'
 import {addRailways} from './trains.js'
 import {createSmoke} from './smoke.js'
@@ -521,7 +523,7 @@ export function flightRenderer(canvas){
 }
 
 export function createWorld(canvas,{preview=false,getOverlay,placeGlasses,bindPicker,profile,onScenery,smokeWind}={}) {
-  let bridge
+  let bridge,develop
   const stepOffset=new T.Vector3()
   const renderer=flightRenderer(canvas)
   if(profile)renderer.info.autoReset=false
@@ -573,12 +575,14 @@ export function createWorld(canvas,{preview=false,getOverlay,placeGlasses,bindPi
     const captain=view.station===1&&!preview&&!view.sky
     const seat=!preview&&!view.external&&!view.sky&&(view.station===2?helm:view.station===4?engine:null)
     const port=view.station===3
+    const positioning=view.station===7&&!view.glass
+    const rig=view.station===7&&view.glass?view.rig:null
     const air=windAir(state.worldTime==null?{...state,worldTime:Date.UTC(2026,5,15,7)}:state)
     const weatherKey=JSON.stringify(state.weather)
     const fields=maps(state,weatherKey)
-    const overlay=getOverlay?.(state)
-    const frame=[overlay,fields,weatherKey,air.second,view.station,view.sky,captain,state.target,state.freeHelm,state.rudder,state.rudderAngle,state.elevatorAngle,state.throttle?.join(),view.bridgeX,view.bridgeZ,view.binoculars,port,(port||captain)&&state.elevator,(port||captain)&&state.freePitch,(port||captain)&&state.ballast.join(),(port||captain)&&state.gas.join(),width,height,east,north,alt,heading,pitch,roll,time,speed,state.mission,state.mooring,view.external,view.yaw,view.pitch,view.zoom,view.side]
-    if(!preview&&previousFrame&&frame.every((v,i)=>v===previousFrame[i]))return
+    const overlay=rig?undefined:getOverlay?.(state)
+    const frame=[positioning,view.loupe?.x,view.loupe?.y,view.exposing,view.rig&&Object.values(view.rig).join(),overlay,fields,weatherKey,air.second,view.station,view.sky,captain,state.target,state.freeHelm,state.rudder,state.rudderAngle,state.elevatorAngle,state.throttle?.join(),view.bridgeX,view.bridgeZ,view.binoculars,port,(port||captain)&&state.elevator,(port||captain)&&state.freePitch,(port||captain)&&state.ballast.join(),(port||captain)&&state.gas.join(),width,height,east,north,alt,heading,pitch,roll,time,speed,state.mission,state.mooring,view.external,view.yaw,view.pitch,view.zoom,view.side]
+    if(!preview&&!view.exposing&&previousFrame&&frame.every((v,i)=>v===previousFrame[i]))return
     meter?.begin(renderer)
     milanScenery(east,north)
     previousFrame=frame
@@ -615,6 +619,25 @@ export function createWorld(canvas,{preview=false,getOverlay,placeGlasses,bindPi
       camera.position.set(view.side*3.1,-down+.65,-forward+length/2-1.8).applyQuaternion(ship.quaternion).add(ship.position)
       camera.rotation.set(tilt,-yaw,0,"YXZ")
       camera.fov=68
+    }else if(positioning){
+      const {forward,down,length}=frontGondola
+      const eye=tripodEye(view.rig)
+      stepOffset.set(eye.x,eye.y,eye.z)
+      camera.position.set(0,-down+.78,-forward-length/2+1.35).add(stepOffset)
+        .applyQuaternion(ship.quaternion).add(ship.position)
+      camera.rotation.set(eye.pitch,-eye.yaw,0,'YXZ')
+      camera.quaternion.premultiply(ship.quaternion)
+      camera.zoom=1
+      camera.fov=74
+    }else if(rig){
+      const {forward,down,length}=frontGondola
+      const lens=lensPosition(rig)
+      camera.position.set(lens.x,-down+.78+lens.y,-forward-length/2+1.35+lens.z)
+        .applyQuaternion(ship.quaternion).add(ship.position)
+      camera.rotation.set(rig.pitch*rad,-rig.yaw*rad,0,'YXZ')
+      camera.quaternion.premultiply(ship.quaternion)
+      camera.fov=lensFov(rig)
+      camera.zoom=1
     }else if(captain||seat){
       const {forward,down,length}=frontGondola
       if(seat===engine)stepOffset.set(engine.x-engine.distance,0,engine.z)
@@ -665,6 +688,11 @@ export function createWorld(canvas,{preview=false,getOverlay,placeGlasses,bindPi
       camera.projectionMatrix.elements[9]+=view.shift
       camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
     }
+    if(rig){
+      camera.projectionMatrix.elements[8]+=2*rig.shift/180
+      camera.projectionMatrix.elements[9]+=2*rig.rise/130
+      camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
+    }
     const detail=detailView(camera,view.binoculars)
     meter?.stage("Towns & people")
     villages(time,north,state.mission,air,detail,weatherKey)
@@ -686,14 +714,16 @@ export function createWorld(canvas,{preview=false,getOverlay,placeGlasses,bindPi
     camera.layers.enable(forestDetailLayer)
     for(const t of tiles.values())for(const tree of t.trees??[])tree.visible=t.showTrees
     meter?.stage("World",true)
-    clouds(renderer,scene,camera,fields,time,null,meter)
-    if((captain||seat)&&!view.binoculars){
+    if(rig)develop??=plateOptics()
+    clouds(renderer,scene,camera,fields,time,null,meter,rig?
+      (color,depth)=>develop(renderer,camera,rig,state,!!view.exposing,color,depth,view.loupe):null)
+    if((captain||seat||positioning)&&!view.binoculars){
       meter?.stage("Bridge",true)
       if(!bridge){
         bridge=createBridge()
         bindPicker?.(bridge.pick)
       }
-      bridge.render(renderer,camera,ship,ambient,captain?placeGlasses:null,stepOffset,state)
+      bridge.render(renderer,camera,ship,ambient,captain?placeGlasses:null,stepOffset,state,view.rig)
     }
     if(port){
       meter?.stage("Altitude station",true)

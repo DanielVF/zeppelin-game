@@ -1,3 +1,4 @@
+import {inMilan} from './milan.js'
 import {detailRadius,detailStep,nessoBank} from './nesso.js'
 import {nearbyRail,railTile} from './railways.js'
 import {waterLevel,terrainHeight,noise} from './terrain.js'
@@ -12,6 +13,8 @@ function riverStep(x,n,length){
   if(!r)return
   // Half the length guarantees that an edge splits whenever its halves would.
   const d=Math.abs(r.distance)-length*.5
+  // The Navigli are only 12 m wide between vertical quays.
+  if(d<9&&r.canal&&inMilan(x,n))return 4.5
   return d<9?13:d<26?26:undefined
 }
 

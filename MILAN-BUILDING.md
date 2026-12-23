@@ -92,7 +92,7 @@ All three areas are built in [the city renderer](src/milan/city.js) from [153 re
 
 The heap figures move with garbage collection, so they do not show the cost of the scenery. The trials hold 14.5 MB of vertex and instance data for 672 building lots and 1,728 trees. The lazy module is 215 kB compressed.
 
-**Remaining work.** The trial extents cover 1.00 of 19.68 km².
+**Remaining work after the trials.** Pass 1 has since reduced these. The trial extents cover 1.00 of 19.68 km².
 
 | Item | Total | In the trials | Left |
 |---|---:|---:|---:|
@@ -110,6 +110,46 @@ The heap figures move with garbage collection, so they do not show the cost of t
 - Evidence is the tighter limit. The five remaining works have no confirmed stacks, and canal and railway levels are unresolved everywhere.
 
 **Checks.** 170 tests passed, along with the production build, both simulated routes including Argegno to Como, the browser check and the atlas validator. `node checks/milan-trials.mjs` captures and measures the presets; choose them with `VIEWS`. Continuous rendered flight through tile boundaries has not been done.
+
+### Pass 1 results · December 2026
+
+Four districts join the trials: **A01** civic heart, **A02** Castello and Sempione, **A03** Brera and San Marco, **A09** Sant'Ambrogio and San Lorenzo. They cover 3.75 km², which with the trials makes about 4.7 of 19.68 km². All are **detailed**, none is flight checked. Survey presets show each district, its plan and its seams.
+
+| Area | Blocks | Buildings | Models | Main exceptions | View |
+|---|---:|---:|---:|---|---|
+| `heart` A01 | 53 | 1,374 | 10 | Marino is a palace block. San Satiro approximate. San Gottardo's campanile missing | [View](scenery-previews/milan-district-heart.jpg) |
+| `castello` A02 | 36 | 735 | 8 | Restoration state in 1898, Torre Stigler, Montagnola and station provisional. Ditch is grass at street level. San Luigi not placed | [View](scenery-previews/milan-district-castello.jpg) |
+| `brera` A03 | 83 | 2,409 | 9 | Southwest corner traced from faded C10 and C84. Church on Via Marco de Marchi unnamed | [View](scenery-previews/milan-district-brera.jpg) |
+| `ambrogio` A09 | 97 | 2,932 | 11 | Borromeo and three small churches are ordinary blocks. Blocks near Via Ausonio may postdate 1894 | [View](scenery-previews/milan-district-ambrogio.jpg) |
+
+Landmark heights come from general knowledge, not measurement. Lamps, trams, statues and private planting are representative.
+
+- **Joins.** Districts share exact limit lines along street centres. Kerbs, tram lines, canals and bridges are worked out across the limit and then cut. A canal belongs whole to one district. The [seam views](scenery-previews/milan-district-seams.jpg) show no gaps or overlaps between built districts. Outer edges stop at open country until their neighbours exist.
+- **Canals.** The inner ring was retraced on C10. Atlas crossings moved up to 30 m with it. Crossings 009, 015 and 016 no longer meet their street axis and need review. The water sits about 2 m below the street. See [rivers](data/rivers.md).
+- **Ground.** Street level comes from a [smoothed 50 m grid](data/milan/ground.json) of the 5 m terrain model, because the regional DEM includes roofs.
+- **Cost.** After the roof rebuild, 7,450 district lots use 62 MB of vertex and instance data, about 8.3 kB a lot against 21.6 kB for the first trials. Survey views draw 72–175 calls and 0.9–1.5 million triangles.
+- **Checks.** 187 tests, the production build, both simulated routes and the atlas validator pass. Rendered flight through the districts and a real GPU remain untested. The last small edits to the Scala roof, Sant'Angelo's height and the castle gate were not viewed close up.
+
+**To rebuild:** edit `data/milan/districts/<name>.json`, run `python3 scripts/build-milan-districts.py <name>`, then `node --test test/milanDistricts.test.js test/milanTiles.test.js`. Lines starting with `!` are faults.
+
+### Pass 2 results · December 2026
+
+Four more districts close the inner canal ring: **senato** (rest of A04), **monforte** (A14), **ospedale** (A13) and **magenta** (A08). They add 4.0 km², so districts and trials now cover about 8.7 of 19.68 km². All are **detailed**, none is flight checked.
+
+| Area | Blocks | Buildings | Models | Main exceptions | View |
+|---|---:|---:|---:|---|---|
+| `senato` A04 | 53 | 1,283 | 13 | Church and monument forms provisional. La Permanente not located. Fields east of the Viale follow S94, so houses of 1894–98 may be missing | [View](scenery-previews/milan-district-senato.jpg) |
+| `monforte` A14 | 84 | 1,365 | 6 | No dated sheet east of E −500, left as open parcels. Santa Maria della Sanità's position is low confidence. Palazzo Durini not identified | [View](scenery-previews/milan-district-monforte.jpg) |
+| `ospedale` A13 | 66 | 2,271 | 28 | Positions of the smaller churches and the Carcano are low confidence. San Carlo not placed. Hospital courts drawn 3–7 m wide of C10 | [View](scenery-previews/milan-district-ospedale.jpg) |
+| `magenta` A08 | 61 | 1,462 | 10 | West of the Viale rests on S94 alone. Bastions are parapets without a drop | [View](scenery-previews/milan-district-magenta.jpg) |
+
+All landmark heights are estimates.
+
+- **Canal.** The eastern arc was 3–7 m too far east and part of the southern arc 2–4 m too far south. Both are re-centred on C10. Eight bridges are new. San Marco, Ticinese, Croce and Cavour moved to meet their streets, and San Celso was narrowed. The canal is unbroken through all districts. Nothing stands in it and every bridge landing is clear.
+- **Trams.** About 860 m of track ran through houses. All lines now follow open street.
+- **Via Solferino** had been closed in three places by map lettering traced as houses. It is open again.
+- **Not modelled.** B99 shows water outside the Porta Romana bastion, probably the Redefossi. It needs an entry in `water.json`. The Olona passes just south of `magenta`. The Venezia trial leaves bare paving behind Corso Venezia, and Palazzo Rocca-Saporiti inside it has no model.
+- **Checks.** 198 tests, the production build, both simulated routes, the tool tests and the atlas validator pass. Rendered flight and a real GPU remain untested.
 
 ## Lessons from the trials
 
@@ -153,12 +193,81 @@ The heap figures move with garbage collection, so they do not show the cost of t
 
 ### Before pass 1
 
+Streaming, packed vertices and view data are done. The rest still applies.
+
 - **Stream tiles and pack vertex attributes.** Every trial currently stays loaded once Milan is reached, which will not scale to the whole city.
 - **Move matched views into data.** The M01–M03 cameras are typed into `src/milanSurvey.js`, and the solver is an archived script in the library. One reusable tool that reads points and writes a preset would save the most time per landmark.
 - **Move site details into data.** Lamps, trams and other fittings are hard-coded in `city.js`.
 - **Resolve railway and canal levels first in any area that has them.** They fix bridges, banks and nearby streets.
 - **Collect dated views before tracing.** Missing evidence, not modelling, left the open questions in these trials.
 - **Measure on a real GPU and fly across tile edges.** Neither has been done.
+
+## Lessons from pass 1
+
+Combined from the coordinating agent, the renderer agent and the four district agents. All six worked on one two-core machine.
+
+### Before splitting the work
+
+- **Settle limits, levels, canal course and tile format first.** Changing the canal after districts had started forced a rebuild, and Brera had already set houses back from a channel 6–10 m out of place. Overlay the canal and limits on C10 at 2 px per metre and check every bank before anyone starts.
+- **Check that each limit follows a street.** One cut a canal-side row in half. The Duomo trial had also paved blocks it never built, which now carry an `infill` property.
+- **Moving water moves other records.** Atlas crossings link to canals. Run `validate.py` after editing any atlas layer.
+- **Give shared things one owner.** Trams, bridges and canals live in `shared.json` and `water.json`, never in a district file.
+
+### Building a district
+
+1. **Cut streets before anything else.** Lettering and faded ink on C10 merge blocks. Heart began with a 112,531 m² block and Ambrogio with one of 108,831 m². Agents then traced 25–50 street lines by hand. Number the blocks over C10 and look for oversized ones first.
+2. **Keep one script that regenerates the district** from an untouched base trace. All four agents did this and could rebuild after every canal or limit change. Make each replacement fail loudly if it matches nothing.
+3. **Compare sheets side by side.** Stretch the contrast of faded C10. Lawns and lakes can be extracted from S94 by colour, then grown back to 5 m paths. S94 can sit 10–30 m off C10.
+4. **Reuse parameterised models.** One church function covered seven churches in Brera and five in Ambrogio.
+5. **Check by number, then by eye.** Test triangle counts, gaps to neighbours, distance to water and bridge landings in Node or Python before opening a browser.
+
+### Working in parallel
+
+- **The browser was the bottleneck.** Agents waited 5–9 minutes a turn. Take three or four views per run and do number checks while waiting.
+- Give each Vite server its own `cacheDir`. Two sharing `node_modules/.vite` reload each other. Do not edit files during a capture.
+- The survey's `height` URL parameter is a **natural logarithm**: 5.1 is 164 m. Passing metres shows only sky. Several agents and the coordinator lost captures to this.
+- If the builder raises a `TopologyException`, inset the block 0.2 m. Changing the lot width does not help.
+
+### Tools for pass 2
+
+Built after pass 1. Each explains itself with `--help`.
+
+| Need | Command | Time here |
+|---|---|---|
+| **Look at a block, district or photo match** | `node scripts/milan-preview.mjs a3-b010 heart M01 name=-2200,-52600,75,35,20` | 1–4 s a view, no browser |
+| **See the final look**, terrain, water and smoke | `node scripts/milan-shots.mjs heart name=-2200,-52600,75,35,20` | 45–70 s to start or reload after an edit, then 6–20 s a view |
+| **Read the maps** with numbered blocks | `.venv/bin/python scripts/milan-overlay.py A11 --sheets C10,S94 --align --layers fabric --scale 1` | 5 s |
+| **Cut merged blocks** along shared streets | `python3 scripts/milan-streets.py report A11`, then `add` and `cut` | Seconds |
+| **Find faults by number** | `python3 scripts/milan-lint.py brera` | 6 s for all four districts |
+| **Adjust a bridge, tram, street or property** | `python3 scripts/milan-tweak.py bridge ponte-croce --at -2673,-54274` | 3 s, a long tram line 5–10 s |
+| **Check canal, bridges, trams and limits** of the whole city | `python3 scripts/milan-tweak.py check` | 3 s |
+
+- **Use the preview first.** It draws the game's own tile meshes with one sun and plain windows, so shapes and gaps are real. It has no terrain, sky, forest or shaders, and the trial areas lack the lamps, trams, railings and stacks typed into `city.js`. `--roofs` paints flat roof red and wrong pitch orange. It warns when tiles are older than their district.
+- **The capture service is shared.** Any number of agents can call it. Batches queue in one browser, which reloads after source edits and stops after 30 idle minutes. Cameras take metres. Only nearby tiles are drawn, so add `--range full` when the far skyline matters.
+- **Do not work out coordinates by hand.** `milan-tweak.py` puts bridge ends on dry land, cuts houses back from quays and landings (`clear`), opens a street through blocks (`street`) and centres trams in their streets (`tram`). It only shows the change until you add `--write`. `--build` also rebuilds the right districts, and `undo` takes back the last change. A district that has its own generating script loses such edits when that script runs again.
+- **Street lines live in one file,** `data/milan/districts/streets.json`, created by the first `add`. Districts that share a street then share its line. `cut` writes a draft and never touches the atlas or a file it did not write.
+- **A large block is not always a mistake.** The 92,335 m² block in A08 is an orphanage with gardens on both C10 and S94. Look before cutting.
+- **`--align` measures each sheet's offset from C10** near the middle of the picture and refuses weak matches. It lands within 3 m of the stored C84 matches. Offsets are local, so use a small area.
+- **Record a reviewed exception** in the feature: `"accept": {"quay": "Stands on the water in S94"}`.
+- Pillow is in `.venv`. Rebuild it with `python3 -m venv --without-pip --system-site-packages .venv && pip --python .venv/bin/python install pillow`. The capture service also looks for unpacked Chromium libraries in `~/.cache/zeppelins/chromium-libs`.
+- Run `python3 scripts/test_milan_tools.py` and `node --test test/milanTools.test.js` after changing a tool.
+
+**What the checker finds in pass 1.** 62 faults remain in the first four districts, mostly walls sliced along a limit and slots too narrow for an alley. The bridge landings and quays are fixed. The pass 2 districts have none.
+
+A machine with a GPU and more than two cores would still help, and would settle the open performance question.
+
+### How ordinary roofs are built
+
+Rebuilt after pass 1, in [the trial builder](scripts/build-milan-trials.py), which the districts share. The first version sampled heights on two fixed insets, so 39–45% of each district's roof was flat and 18–26% was off its pitch. Now under 0.1% is flat and under 0.5% is off.
+
+- **`courtyards()` limits the depth.** Mapped courts stay as holes in the outline. Where a block is still too deep, each lot gets a court behind an 11 m street wing, with half a rear wing along every party wall. Light wells open until no roof lies more than 7.5 m from a wall. C10 shows about one court per plot, so the pattern is typical, but **these courts are not surveyed**. Trace a real court to replace one.
+- **`slopes()` computes the ridge.** Each wall lifts one plane at the same pitch, and the roof is the lowest plane at every point. All ridges, hips and valleys are true edges and every piece is flat.
+- **Lots cut that roof into houses.** Party walls become gables. Houses keep random eaves from 80% to 110% of block height. Palace, civic and portico blocks share one eave and one roof colour.
+- **Outlines are straightened by up to 0.5 m** before roofing, because every small notch folds the roof.
+- **Stations** keep a level deck above 6 m, by design. The works have their own single-ridge halls.
+- **The district builder rejects** any block with over 5% flat or off pitch. See it with `node scripts/milan-preview.mjs --roofs ID`.
+- **Any edit to the trial builder rebuilds every block,** about 7 minutes on two cores. Finished blocks are then cached. Rebuild all areas together so that old and new roofs never meet at a seam.
+- **Draw gardens and yards as such.** Anything inside a block outline is filled with houses and courts.
 
 ## Make the street plan drive construction
 
@@ -175,10 +284,10 @@ First block out every major landmark, square and protected sightline at city sca
 
 | Pass | Places and historical checks |
 | --- | --- |
-| 1. Civic heart | Complete Duomo, Piazza Mercanti, Galleria Vittorio Emanuele II, Piazza della Scala, theatre and Brera. Check the arcade openings and roof silhouette from above. |
-| 2. Castle and west | Trace the changing approach to Castello Sforzesco. Match the restoration stage using the [castle history](https://www.comune.milano.it/en/web/castello-sforzesco/il-castello/la-storia-del-castello/il-castello-nel-novecento). Omit the later rebuilt Filarete tower. Continue through Parco Sempione, Arena Civica, Arco della Pace and the Napoleonic axis. Include Santa Maria delle Grazie and the western rail approaches. |
-| 3. North and east | Join Brera, Porta Garibaldi, Porta Nuova, the period station and works, Porta Venezia, gardens and eastern gate roads. Verify development lot by lot beyond the bastions. |
-| 4. South and southwest | Connect Porta Romana, Ospedale Maggiore, Sant'Ambrogio, San Lorenzo and its Roman columns, Porta Ticinese, Darsena and canal yards. Model Roman remains visible at the time. Exclude later excavations. |
+| 1. Civic heart (**A01 and A03 detailed**) | Complete Duomo, Piazza Mercanti, Galleria Vittorio Emanuele II, Piazza della Scala, theatre and Brera. Check the arcade openings and roof silhouette from above. |
+| 2. Castle and west (**A02 and A08 detailed**) | Trace the changing approach to Castello Sforzesco. Match the restoration stage using the [castle history](https://www.comune.milano.it/en/web/castello-sforzesco/il-castello/la-storia-del-castello/il-castello-nel-novecento). Omit the later rebuilt Filarete tower. Continue through Parco Sempione, Arena Civica, Arco della Pace and the Napoleonic axis. Include Santa Maria delle Grazie and the western rail approaches. |
+| 3. North and east (**A04 and A14 detailed**) | Join Brera, Porta Garibaldi, Porta Nuova, the period station and works, Porta Venezia, gardens and eastern gate roads. Verify development lot by lot beyond the bastions. |
+| 4. South and southwest (**A09 and A13 detailed**) | Connect Porta Romana, Ospedale Maggiore, Sant'Ambrogio, San Lorenzo and its Roman columns, Porta Ticinese, Darsena and canal yards. Model Roman remains visible at the time. Exclude later excavations. |
 | 5. Closure | Sweep the inner canal circuit and every wedge between radial roads. Reconcile seams, missing courts, surviving ramparts and fields. Account for every polygon inside the limit, including deliberate open ground. |
 
 ## Production and sign-off

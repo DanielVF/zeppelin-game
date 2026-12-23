@@ -15,7 +15,7 @@ function release(p){
  p.station=0;p.gen=++generation
 }
 function claim(p,k){
- if(!Number.isInteger(k)||k<1||k>6||p.station===k)return
+ if(!Number.isInteger(k)||k<1||k>7||p.station===k)return
  release(p);p.station=k
 }
 function syncClock(){

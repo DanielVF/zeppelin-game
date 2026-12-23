@@ -1,3 +1,4 @@
+import {parked,lensReach} from './plate.js'
 import * as T from 'three'
 import {createAltitude} from './altitude.js'
 import {helm,engine,elevator} from './bridgeWalk.js'
@@ -39,13 +40,13 @@ export function bridgeStations(room,eye){
  }
  const box=(p,m,x,y,z,w,h,d)=>mesh(p,new T.BoxGeometry(w,h,d),m,x,y,z)
  const rim=(p,m,x,y,z,r,t)=>mesh(p,new T.TorusGeometry(r,t,10,64),m,x,y,z)
- function face(p,x,y,z,w,h,paint){
+ function face(p,x,y,z,w,h,paint,Material=T.MeshBasicMaterial){
    const canvas=document.createElement('canvas')
    canvas.width=512;canvas.height=Math.round(512*h/w)
    const ctx=canvas.getContext('2d')
    const map=new T.CanvasTexture(canvas)
    map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
-   mesh(p,new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map}),x,y,z)
+   mesh(p,new T.PlaneGeometry(w,h),new Material({map}),x,y,z)
    function draw(value){paint(ctx,canvas.height,value);map.needsUpdate=true}
    draw('')
    return draw
@@ -101,7 +102,7 @@ export function bridgeStations(room,eye){
  box(h,enamel,0,-1.25,.032,.57,.55,.012)
  for(const side of [-1,1])box(h,brass,side*.3,-1.25,.034,.012,.59,.014)
  box(h,dark,0,-1.61,-.08,.78,.1,.4)
- for(const [id,x,width] of [['minus',-.274,.134],['assist',0,.38],['plus',.274,.134]]){
+ for(const [id,x,width] of [['minus',-.274,.134],['centre',0,.38],['plus',.274,.134]]){
    const button=group(h,x,-.293,.012)
    button.userData.helm=id
    box(button,brass,0,0,0,width,.085,.022)
@@ -111,10 +112,10 @@ export function bridgeStations(room,eye){
      c.font='bold '+Math.round(height*.62)+'px sans-serif'
      c.fillText(v,256,height/2,482)
    })
-   if(id==='assist'){
+   if(id==='centre'){
      let previous
      updates.push(s=>{
-       const status=s.freeHelm?'HELM · MANUAL':'HELM · HOLD '+String(Math.round(s.target)%360).padStart(3,'0')+'°'
+       const status=s.freeHelm?'CENTRE · MANUAL':'CENTRE · HOLD '+String(Math.round(s.target)%360).padStart(3,'0')+'°'
        if(status!==previous){draw(status);previous=status}
      })
    }else draw(id==='plus'?'+5°':'−5°')
@@ -202,9 +203,58 @@ export function bridgeStations(room,eye){
  label(door,0,.026,.12,.91,'NAVIGATION')
  box(door,brass,.45,-.26,.16,.06,.24,.08)
  box(door,brass,.36,-.23,.22,.22,.04,.05)
+ // Folding camera, with the lens pointing along local -Z.
+ const tripod=station(7,0,0,0)
+ const head=group(tripod,0,0,0)
+ for(let i=0;i<3;i++){
+   const leg=group(tripod,0,-.31,0)
+   leg.rotation.y=i*Math.PI*2/3
+   const pole=group(leg,0,0,.085)
+   pole.rotation.x=-.24
+   for(const x of [-.026,.026])box(pole,wood,x,-.66,0,.039,1.38,.04)
+   for(const y of [-.17,-.89,-1.32])box(pole,brass,0,y,0,.105,.055,.057)
+ }
+ box(tripod,brass,0,-.29,0,.24,.08,.22)
+ for(const x of [-.146,.146])box(head,brass,x,-.206,0,.034,.027,.65)
+ box(head,wood,0,-.24,0,.47,.045,.67)
+ for(let i=0;i<13;i++){
+   const w=.30+i*.011
+   box(head,dark,0,0,i*.032-.19,w,w*.77,.028)
+   box(head,dark,0,0,i*.032-.174,w-.025,w*.77-.025,.013)
+ }
+ box(head,wood,0,0,-.219,.38,.37,.06)
+ box(head,wood,0,0,.241,.54,.44,.08)
+ box(head,enamel,0,0,.285,.45,.33,.015)
+ face(head,0,0,.294,.428,.309,(c,h)=>{
+   // The outside of the glass receives cabin lighting independently of
+   // the optical preview under the cloth.
+   const glass=c.createLinearGradient(0,0,94,h)
+   glass.addColorStop(0,'#303737');glass.addColorStop(.45,'#242a29');glass.addColorStop(1,'#101514')
+   c.fillStyle=glass;c.fillRect(0,0,512,h)
+   c.strokeStyle='#838c8070';c.lineWidth=2
+   c.strokeRect(32,26,448,h-52)
+   c.beginPath();c.moveTo(236,h/2);c.lineTo(276,h/2)
+   c.moveTo(256,h/2-20);c.lineTo(256,h/2+20);c.stroke()
+ },T.MeshLambertMaterial)
+ label(head,0,-.19,.286,.20,'MERIDIAN')
+ for(const side of [-1,1]){
+   box(head,brass,0,side*.193,.29,.47,.01,.015)
+   mesh(head,new T.CylinderGeometry(.047,.047,.058,20).rotateZ(Math.PI/2),brass,side*.28,-.18,.18)
+   for(const y of [-.174,.174])mesh(head,new T.SphereGeometry(.012,10,6),dark,side*.246,y,.293)
+ }
+ for(const x of [-.246,.246])box(head,brass,x,0,.284,.021,.39,.013)
+ for(const [z,r,material] of [[-.29,.116,brass],[-.36,.127,dark],[-.371,.092,brass]]){
+   mesh(head,new T.CylinderGeometry(r,r,.10,32).rotateX(Math.PI/2),material,0,0,z)
+ }
+ mesh(head,new T.CircleGeometry(.08,32).rotateY(Math.PI),dark,0,0,-lensReach-.003)
  const ray=new T.Raycaster()
  return {
-   update(s){for(const update of updates)update(s)},
+   update(s,rig=parked){
+     tripod.position.set(rig.bridgeX,0,rig.bridgeZ)
+     tripod.rotation.y=-rig.yaw*Math.PI/180
+     head.rotation.x=rig.pitch*Math.PI/180
+     for(const update of updates)update(s)
+   },
    pick(x,y){
      ray.setFromCamera({x,y},eye)
      const hit=ray.intersectObjects(targets,true)[0]

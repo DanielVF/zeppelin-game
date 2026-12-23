@@ -62,7 +62,7 @@ function fieldGlasses(brass){
  return group
 }
 
-const frontPosts=[-2.26,-1.19,.86,2.26],sidePosts=[-1.55,1,2.5]
+export const frontPosts=[-2.26,-1.19,.86,2.26],sidePosts=[-1.55,1,2.5]
 
 // Lean the last ten centimetres while looking down, easing back near posts.
 export function bridgeEye(offset,{bridgeX:x,bridgeZ:z,pitch}){
@@ -145,8 +145,8 @@ export function createBridge(){
  }
  const point=new T.Vector3()
  const stations=bridgeStations(room,eye)
- function render(renderer,camera,ship,ambient,place,offset,state){
-   stations.update(state)
+ function render(renderer,camera,ship,ambient,place,offset,state,rig){
+   stations.update(state,rig)
    eye.position.copy(offset)
    eye.quaternion.copy(ship.quaternion).invert().multiply(camera.quaternion)
    eye.aspect=camera.aspect;eye.zoom=camera.zoom;eye.fov=camera.fov

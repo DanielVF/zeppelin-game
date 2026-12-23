@@ -1,6 +1,46 @@
 import * as T from 'three'
 import {Assembly} from '../assembly.js'
 
+// Packed vertices. Positions are Int16 steps on a lattice of powers of two,
+// so neighbouring tiles place a shared corner identically. The material
+// divides the facade data by the same scale.
+export const wallScale=[32,100,100,1]
+const limit=32767
+export function lattice(low,high,finest){
+  let step=finest
+  for(;;step*=2){
+    const middle=Math.round((low+high)/2/step)*step
+    if((high-middle)/step<=limit-1&&(middle-low)/step<=limit-1)return {step,middle}
+  }
+}
+export function pack(p,c,w){
+  const count=p.length/3,axes=[0,1,2].map(k=>{
+    let low=Infinity,high=-Infinity
+    for(let i=k;i<p.length;i+=3){
+      if(p[i]<low)low=p[i]
+      if(p[i]>high)high=p[i]
+    }
+    return lattice(low,high,k===1?1/512:1/256)
+  })
+  // Fourth components keep the attributes aligned to four bytes.
+  const position=new Int16Array(count*4),color=new Uint8Array(count*4),wall=new Int16Array(count*4)
+  let reach=0
+  const middle=axes.map(a=>a.middle)
+  for(let i=0;i<count;i++){
+    let d=0
+    for(let k=0;k<3;k++){
+      const v=p[i*3+k]-middle[k]
+      position[i*4+k]=Math.round(v/axes[k].step)
+      d+=v*v
+      color[i*4+k]=Math.round(Math.min(1,c[i*3+k])*255)
+    }
+    color[i*4+3]=255
+    reach=Math.max(reach,d)
+    for(let k=0;k<4;k++)wall[i*4+k]=Math.max(-limit,Math.min(limit,Math.round((w[i*4+k]??0)*wallScale[k])))
+  }
+  return {position,color,wall,middle,step:axes.map(a=>a.step),radius:Math.sqrt(reach)}
+}
+
 // Assembly plus the per-vertex facade data used by the city material.
 export class Mesher extends Assembly {
   w=[]
@@ -31,16 +71,18 @@ export class Mesher extends Assembly {
   clear(){super.clear();this.w.length=0}
   build(material){
     this.pad()
+    const {position,color,wall,middle,step,radius}=pack(this.p,this.c,this.w)
+    // Flat shading derives normals from the surface, so none are stored.
     const g=new T.BufferGeometry()
-    g.setAttribute('position',new T.Float32BufferAttribute(this.p,3))
-    // Colours fit in normalized bytes. Keep the facade coordinates at full precision.
-    const c=new Uint8Array(this.c.length)
-    for(let i=0;i<c.length;i++)c[i]=Math.round(Math.min(1,this.c[i])*255)
-    g.setAttribute('color',new T.BufferAttribute(c,3,true))
-    g.setAttribute('wall',new T.Float32BufferAttribute(this.w,4))
-    g.computeVertexNormals()
-    g.computeBoundingSphere()
+    g.setAttribute('position',new T.BufferAttribute(position,4))
+    g.setAttribute('color',new T.BufferAttribute(color,4,true))
+    g.setAttribute('wall',new T.BufferAttribute(wall,4))
+    // The renderer scales this sphere by the largest matrix axis.
+    g.boundingSphere=new T.Sphere(new T.Vector3(),radius/Math.max(...step)+1)
     const mesh=new T.Mesh(g,material)
+    mesh.position.fromArray(middle)
+    mesh.scale.fromArray(step)
+    mesh.updateMatrix()
     mesh.matrixAutoUpdate=false
     this.clear()
     return mesh

@@ -1,3 +1,4 @@
+import {canRoll,clamp,travel} from './plate.js'
 export const helm={x:.59,z:-.31}
 export const engine={x:1.64,z:1.65,distance:1.27}
 export const elevator={x:-engine.x,z:engine.z}
@@ -22,22 +23,41 @@ export function bridgePosition(x,z){
  return {bridgeX:Math.max(-2.14,Math.min(2.14,x)),bridgeZ:Math.max(-1.23,Math.min(4.34,z))}
 }
 
-export function walkBridge(view,keys,seconds){
+export function walkBridge(view,keys,seconds,tripod){
  const forward=Number(keys.has('w'))-Number(keys.has('s'))
  const right=Number(keys.has('d'))-Number(keys.has('a'))
  const length=Math.hypot(forward,right)
  if(!length||seconds<=0)return
- const step=1.6*seconds/length
+ const speed=view.station===7 ? .85 : 1.6
+ const step=speed*seconds/length
+ const clear=(x,z)=>view.station===7?canRoll(x,z):!blocked(x,z)&&
+   (!tripod||Math.hypot(x-tripod.bridgeX,z-tripod.bridgeZ)>.56)
  const yaw=view.yaw*Math.PI/180
  const sin=Math.sin(yaw),cos=Math.cos(yaw)
  // Step each axis separately so walking into a console slides along its edge.
- const count=Math.ceil(1.6*seconds/.1)
+ const count=Math.ceil(speed*seconds/.1)
  const dx=step*(forward*sin+right*cos)/count,dz=step*(right*sin-forward*cos)/count
  for(let i=0;i<count;i++){
-   const {bridgeX,bridgeZ}=bridgePosition(view.bridgeX+dx,view.bridgeZ+dz)
+   const next=bridgePosition(view.bridgeX+dx,view.bridgeZ+dz)
+   // Reach the same window stops even when a frame takes a long step.
+   const bridgeX=view.station===7?clamp(next.bridgeX,-travel.side,travel.side):next.bridgeX
+   const bridgeZ=view.station===7?clamp(next.bridgeZ,travel.front,travel.aft):next.bridgeZ
    // Older flight links can put the eye inside a relocated console.
-   const inside=blocked(view.bridgeX,view.bridgeZ)
-   if(inside||!blocked(bridgeX,view.bridgeZ))view.bridgeX=bridgeX
-   if(inside||!blocked(view.bridgeX,bridgeZ))view.bridgeZ=bridgeZ
+   const inside=!clear(view.bridgeX,view.bridgeZ)
+   if(inside||clear(bridgeX,view.bridgeZ))view.bridgeX=bridgeX
+   if(inside||clear(view.bridgeX,bridgeZ))view.bridgeZ=bridgeZ
  }
+}
+
+// Look over the photographer's shoulder. Shorten the boom at the bulkheads
+// and look down more steeply when there's little room behind the tripod.
+export function tripodEye({bridgeX,bridgeZ,yaw}){
+ const angle=yaw*Math.PI/180,sin=Math.sin(angle),cos=Math.cos(angle)
+ const z=Math.max(-1.19,Math.min(4.22,bridgeZ+1.46*cos+.35*sin))
+ const crossesConsoles=Math.min(z,bridgeZ)<2.75&&Math.max(z,bridgeZ)>.55
+ const side=crossesConsoles?1.26:2.06
+ const x=Math.max(-side,Math.min(side,bridgeX-1.46*sin+.35*cos))
+ const dx=bridgeX-x,dz=z-bridgeZ,distance=Math.hypot(dx,dz)
+ const y=.54+Math.max(0,1-distance)*.37
+ return {x,y,z,yaw:Math.atan2(dx,dz),pitch:-Math.atan2(y,distance)+Math.min(.15,distance*.13)}
 }

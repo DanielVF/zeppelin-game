@@ -44,9 +44,16 @@ try{
  }
  await host.waitForFunction(()=>document.querySelector('#count').textContent==='6 / 6')
  const [helm,alt,eng,nav,observer]=guests
+ await helm.click('#centre')
+ await helm.waitForSelector('#hold:text("Manual")')
  await helm.click('#plus')
- await host.waitForTimeout(300);await host.click('#primary')
- assert.equal(await host.inputValue('#hd'),'176')
+ await helm.waitForSelector('#airflow:text("Rudder 5.0°")')
+ await helm.click('#centre')
+ await helm.waitForSelector('#airflow:text("Rudder 0.0°")')
+ await helm.click('#minus')
+ await helm.waitForSelector('#airflow:text("Rudder -5.0°")')
+ await host.click('#primary')
+ assert.equal(await host.inputValue('#hd'),'171')
  await host.click('#close')
  await alt.click('#minus')
  await alt.waitForSelector('#captainMode[aria-pressed=false]')
