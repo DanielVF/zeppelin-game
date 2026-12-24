@@ -1,3 +1,4 @@
+import {onshore,restoreShore} from './onshore.js'
 import {restoreRig} from './plate.js'
 import {surfaces,resumeHold} from './flightControls.js'
 import {validStart} from './sandbox.js'
@@ -73,7 +74,7 @@ export function restore(hash){
        (s.groundSpeed!==undefined&&!number(s.groundSpeed))||
        (s.inZone!==undefined&&typeof s.inZone!=='boolean'))return null
     const {station,external,yaw,pitch,zoom}=v
-    if(![1,2,3,4,5,6,7].includes(station)||typeof external!=='boolean'||
+    if(![1,2,3,4,5,6,7,onshore].includes(station)||typeof external!=='boolean'||
        ![yaw,pitch,zoom].every(number)||zoom<.65||zoom>3)return null
     const flight=Object.fromEntries(fields.filter(k=>Object.hasOwn(s,k)).map(k=>[k,s[k]]))
     // Older saves could have a heading awaiting helm approval.
@@ -85,6 +86,7 @@ export function restore(hash){
     flight.rudder=flight.freeHelm?Math.max(-1,Math.min(1,flight.rudder)):0
     flight.elevator=flight.freePitch?Math.max(-1,Math.min(1,flight.elevator)):0
     const view={station,external,yaw,pitch,zoom}
+    if(v.shore)view.shore=restoreShore(v.shore)
     if(v.rig)view.rig=restoreRig(v.rig)
     if(station===1&&number(v.bridgeX)&&number(v.bridgeZ))Object.assign(view,bridgePosition(v.bridgeX,v.bridgeZ))
     return {flight,view}

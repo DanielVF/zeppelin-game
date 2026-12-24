@@ -1,3 +1,5 @@
+import {onshore} from './onshore.js'
+import {shoreCaptains,walkingSurface} from './shoreScene.js'
 import {lensPosition,lensFov} from './plate.js'
 import {plateOptics} from './plateOptics.js'
 import {addBirds} from './birds.js'
@@ -17,8 +19,6 @@ import {moonAt,observer} from './astronomy.js'
 import {windAir} from './weather.js'
 import {createAltitude} from './altitude.js'
 import {frontGondola} from './simulation.js'
-import {elevation} from './elevation.js'
-import {milanGround} from './milanGrade.js'
 import {riverRaster,texels} from './rivers.js'
 import {landscapeTile} from './shore.js'
 import {instanceHaze,hillsideMaterial,lakeMaterial,settlementMaterial} from './landscape.js'
@@ -27,7 +27,7 @@ import {detailView} from './detailView.js'
 import {vegetationWind,foliageGLSL,reedGeometry} from './vegetation.js'
 import {lakeWind} from './lakeWind.js'
 import * as T from 'three'
-import {terrainHeight,noise} from './terrain.js'
+import {terrainHeight,surveyGround,noise} from './terrain.js'
 import {bounds as milan} from './milan.js'
 import {addVillages,createShip,addMooring} from './models.js'
 
@@ -239,9 +239,8 @@ function hills(scene,water,light,preview) {
       fields.push(farms.cover(e,y,land[i+1]))
       // Slopes come from the ground beside a river, not from its cut.
       const step=detailRadius(e,y)<300?2:25
-      const level=(x,n)=>milanGround(x,n,elevation(x,n)-198)
-      const dx=(level(e+step,y)-level(e-step,y))/(2*step)
-      const dz=(level(e,y-step)-level(e,y+step))/(2*step)
+      const dx=(surveyGround(e+step,y)-surveyGround(e-step,y))/(2*step)
+      const dz=(surveyGround(e,y-step)-surveyGround(e,y+step))/(2*step)
       gradient.push(dx,dz)
       cover.push(...woods.cover(e,y,land[i+1],Math.hypot(dx,dz),bank[i/3],fields[i/3]))
     }
@@ -304,7 +303,12 @@ function hills(scene,water,light,preview) {
     }
     return tile
   }
-  return (east,north,detail,overlay)=>{
+  function landMesh(east,north){
+    const i=Math.floor(east/2000),j=Math.floor(north/2000),key=i*100+j
+    if(!tiles.has(key))tiles.set(key,build(i*2000+1000,j*2000+1000))
+    return tiles.get(key).mesh
+  }
+  function stream(east,north,detail,overlay){
     // Compile the extra sampler only when a survey is requested.
     if(activeOverlay!==overlay){
       activeOverlay=overlay
@@ -359,6 +363,7 @@ function hills(scene,water,light,preview) {
     }
     return {tiles,pending}
   }
+  return {stream,landMesh}
 }
 
 function lighting(scene,sun,ambient){
@@ -541,7 +546,7 @@ export function flightRenderer(canvas){
   return new T.WebGLRenderer({canvas,antialias:true,alpha:false,logarithmicDepthBuffer:true})
 }
 
-export function createWorld(canvas,{preview=false,getOverlay,placeGlasses,bindPicker,profile,onScenery,smokeWind}={}) {
+export function createWorld(canvas,{preview=false,getOverlay,placeGlasses,bindPicker,bindSurface,profile,onScenery,smokeWind}={}) {
   let bridge,develop
   const stepOffset=new T.Vector3()
   const renderer=flightRenderer(canvas)
@@ -557,11 +562,18 @@ export function createWorld(canvas,{preview=false,getOverlay,placeGlasses,bindPi
   const vegetation=vegetationWind()
   Object.assign(light,vegetation.uniforms)
   const sky=atmosphere(scene,light)
-  const clouds=createClouds(light),maps=weatherMaps(!preview)
+  const smoke=createSmoke(scene,{light,budget:preview?Infinity:2,...smokeWind&&{sampleWind:smokeWind}})
+  const clouds=createClouds(light,smoke.mesh),maps=weatherMaps(!preview)
   const {water,reflect}=lake(scene,light,clouds)
   const terrain=hills(scene,water,light,preview)
-  const smoke=createSmoke(scene,{light,budget:preview?Infinity:2,...smokeWind&&{sampleWind:smokeWind}})
-  const villages=addVillages(scene,water,settlementMaterial(light),smoke,light)
+  const townMaterial=settlementMaterial(light)
+  const villages=addVillages(scene,water,townMaterial,smoke,light)
+  if(bindSurface){
+    const settlements=[]
+    scene.traverse(mesh=>{if(mesh.isMesh&&mesh.material===townMaterial)settlements.push(mesh)})
+    bindSurface(walkingSurface(terrain.landMesh,settlements))
+  }
+  const captains=shoreCaptains(scene)
   // Milan is 45 km from the usual start. Load it on approach, clear of the
   // worker and every lake flight.
   let city,cityRequest
@@ -595,15 +607,20 @@ export function createWorld(canvas,{preview=false,getOverlay,placeGlasses,bindPi
     const seat=!preview&&!view.external&&!view.sky&&(view.station===2?helm:view.station===4?engine:null)
     const port=view.station===3
     const positioning=view.station===7&&!view.glass
-    const rig=view.station===7&&view.glass?view.rig:null
+    const shore=view.station===onshore?view.shore:null
+    const rig=(view.station===7||shore)&&view.glass?view.rig:null
+    const viewerEast=shore?.east??east,viewerNorth=shore?.north??north
+    const poses=Object.values(state.crew??{}).filter(p=>p.id!==state.player&&p.shore).map(p=>p.shore)
+    if(!shore&&view.shore)poses.push(view.shore)
     const air=windAir(state.worldTime==null?{...state,worldTime:Date.UTC(2026,5,15,7)}:state)
     const weatherKey=JSON.stringify(state.weather)
     const fields=maps(state,weatherKey)
     const overlay=rig?undefined:getOverlay?.(state)
-    const frame=[positioning,view.loupe?.x,view.loupe?.y,view.exposing,view.rig&&Object.values(view.rig).join(),overlay,fields,weatherKey,air.second,view.station,view.sky,captain,state.target,state.freeHelm,state.rudder,state.rudderAngle,state.elevatorAngle,state.throttle?.join(),view.bridgeX,view.bridgeZ,view.binoculars,port,(port||captain)&&state.elevator,(port||captain)&&state.freePitch,(port||captain)&&state.ballast.join(),(port||captain)&&state.gas.join(),width,height,east,north,alt,heading,pitch,roll,time,speed,state.mission,state.mooring,view.external,view.yaw,view.pitch,view.zoom,view.side]
+    const frame=[shore?.east,shore?.north,shore?.height,shore?.yaw,shore?.pitch,state.bob,JSON.stringify(poses),positioning,view.loupe?.x,view.loupe?.y,view.exposing,view.rig&&Object.values(view.rig).join(),overlay,fields,weatherKey,air.second,view.station,view.sky,captain,state.target,state.freeHelm,state.rudder,state.rudderAngle,state.elevatorAngle,state.throttle?.join(),view.bridgeX,view.bridgeZ,view.binoculars,port,(port||captain)&&state.elevator,(port||captain)&&state.freePitch,(port||captain)&&state.ballast.join(),(port||captain)&&state.gas.join(),width,height,east,north,alt,heading,pitch,roll,time,speed,state.mission,state.mooring,view.external,view.yaw,view.pitch,view.zoom,view.side]
     if(!preview&&!view.exposing&&previousFrame&&frame.every((v,i)=>v===previousFrame[i]))return
     meter?.begin(renderer)
-    milanScenery(east,north)
+    milanScenery(viewerEast,viewerNorth)
+    captains(poses)
     previousFrame=frame
     if(width!==canvas.width||height!==canvas.height)renderer.setSize(width,height,false)
     camera.aspect=w/h
@@ -612,20 +629,25 @@ export function createWorld(canvas,{preview=false,getOverlay,placeGlasses,bindPi
     ship.rotation.set(pitch*rad,-heading*rad,-roll*rad,'YXZ')
     if(!preview)ship.userData.update(state)
     moor(ship,state)
-    const site=observer(air.second*1000,east,north)
+    const site=observer(air.second*1000,viewerEast,viewerNorth)
     update(air,site)
     light.hazeScale.value=state.weather?.haze??1
     scene.fog.density=.000173*light.hazeScale.value
     trains(time,air.darkness,state.mission)
     const yaw=(heading+(view.yaw||0))*rad,tilt=(view.pitch||0)*rad
-    ship.visible=!port&&(view.external||!!view.side)
-    camera.near=view.side ? .12 : 1
+    ship.visible=!port&&(view.external||!!view.side||!!shore)
+    camera.near=shore||view.side ? .12 : 1
     if(!view.external||preview||port||view.side||captain||seat)followTime=undefined
     if(preview){
       camera.position.set(east,alt,-north)
       if(view.overhead!=null)camera.rotation.set(-PI/2,-view.overhead*rad,0,'YXZ')
       else camera.lookAt(...view.target)
       camera.fov=view.fov??57
+    }else if(shore){
+      camera.position.set(shore.east,shore.height+1.64+(state.bob||0),-shore.north)
+      camera.rotation.set(shore.pitch*rad,-shore.yaw*rad,0,'YXZ')
+      camera.zoom=1
+      camera.fov=rig?lensFov(rig):72
     }else if(port){
       camera.position.set(-1.08,-frontGondola.down+.84,-frontGondola.forward-frontGondola.length/2+1.35+elevator.z)
         .applyQuaternion(ship.quaternion).add(ship.position)
@@ -714,7 +736,7 @@ export function createWorld(canvas,{preview=false,getOverlay,placeGlasses,bindPi
     }
     const detail=detailView(camera,view.binoculars)
     meter?.stage("Towns & people")
-    villages(time,north,state.mission,air,detail,weatherKey)
+    villages(time,viewerNorth,state.mission,air,detail,weatherKey)
     const loadingPeople=people(state,air,detail,camera,height,preview?view.visit??0:undefined)
     if(loadingPeople)previousFrame=undefined
     meter?.stage("Birds, wind & smoke")
@@ -723,7 +745,7 @@ export function createWorld(canvas,{preview=false,getOverlay,placeGlasses,bindPi
     if(smoke.update(time,state.mission,air,camera.position,state.worldTime,detail))previousFrame=undefined
     meter?.stage("Sky & terrain")
     sky(camera,time,site)
-    const {tiles,pending}=terrain(east,north,detail,overlay)
+    const {tiles,pending}=terrain.stream(viewerEast,viewerNorth,detail,overlay)
     city?.update(camera.position,detail,overlay)
     if(pending||city?.pending)previousFrame=undefined
     for(const t of tiles.values())for(const tree of t.trees??[])tree.visible=false
@@ -736,7 +758,7 @@ export function createWorld(canvas,{preview=false,getOverlay,placeGlasses,bindPi
     meter?.stage("World",true)
     if(rig)develop??=plateOptics()
     clouds(renderer,scene,camera,fields,time,null,meter,rig?
-      (color,depth)=>develop(renderer,camera,rig,state,!!view.exposing,color,depth,view.loupe):null)
+      (color,depth)=>develop(renderer,camera,rig,state,!!view.exposing,color,depth,view.loupe,!!shore):null)
     if((captain||seat||positioning)&&!view.binoculars){
       meter?.stage("Bridge",true)
       if(!bridge){

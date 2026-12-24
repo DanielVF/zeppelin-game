@@ -1,3 +1,4 @@
+import {smokeMaterial} from './smoke.js'
 import {createFilm,scattering} from './optics.js'
 import {relief,mapWidth,mapHeight,mapUV} from './landscape.js'
 import {weatherSampling} from './weatherSampling.js'
@@ -55,7 +56,6 @@ const quad=`
     gl_Position=vec4(position.xy,0.,1.);
   }`
 const depth=`
-  varying vec2 coord;
   uniform sampler2D sceneDepth;
   uniform vec2 planes;
   float eyeDepth(vec2 uv){
@@ -88,8 +88,8 @@ const fieldUniforms=`
   uniform vec4 region[6],slab[6];
   uniform int order[6];
   uniform int count;
-  uniform float elapsed,daylight,twilight,moonlight;
-  uniform vec3 sunDir,moonDir,hazeColor,tint,origin;
+  uniform float elapsed;
+  uniform vec3 moonDir,tint,origin;
   uniform mat4 unproject;
   // Negative region codes are the three diagnostic maps. Authored layers
   // retain both their fine and wide grids, including all three editor slots.
@@ -126,11 +126,13 @@ const skyline=`
    }
    gl_FragColor=vec4((shade+300.)/3800.,0.,0.,1.);
  }`
-const march=`
+const lighting=`
+  uniform float daylight,twilight,moonlight,winter;
+  uniform vec3 sunDir,hazeColor;
+`
+const trace=`
   ${depth}
   ${fieldUniforms}
-  uniform float winter;
-  ${scattering}
   uniform sampler2D ridge;
   uniform vec2 centre;
   float mountainSun(vec3 p){
@@ -317,10 +319,9 @@ const march=`
       result.a*=1.-absorbed;
     }
   }
-  void main(){
-    vec3 v=(unproject*vec4(coord*2.-1.,1.,1.)).xyz;
+  vec4 traceClouds(vec3 v,float z){
     vec3 ray=normalize(v);
-    float limit=min(26000.,eyeDepth(coord)*length(v));
+    float limit=min(26000.,z*length(v));
     float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
     vec4 c=vec4(0.,0.,0.,1.);
     for(int k=0;k<6;k++){
@@ -345,11 +346,24 @@ const march=`
       float phase=.019/(1.066-alignment);
       c.rgb+=directColor()*phase*scatter*(path/30000.)*daylight*c.a*shafts;
     }
+    return c;
+  }`
+
+const march=`
+  varying vec2 coord;
+  ${lighting}
+  ${scattering}
+  ${trace}
+  void main(){
+    vec3 v=(unproject*vec4(coord*2.-1.,1.,1.)).xyz;
+    vec4 c=traceClouds(v,eyeDepth(coord));
     // Preserve dark moonlit gradients in an 8-bit target.
     gl_FragColor=vec4(sqrt(max(c.rgb,vec3(0.))*.25),c.a);
   }`
 
 const composite=`
+  varying vec2 coord;
+  ${lighting}
   ${depth}
   ${fieldUniforms}
   uniform sampler2D sceneColor,volume;
@@ -412,7 +426,7 @@ const composite=`
     #include <colorspace_fragment>
   }`
 
-export function createClouds(light){
+export function createClouds(light,smoke){
   const horizon=new T.WebGLRenderTarget(320,320,{format:T.RedFormat,depthBuffer:false})
   let lastSun
   // Both views share the world-space skyline, lamp map and noise. Keep
@@ -453,6 +467,18 @@ export function createClouds(light){
   let film
   const flat=new T.OrthographicCamera()
   const size=new T.Vector2()
+  const plume=smoke&&smokeMaterial({...u,viewSize:{value:size}},`
+    ${trace}
+    uniform vec2 viewSize;
+    vec3 cloudedSmoke(vec3 color){
+      vec2 uv=gl_FragCoord.xy/viewSize;
+      // Reciprocal clip W gives eye depth even with logarithmic depth writes.
+      float z=1./gl_FragCoord.w;
+      if(z>eyeDepth(uv))discard;
+      vec3 v=(unproject*vec4(uv*2.-1.,1.,1.)).xyz;
+      vec4 cloud=traceClouds(v,z);
+      return color*cloud.a+cloud.rgb;
+    }`)
   return (renderer,scene,camera,fields,time,mirror=null,meter,photo)=>{
     if(mirror)size.set(mirror.width,mirror.height)
     else renderer.getDrawingBufferSize(size)
@@ -526,7 +552,12 @@ export function createClouds(light){
       u.drift.value[i].set(f.windEast*time,f.windNorth*time)
     })
     renderer.setRenderTarget(opaque)
-    renderer.render(scene,camera)
+    // Transparent puffs leave the depth of the scenery behind them intact.
+    // Keep them out of the background so we can trace to each puff instead.
+    const drawSmoke=smoke?.visible
+    if(drawSmoke)smoke.visible=false
+    try{renderer.render(scene,camera)}
+    finally{if(drawSmoke)smoke.visible=true}
     meter?.stage("Clouds",true)
     u.origin.value.setFromMatrixPosition(camera.matrixWorld)
     u.unproject.value.extractRotation(camera.matrixWorld).multiply(camera.projectionMatrixInverse)
@@ -542,6 +573,16 @@ export function createClouds(light){
     if(mirror)renderer.setRenderTarget(mirror)
     else film.begin(renderer,size.x,size.y,opaque.texture.type)
     renderer.render(resolve,flat)
+    if(drawSmoke){
+      const {autoClear}=renderer,{material}=smoke
+      renderer.autoClear=false
+      smoke.material=plume
+      try{renderer.render(smoke,camera)}
+      finally{
+        smoke.material=material
+        renderer.autoClear=autoClear
+      }
+    }
     if(photo)photo(renderer.getRenderTarget().texture,opaque.depthTexture)
     else if(!mirror)film.finish(renderer)
   }

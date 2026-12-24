@@ -1,3 +1,4 @@
+import {onshore,restoreShore} from './onshore.js'
 import {createFlightControls} from './flightControls.js'
 import {validPreset} from './sandbox.js'
 import {validWeather} from './weather.js'
@@ -9,13 +10,13 @@ function newFlight(mission=0,spawn){
  return flight
 }
 const controls=createFlightControls()
-let sequence=0,s=newFlight(),crew={},generation=0
+let flightId=0,sequence=0,s=newFlight(),crew={},generation=0
 function release(p){
  if(!p)return
  p.station=0;p.gen=++generation
 }
 function claim(p,k){
- if(!Number.isInteger(k)||k<1||k>7||p.station===k)return
+ if(!Number.isInteger(k)||k<1||k>onshore||p.station===k)return
  release(p);p.station=k
 }
 function syncClock(){
@@ -23,8 +24,9 @@ function syncClock(){
 }
 function replaceFlight(flight){
  s=flight
+ flightId++
  controls.reset(s)
- for(const a of Object.values(crew))a.gen=++generation
+ for(const a of Object.values(crew)){delete a.shore;a.gen=++generation}
 }
 function restart(mission){
  const anchor=s.worldStart===null?null:s.worldTime
@@ -35,7 +37,7 @@ function restart(mission){
    s.worldStart=anchor
  }
 }
-function publish(){syncClock();postMessage({...s,crew,bindings:controls.bindings,tick:++sequence,generation})}
+function publish(){syncClock();postMessage({...s,flightId,crew,bindings:controls.bindings,tick:++sequence,generation})}
 onmessage=({data:{id,c}})=>{
  let p=crew[id]
  if(c.type==='join'&&!p&&Object.keys(crew).length<6){
@@ -51,6 +53,10 @@ onmessage=({data:{id,c}})=>{
  else if(['bind','unbind','stick'].includes(c.type)){
    controls.command(s,p,c,performance.now())
    if(c.type==='stick')return // Publish at the normal snapshot rate.
+ }
+ else if(c.type==='shore'){
+   if(c.flightId===flightId)p.shore=restoreShore(c.value)
+   return
  }
  else if(c.type==='claim')claim(p,c.value)
  else if(c.type==='release')release(p)

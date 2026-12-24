@@ -10,9 +10,9 @@ Shorelines and place points © [OpenStreetMap contributors](https://www.openstre
 
 ## Villas and castles
 
-Sixteen standalone sites appear on the navigation chart as small terracotta houses. Zoom to 3× or closer to see names. Each site is available in the navigator’s sight list, the town survey and the building index. Villa Olmo and Villa d’Este remain part of Como and Cernobbio respectively.
+Seventeen standalone sites appear on the navigation chart as small terracotta houses. Zoom to 3× or closer to see names. Each site is available in the navigator’s sight list, the town survey and the building index. Villa Olmo and Villa d’Este remain part of Como and Cernobbio respectively.
 
-The modelling notes link to photographs, postcards and prints for the [western shore](estates-west.md), [central lake](estates-central.md) and [eastern and northern shores](estates-east.md). Positions follow the simplified shoreline and leave room for nearby town models. Where a plan starts at the quay, its local `marker` coordinates place the chart symbol and bearing target on the building.
+The modelling notes link to photographs, postcards and prints for the [western shore](estates-west.md), [central lake](estates-central.md) and [eastern and northern shores](estates-east.md). The [Villa Reale di Monza](estates-monza.md) stands inland, on the way to Milan. Positions follow the simplified shoreline and leave room for nearby town models. Where a plan starts at the quay, its local `marker` coordinates place the chart symbol and bearing target on the building.
 
 ## Como waterfront
 

@@ -62,11 +62,10 @@ function smokeGeometry(capacity){
   return geometry
 }
 
-function smokeMesh(light){
-  const geometry=smokeGeometry(maxSources*160)
-  const material=new T.ShaderMaterial({
+export function smokeMaterial(uniforms,cloudShader=""){
+  return new T.ShaderMaterial({
     transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
-    uniforms:{...light,daylight:{value:1}},
+    uniforms,depthTest:!cloudShader,
     vertexShader:`
       #include <common>
       #include <logdepthbuf_pars_vertex>
@@ -91,6 +90,7 @@ function smokeMesh(light){
     fragmentShader:`
       #include <logdepthbuf_pars_fragment>
       ${atmosphere}
+      ${cloudShader}
       varying vec3 plumePoint;
       varying vec2 disk;
       varying vec2 appearance;
@@ -112,12 +112,19 @@ function smokeMesh(light){
         float fadeEdge=1.-smoothstep(.68,1.,length(disk));
         float tone=appearance.x*(.83+.35*turbulence+.15*disk.y);
         vec3 color=vec3(tone,tone*.965,tone*.918)*mix(.055,1.,daylight);
-        gl_FragColor=vec4(haze(color,plumePoint,distance(cameraPosition,plumePoint)),body*fadeEdge*appearance.y);
+        float opacity=body*fadeEdge*appearance.y;
+        if(opacity<=0.)discard;
+        color=haze(color,plumePoint,distance(cameraPosition,plumePoint));
+        ${cloudShader?'color=cloudedSmoke(color);':''}
+        gl_FragColor=vec4(color,opacity);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         }`
   })
-  const mesh=new T.Mesh(geometry,material)
+}
+
+function smokeMesh(light){
+  const mesh=new T.Mesh(smokeGeometry(maxSources*160),smokeMaterial({...light,daylight:{value:1}}))
   mesh.frustumCulled=false
   mesh.visible=false
   return mesh
@@ -365,5 +372,5 @@ export function createSmoke(scene,{sampleWind=windAt,ambient=windAir,light,budge
 
   // Rebuild every plume from its recent history on the next update.
   function reset(){lastTick=undefined}
-  return {addSource,update,reset}
+  return {addSource,update,reset,mesh}
 }

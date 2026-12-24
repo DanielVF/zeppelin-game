@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {Raycaster,Vector3} from 'three'
 import {landmarks,sights,terrainHeight,waterLevel} from '../src/terrain.js'
 import {estates,worldPoint,localPoint,plans,townAt} from '../src/towns/plans.js'
+import {park,drive} from '../src/towns/estates-monza.js'
 import {buildTown} from '../src/towns/build.js'
 import {townViews} from '../src/towns/views.js'
 import starter from '../src/towns/starter.js'
@@ -27,10 +28,10 @@ test('plans use chart names and quay faces line up with the physical shoreline',
 })
 
 test('estate bearings locate compact dry sites and preserve town indices',()=>{
-  assert.equal(estates.length,16)
+  assert.equal(estates.length,17)
   const nesso=landmarks.findIndex(t=>t.name==='Nesso')
   assert.ok(nesso>0)
-  assert.deepEqual(sights,[...landmarks.slice(0,nesso),...estates,...landmarks.slice(nesso)])
+  assert.deepEqual(sights,[...landmarks.slice(0,nesso),...estates.slice(0,16),...landmarks.slice(nesso),...estates.slice(16)])
   for(const {name,east,north} of estates){
     const plan=plans.get(name)
     assert.equal(townAt(east,north)?.name,name)
@@ -39,6 +40,39 @@ test('estate bearings locate compact dry sites and preserve town indices',()=>{
       assert.ok(right-left<200&&back-front<200,name)
     }
   }
+})
+
+test('Villa Reale stands on level ground with an open axis from the avenue to the garden',()=>{
+  const plan=plans.get('Villa Reale di Monza')
+  assert.equal(sights.at(-1).name,plan.name,'later estates never shift saved sight indices')
+  // Terrain vertices are 50 m apart. Every corner under the grounds must be level.
+  for(let x=-280;x<=255;x+=15)for(let z=-270;z<=300;z+=15){
+    const {east,north}=worldPoint(plan,x,z)
+    assert.ok(Math.abs(terrainHeight(east,north)+19)<1e-6,x+', '+z)
+  }
+  // No step where the grades meet each other or the surrounding survey.
+  for(const x of [-95,0,95])for(let z=-900;z<400;z+=5){
+    const a=worldPoint(plan,x,z),b=worldPoint(plan,x,z+5)
+    assert.ok(Math.abs(terrainHeight(a.east,a.north)-terrainHeight(b.east,b.north))<2.5,x+', '+z)
+  }
+  const buildings=[[-60,60,-51,52],[-211,-48,-87,-42],[48,123,-85,-42],[120,135,-199,-72]]
+  for(const [x,z,r] of plan.trees){
+    // The view stays open as far as the stream. Trees close it on the far bank.
+    assert.ok(z>200||Math.abs(x)>r+5,'tree on the axis at '+x+', '+z)
+    assert.ok(!buildings.some(([a,b,c,d])=>x>a-r&&x<b+r&&z>c-r&&z<d+r),'tree in a building at '+x+', '+z)
+    const {east,north}=worldPoint(plan,x,z)
+    assert.equal(townAt(east,north),plan)
+  }
+  // Wild woodland stays outside the whole park, and nothing blocks the drive.
+  const [l,r,f,b]=park
+  for(let x=l;x<=r;x+=10)for(let z=f;z<=b;z+=10){
+    const {east,north}=worldPoint(plan,x,z)
+    assert.equal(townAt(east,north),plan,'gap in the park at '+x+', '+z)
+  }
+  drive.slice(1).forEach(([c,d],i)=>{
+    const [a,b]=drive[i]
+    for(let t=0;t<=1;t+=.01)assert.ok(plan.trees.every(([x,z])=>Math.hypot(x-a-(c-a)*t,z-b-(d-b)*t)>5),'tree on the drive')
+  })
 })
 
 test('rotated local positions agree with Three.js, and the starter is repeatable',()=>{

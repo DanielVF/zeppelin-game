@@ -59,6 +59,7 @@ Use `worldPoint(plan,x,z)` and `localPoint(plan,east,north)` from `plans.js` to 
 | `style` | Supply arrays of plaster and roof colors in `plaster` and `tiles`. Set `floors:[min,max]`, `lotWidth` in metres and `sideDensity` from 0 to 1. |
 | `houses` | Use `x,z,width,depth`. Optional fields include `base,levels,color,tile,ornate` and `balconies:[1,2]` for the first two upper floors. |
 | `churches` | Give each a `name,x,z`. Adjust `width,length,height,tower,spire,cupola,angle,color,tile`. Tower height and cupola radius can each be zero. The tower sits on the positive x side before rotation. |
+| `grade` | Level an inland site where the survey is lumpy. Each pad has a `box` of `[left,right,front,back]`, `heights` for its front and back edges, and a `blend` in metres back to the survey. Extend it at least 70 m past the buildings, because terrain vertices are 50 m apart. See the [Villa Reale](src/towns/estates-monza.js). |
 | `trees` | Plant individual trees with `[x,z,crownRadius]`. Place them on dry ground clear of roofs and approach markers. |
 
 Quays change the water mask and flight terrain. Keep them close to the original shore and confined to Lake Como at the game's zero elevation. Check nearby routes and piers after any adjustment. The town generator samples building sites at intervals up to 12 m and rejects submerged samples. Divide steep plots into terraces. Inspect the edges visually because the rendered ground uses a coarser 50 m grid.

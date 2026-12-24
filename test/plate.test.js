@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {walkBridge,tripodEye} from '../src/bridgeWalk.js'
-import {lensFov,lensPosition,initialRig,exposure,focusDistance,orthoWeights,restoreRig} from '../src/plate.js'
+import {lensFov,lensPosition,initialRig,exposure,focusDistance,blurScale,tiltSlope,orthoWeights,restoreRig} from '../src/plate.js'
 import {checkpoint,restore} from '../src/checkpoint.js'
 import {start} from '../src/simulation.js'
 
@@ -29,7 +29,23 @@ test('stops and shutter ratios affect exposure independently of rack focus',()=>
  assert.equal(exposure({...initialRig,iris:4}),.25)
  assert.equal(exposure({...initialRig,shutter:4,focus:100}),2)
  assert.equal(focusDistance({...initialRig,focus:0}),Infinity)
- assert.equal(focusDistance({...initialRig,focus:100}),30)
+ assert.equal(focusDistance({...initialRig,focus:100}),2)
+})
+test('depth of field follows a real lens on a 13 × 18 cm plate',()=>{
+ // Blur disc diameter on the plate in millimetres.
+ const disc=(rig,z)=>2*130*blurScale(rig)*Math.abs(1/z-1/focusDistance(rig))
+ const distant={...initialRig,focus:0}
+ // 200 mm at f/8 has a 25 mm pupil: 25 × 200 / 50000 = 0.1 mm at 50 m.
+ assert.ok(Math.abs(disc(distant,50)-.1)<.001)
+ assert.ok(Math.abs(disc({...distant,iris:4},50)-.05)<.001)
+ assert.ok(Math.abs(disc({...distant,lens:300},50)-.225)<.001)
+ // The default focus holds distant scenery within 0.1 mm.
+ for(const z of [40,300,40000])assert.ok(disc(initialRig,z)<.1)
+ // A close subject at full aperture still throws the lake out of focus.
+ assert.ok(disc({...initialRig,focus:100,iris:0},1000)>4)
+ assert.equal(tiltSlope(initialRig),0)
+ // The hinge lies f / sin θ from the lens, about 2.3 m at 5 degrees.
+ assert.ok(Math.abs(1/tiltSlope({...initialRig,tilt:5})-2.295)<.001)
 })
 test('chart 85 preserves neutral luminance while suppressing red',()=>{
  const [r,g,b]=orthoWeights(readFileSync(new URL('../docs/camera/air-service.csv',import.meta.url),'utf8'))

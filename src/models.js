@@ -21,6 +21,7 @@ import centralEstates from './towns/estates-central-details.js'
 import eastEstates from './towns/estates-east-details.js'
 import bellagioEstates from './towns/estates-bellagio-details.js'
 import westEstates from './towns/estates-west-details.js'
+import monzaEstates from './towns/estates-monza-details.js'
 import {windAt,sailStep} from './wind.js'
 import * as T from 'three'
 import {inRiver} from './rivers.js'
@@ -451,7 +452,7 @@ function boat(steamer){
 
 const details={Como:comoDetails,...resortDetails,...westDetails,...eastDetails,...tremezzoDetails,...larioDetails,...northDetails,...leccoDetails,
   ...inlandDetails,...southComoDetails,...erbaDetails,...brianzaDetails,
-  ...centralEstates,...eastEstates,...westEstates,...bellagioEstates}
+  ...centralEstates,...eastEstates,...westEstates,...bellagioEstates,...monzaEstates}
 export function buildSettlements(scene,recorder,material,smoke,signals){
   let seed=101
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)

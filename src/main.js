@@ -1,3 +1,4 @@
+import {onshore,landfall,walker} from './onshore.js'
 import {photographer} from './photographer.js'
 import {cabAltitude} from './cab.js'
 import {engineBound,axisNames} from './flightControls.js'
@@ -20,13 +21,22 @@ import {frameMeter} from './frameMeter.js'
 import {createWorld} from './world'
 import {createNetwork} from './network'
 import {initChart} from './chart'
-import {createElement,Clock3,Users,Pause,Play,Flag,X,ShipWheel,MoveVertical,Cog,Map,Shield,Camera,ClipboardList,Gauge,Mountain,Navigation,Fuel,Eye,SlidersHorizontal} from 'lucide'
+import {createElement,Clock3,Users,Pause,Play,Flag,X,ShipWheel,MoveVertical,Cog,Map,Shield,Camera,Footprints,ArrowUp,ClipboardList,Gauge,Mountain,Navigation,Fuel,Eye,SlidersHorizontal} from 'lucide'
 const $=s=>document.querySelector(s)
 function icon(shape){return createElement(shape,{class:'lucide'}).outerHTML}
 document.querySelectorAll('i[data-icon]').forEach(i=>i.outerHTML=icon({Clock3,Users,Pause,Flag,X}[i.dataset.icon]))
-const names=['Observer','Captain','Helm','Altitude','Engineering','Navigation','Exterior','Camera']
+const names=['Observer','Captain','Helm','Altitude','Engineering','Navigation','Exterior','Camera','Onshore']
 const canvas=$('#sky'),dialog=$('dialog'),controls=$('#controls')
-const walking=new Set()
+const walking=new Set(),hiker=walker()
+let surface
+// Recent landing and boarding places on this flight.
+let visited=[]
+function visit({east,north}){visited=[...visited,{east,north}].slice(-12)}
+function stopWalking(){
+ walking.clear()
+ hiker.stop()
+ $('#walkStick span').style.transform=''
+}
 const entrance={bridgeX:0,bridgeZ:4.02,yaw:0,pitch:-5,zoom:1}
 const view={...entrance,station:1,external:false}
 let returnPose=entrance,pickStation,gesture
@@ -52,7 +62,7 @@ function saveFlight(){
 }
 function solo(saved,firstFlight=false){
  if(saved)Object.assign(view,saved.view)
- else view.station=1
+ else {view.station=1;delete view.shore}
  if(view.station===1||view.station===6)view.external=view.station===6
  mode='solo';code='';status=''
  worker=new Worker(new URL('./host.worker.js',import.meta.url),{type:'module'})
@@ -83,7 +93,13 @@ function receive(s){
    releaseAxis()
    if(gesture?.item?.wheel)gesture=null
  }
- if(prev&&prev.mission!==s.mission){
+ if(prev&&prev.flightId!==s.flightId){
+   delete view.shore
+   visited=[]
+   sharedPose=undefined
+ }
+ if(prev&&(prev.mission!==s.mission||view.station===onshore&&prev.flightId!==s.flightId)){
+   if(view.glass)setGlass(false)
    dialog.close()
    resetView()
  }
@@ -121,16 +137,29 @@ function render(t){
   }
   if(view.station===7)photo.move(walking,seconds)
   if(view.side)chart.sight(s.heading)
-  if(!photo.reviewing&&canvas.clientWidth&&(view.station!==5||view.side)){
-   if(!draw){
-     try { draw=createWorld(canvas,{getOverlay,placeGlasses:bridge.place,bindPicker:pick=>pickStation=pick}) }
+  const visible=!photo.reviewing&&canvas.clientWidth&&(view.station!==5||view.side)
+  if(visible&&!draw){
+     try {
+       draw=createWorld(canvas,{getOverlay,placeGlasses:bridge.place,
+         bindPicker:pick=>pickStation=pick,bindSurface:sample=>surface=sample})
+     }
      catch(error){
        console.error(error)
        modal('3D view unavailable','<p>Enable WebGL2 and hardware acceleration, then reload the page. Station controls remain available.</p>')
        noWebGL=true;lastPanel=''
        draw=()=>{}
      }
+  }
+  if(view.station===onshore){
+   if(!view.shore){
+     view.shore=landfall(s,surface,visited)
+     if(view.shore)visit(view.shore)
    }
+   if(!view.shore)leaveStation()
+   else if(!photo.busy)s.bob=hiker.move(view.shore,walking,seconds,surface,view.glass)
+  }
+  if(visible){
+   s.player=me()?.id
    if(meter.active)meter.frame(draw,s,view)
    else draw(s,view)
    if(view.exposing)photo.capture()
@@ -142,9 +171,9 @@ const pad=(n,w=2)=>String(Math.floor(n)).padStart(w,'0')
 const deg=x=>pad(Math.round(x)%360,3)+'°'
 const escape=t=>String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 function text(sel,v){const el=$(sel);if(el&&el.textContent!==String(v))el.textContent=v}
-function resetView(){photo.escape();walking.clear();chart.leave();bridge.reset();view.sky=false;Object.assign(view,view.station===1?entrance:{bridgeX:0,bridgeZ:0,yaw:0,pitch:0,zoom:1})}
+function resetView(){photo.escape();stopWalking();chart.leave();bridge.reset();view.sky=false;Object.assign(view,view.station===1?entrance:{bridgeX:0,bridgeZ:0,yaw:0,pitch:0,zoom:1})}
 function setGlass(active){
- walking.clear()
+ stopWalking()
  gesture=null
  canvas.style.cursor='';canvas.title=''
  view.glass=active
@@ -171,8 +200,44 @@ function leaveStation(){
  select(1)
 }
 $('#disconnect').onclick=leaveStation
-$('nav').innerHTML=[Shield,ShipWheel,MoveVertical,Cog,Map,Eye,Camera].map((sym,i)=>`<button>${icon(sym)}${names[i+1]}<kbd>${i+1}</kbd></button>`).join('')
-document.querySelectorAll('nav button').forEach((b,i)=>b.onclick=()=>select(i+1))
+$('#board').innerHTML=icon(ArrowUp)
+$('#board').onclick=()=>{
+ if(view.shore)visit(view.shore)
+ delete view.shore
+ leaveStation()
+}
+$('#shoreCamera').innerHTML=icon(Camera)+'Camera'
+$('#shoreCamera').onclick=()=>{if(view.shore)setGlass(true)}
+const stick=$('#walkStick')
+stick.onpointerdown=e=>{
+ stick.setPointerCapture(e.pointerId)
+ stick.onpointermove(e)
+}
+stick.onpointermove=e=>{
+ if(!stick.hasPointerCapture(e.pointerId))return
+ const rect=stick.getBoundingClientRect()
+ const dx=e.clientX-rect.left-rect.width/2,dy=e.clientY-rect.top-rect.height/2
+ const radius=Math.max(28,Math.hypot(dx,dy))
+ hiker.stick.right=dx/radius
+ hiker.stick.forward=-dy/radius
+ stick.firstElementChild.style.transform='translate('+dx*28/radius+'px,'+dy*28/radius+'px)'
+}
+stick.onlostpointercapture=()=>{
+ hiker.stick.right=hiker.stick.forward=0
+ stick.firstElementChild.style.transform=''
+}
+// Publish only changed poses, at the same cadence as flight snapshots.
+let sharedPose
+setInterval(()=>{
+ if(!state||mode==='solo'||(mode==='guest'&&!net.connected)){sharedPose=undefined;return}
+ const pose=JSON.stringify(view.shore)
+ if(pose===sharedPose)return
+ sharedPose=pose
+ send({type:'shore',flightId:state.flightId,value:view.shore??null})
+},100)
+const stations=[1,2,3,4,5,6,onshore]
+$('nav').innerHTML=[Shield,ShipWheel,MoveVertical,Cog,Map,Eye,Footprints].map((sym,i)=>`<button>${icon(sym)}${names[stations[i]]}<kbd>${i+1}</kbd></button>`).join('')
+document.querySelectorAll('nav button').forEach((b,i)=>b.onclick=()=>select(stations[i]))
 $('#stats').innerHTML=[['Airspeed','km/h',Gauge],['Altitude','m',Mountain],['Heading','',Navigation],['Fuel','%',Fuel]].map(([label,unit,sym],i)=>`<div class="stat"><small>${icon(sym)}${label}</small><b id="s${i}"></b><em>${unit}</em></div>`).join('')
 $('#compass').innerHTML=`<svg viewBox="0 0 144 144"><circle cx="72" cy="72" r="68" fill="#10212dda" stroke="#fff3ce" stroke-width="1.5"/><circle cx="72" cy="72" r="64" fill="none" stroke="#edc37b" stroke-width=".8"/>
 <g id="dial">${Array.from({length:72},(_,i)=>`<path transform="rotate(${i*5} 72 72)" d="M72 11v${i%3?4:9}" stroke="#ffe3ac" stroke-width="${i%3?1:1.7}"/>`).join('')}
@@ -181,8 +246,9 @@ ${[...'NESW'].map((d,i)=>`<text x="72" y="36" transform="rotate(${90*i} 72 72)" 
 function panel(){
  const k=view.station,disabled=!owns()
  document.body.classList.toggle('positioning',k===7)
- photo.show(k===7&&!!view.glass)
- $('#disconnect').hidden=k<2||k===6
+ document.body.classList.toggle('onshore',k===onshore)
+ photo.show((k===7||k===onshore)&&!!view.glass)
+ $('#disconnect').hidden=k<2||k===6||k===onshore
  // Keep keyboard and mouse controls available when the cabin cannot render.
  const fallback=(k===2||k===4)&&(noWebGL||!canvas.clientWidth)
  controls.hidden=k!==3&&!fallback
@@ -192,7 +258,7 @@ function panel(){
  document.body.classList.toggle('navigation',k===5)
  chart.show(k===5&&!view.side)
  $('#objective').hidden=k!==1
- document.querySelectorAll('nav button').forEach((b,i)=>b.classList.toggle('active',i+1===k))
+ document.querySelectorAll('nav button').forEach((b,i)=>b.classList.toggle('active',stations[i]===(k===7?1:k)))
  $('#camera').innerHTML=icon(Camera)+(view.external?'Exterior':'Gondola')
  $('#primary').innerHTML=disabled?icon(Eye)+'Take control':k===1?icon(ClipboardList)+'Orders':icon(SlidersHorizontal)+'Station'
  if(controls.hidden){controls.replaceChildren();return}
@@ -448,7 +514,7 @@ $('#crew').onclick=()=>{
    $('#host').disabled=$('#join').disabled=true
    net=connect()
    try{
-    if(guest){await net.join(room,name);worker.terminate();worker=null;mode='guest';code=room;act('claim',view.station);dialog.close()}
+    if(guest){await net.join(room,name);delete view.shore;worker.terminate();worker=null;mode='guest';code=room;act('claim',view.station);dialog.close()}
     else{code=await net.host();mode='host';$('#crew').click()}
    }catch(e){net.close();text('#status',e.message);if($('#host'))$('#host').disabled=$('#join').disabled=false}
  }
@@ -479,7 +545,7 @@ $('#conditions').onclick=()=>{
  text('#moon',lunarReport(state.worldTime))
 }
 $('#pause').onclick=()=>act('pause')
-$('#camera').onclick=()=>{if(view.station===3||view.station===7)return;if([1,6].includes(view.station))return select(view.station===1?6:1);view.external=!view.external;resetView();update()}
+$('#camera').onclick=()=>{if(view.station===3||view.station===7||view.station===onshore)return;if([1,6].includes(view.station))return select(view.station===1?6:1);view.external=!view.external;resetView();update()}
 function helmCommand(id){
  if(id==='centre')act('rudder',0)
  else act('nudge',id==='plus'?5:-5)
@@ -497,10 +563,11 @@ function hit(e){
 }
 function seated(){return !view.external&&!view.sky&&[2,4].includes(view.station)}
 canvas.onpointerdown=e=>{
- if(view.glass||view.station===3||!e.isPrimary||e.button!==0)return
+ if(view.glass||view.station===3||(!e.isPrimary&&view.station!==onshore)||gesture||e.button!==0)return
  const item=hit(e)
+ const aim=view.station===onshore?view.shore:view.rig
  canvas.title=''
- gesture={item,x:e.clientX,y:e.clientY,id:e.pointerId,yaw:view.rig.yaw,pitch:view.rig.pitch,start:item?.wheel?(state.freeHelm?state.rudder*26:state.rudderAngle):item?.engine!=null?enginePower(state,item.engine):0}
+ gesture={item,x:e.clientX,y:e.clientY,id:e.pointerId,yaw:aim?.yaw,pitch:aim?.pitch,start:item?.wheel?(state.freeHelm?state.rudder*26:state.rudderAngle):item?.engine!=null?enginePower(state,item.engine):0}
  canvas.setPointerCapture(e.pointerId)
 }
 canvas.onpointermove=e=>{
@@ -511,7 +578,7 @@ canvas.onpointermove=e=>{
    canvas.style.cursor=item?(button?'pointer':item.wheel?'ew-resize':'ns-resize'):seated()?'default':''
    if(!item)canvas.title=''
    else if(view.station===7)canvas.title='Look through the ground glass · Enter'
-   else if(view.station===1)canvas.title=names[item.station]+' · '+item.station
+   else if(view.station===1)canvas.title=item.station===7?'Click to use the camera':names[item.station]+' · '+item.station
    else if(item.helm)canvas.title=item.helm==='centre'?'Centre rudder':'Adjust rudder by 5°'
    else if(item.preset)canvas.title=item.preset.label
    else if(item.wheel)canvas.title='Drag left or right to steer'
@@ -523,6 +590,13 @@ canvas.onpointermove=e=>{
  const dx=e.clientX-x,dy=e.clientY-y
  if(Math.hypot(dx,dy)>4)gesture.drag=true
  if(!gesture.drag)return
+ if(view.station===onshore){
+   if(view.shore&&gesture.yaw!=null){
+     view.shore.yaw=(gesture.yaw+dx*.22)%360
+     view.shore.pitch=Math.max(-88,Math.min(88,gesture.pitch-dy*.22))
+   }
+   return
+ }
  if(view.station===7){
    view.rig.yaw=(gesture.yaw+dx*.25)%360
    view.rig.pitch=Math.max(-80,Math.min(80,gesture.pitch-dy*.18))
@@ -552,8 +626,8 @@ canvas.onlostpointercapture=canvas.onpointerup=e=>{
  else if(view.station===2&&item.helm&&end?.helm===item.helm)helmCommand(item.helm)
  else if(view.station===4&&item.preset&&end?.preset===item.preset)send({type:'power',index:-1,value:item.preset.value})
 }
-canvas.ondblclick=()=>{if(view.station!==7)resetView()}
-canvas.onwheel=e=>{if(view.station!==7&&view.station!==3&&!seated())view.zoom=Math.max(.65,Math.min(3,view.zoom*Math.exp(-e.deltaY*.001)))}
+canvas.ondblclick=()=>{if(view.station!==7&&view.station!==onshore)resetView()}
+canvas.onwheel=e=>{if(view.station!==onshore&&view.station!==7&&view.station!==3&&!seated())view.zoom=Math.max(.65,Math.min(3,view.zoom*Math.exp(-e.deltaY*.001)))}
 onkeydown=e=>{
  if(dialog.open||e.repeat||e.defaultPrevented)return
  if(e.key==='Escape'){
@@ -567,7 +641,7 @@ onkeydown=e=>{
  }
  if(e.target.matches('input:not([type=range]),select'))return
  const key=e.key.toLowerCase()
- if(/^[1-7]$/.test(key))select(+key)
+ if(/^[1-7]$/.test(key))select(stations[+key-1])
  if(key==='f'&&!e.ctrlKey&&!e.metaKey&&!e.altKey)$('#fps').click()
  if(key==='m'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&state?.mission===0){
    showAtlas=!showAtlas
@@ -576,6 +650,14 @@ onkeydown=e=>{
  if(key==='p')$('#pause').click()
  if(view.station===7&&!view.glass&&key==='enter'){e.preventDefault();setGlass(true);return}
  if(view.glass&&e.code==='Space'){e.preventDefault();photo.expose()}
+ if(view.station===onshore){
+   if(['w','a','s','d','shift','arrowleft','arrowright','arrowup','arrowdown'].includes(key)&&
+      !(view.glass&&key.startsWith('arrow'))){
+     e.preventDefault()
+     walking.add(key)
+   }
+   return
+ }
  if((view.station===1||view.station===7)&&!view.sky&&['w','a','s','d'].includes(key))walking.add(key)
  if(key==='b'&&view.station===1&&!view.sky)bridge.toggle()
  if(key==='v'&&view.station!==5&&view.station!==7)$('#camera').click()
@@ -591,9 +673,9 @@ function axis(){
 setInterval(()=>{if(manual)axis()},80)
 function releaseAxis(){manual=0}
 onkeyup=e=>{walking.delete(e.key.toLowerCase());releaseAxis()}
-onblur=()=>{gesture=null;walking.clear();releaseAxis()}
+onblur=()=>{gesture=null;stopWalking();releaseAxis()}
 document.addEventListener('focusin',e=>{
- if(dialog.open||e.target.matches('input,select'))walking.clear()
+ if(dialog.open||e.target.matches('input,select'))stopWalking()
 })
 document.onvisibilitychange=()=>{if(document.hidden&&mode!=='guest'&&state&&!state.paused)act('pause')}
 const showWindward=location.hash==='#mission-2'

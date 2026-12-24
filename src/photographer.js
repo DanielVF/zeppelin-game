@@ -1,3 +1,4 @@
+import {onshore} from './onshore.js'
 import {lenses,limits,stops,times,focusDistance,initialRig,clamp} from './plate.js'
 import {walkBridge} from './bridgeWalk.js'
 import './photographer.css'
@@ -9,7 +10,7 @@ function reading(k,r){
  if(k==='shutter')return n?'1/'+times[n]:'1 s'
  if(k==='focus'){
    const m=focusDistance(r)
-   return !n?'∞':m>=1000?(m/1000).toFixed(1)+' km':Math.round(m)+' m'
+   return !n?'∞':m>=1000?(m/1000).toFixed(1)+' km':(m<10?m.toFixed(1):Math.round(m))+' m'
  }
  return ''
 }
@@ -147,7 +148,7 @@ export function photographer(view,canvas,exit){
  function begin(e,key,el){
    if(!e.isPrimary||e.button||review||view.exposing)return
    el.setPointerCapture(e.pointerId)
-   drag={key,x:e.clientX,y:e.clientY,id:e.pointerId,start:{...view.rig},width:el.clientWidth}
+   drag={key,x:e.clientX,y:e.clientY,id:e.pointerId,start:{...(key==='aim'&&view.station===onshore?view.shore:view.rig)},width:el.clientWidth}
  }
  for(const el of cloth.querySelectorAll('[data-wheel]')){
    const k=el.dataset.wheel
@@ -183,8 +184,10 @@ export function photographer(view,canvas,exit){
    const {key:k,start,width}=drag
    const dx=(e.clientX-drag.x)/width,dy=(e.clientY-drag.y)/width
    if(k==='aim'){
-     view.rig.yaw=(start.yaw+dx*75)%360
-     view.rig.pitch=clamp(start.pitch-dy*75,-80,80)
+     const aim=view.station===onshore?view.shore:view.rig
+     aim.yaw=(start.yaw+dx*75)%360
+     const limit=view.station===onshore?88:80
+     aim.pitch=clamp(start.pitch-dy*75,-limit,limit)
    }else set(k,start[k]+(dx-dy)*(limits[k][1]-limits[k][0])*.7)
  }
  cloth.onlostpointercapture=()=>drag=null
@@ -208,6 +211,7 @@ export function photographer(view,canvas,exit){
      walkBridge(pos,keys,dt)
      r.bridgeX=pos.bridgeX;r.bridgeZ=pos.bridgeZ
    },
+   get busy(){return !!(review||view.exposing||squeeze)},
    get reviewing(){return review},
    capture(){
      // Copy in the same frame, before WebGL discards the drawing buffer.

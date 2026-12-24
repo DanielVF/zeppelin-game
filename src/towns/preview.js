@@ -22,7 +22,7 @@ visit.onclick=()=>{
   else animate()
 }
 const url=new URL(location.href)
-const labels={streets:'Streets',crowd:'Crowd',viaduct:'Viaduct',rail:'Station',night:'Night train',water:'Water level',gondola:'Gondola',aerial:'Aerial',villa:'Villa Olmo',church:'Church',basilica:'Basilica',hotel:'Hotel',arcades:'Arcades'}
+const labels={streets:'Streets',crowd:'Crowd',viaduct:'Viaduct',rail:'Station',night:'Night train',water:'Water level',gondola:'Gondola',aerial:'Aerial',villa:'Villa Olmo',church:'Church',basilica:'Basilica',hotel:'Hotel',arcades:'Arcades',court:'Court',garden:'Garden',avenue:'Avenue',park:'Park'}
 const sites=new Map(sights.map(site=>[site.name,site]))
 for(const name of [...sites.keys()].sort())select.add(new Option(name,name))
 const initial=url.searchParams.get('town')

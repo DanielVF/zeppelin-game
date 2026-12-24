@@ -57,7 +57,8 @@ export const landmarksByTown={
   Ossuccio:['Campanile di Santa Maria Maddalena'],
   'Pognana Lario':['Terrazze della Trinità'],
   Tremezzo:['Grand Hotel Tremezzo'],
-  Varenna:['San Giorgio','Riva Grande arcades']
+  Varenna:['San Giorgio','Riva Grande arcades'],
+  'Villa Reale di Monza':['Cappella Reale','Cavallerizza','Scuderie Reali','Teatro di Corte','Serrone']
 }
 const studies={
   Colonno:'colonno.md',

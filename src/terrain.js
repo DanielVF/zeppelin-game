@@ -1,7 +1,7 @@
 import region from './region.json' with {type:'json'}
 import {nessoBank} from './nesso.js'
 import {railTerrain,raceStation} from './railways.js'
-import {quayAt,estates} from './towns/plans.js'
+import {quayAt,estates,estateGround} from './towns/plans.js'
 import {elevation} from './elevation.js'
 import {milanGround} from './milanGrade.js'
 import lakes from './lakes.js'
@@ -36,12 +36,14 @@ export function waterLevel(x,n){
   if(row)for(let i=0;i<row.length;i+=3)if(x>=row[i]&&x<row[i+1])return row[i+2]
   return null
 }
+// The regional survey with every construction grade, before rail and rivers.
+export const surveyGround=(x,n)=>estateGround(x,n,milanGround(x,n,elevation(x,n)-198))
 // Lakes only. Rivers slope, so terrainHeight carries their surface and
 // riverAt in rivers.js gives the distance to the bank.
 export function terrainHeight(x,n){
   const quay=quayAt(x,n)
   if(quay)return quay.z<quay.q.front?0:quay.q.height
-  return waterLevel(x,n)??railTerrain(x,n,riverGround(x,n,milanGround(x,n,elevation(x,n)-198)))
+  return waterLevel(x,n)??railTerrain(x,n,riverGround(x,n,surveyGround(x,n)))
 }
 
 export const home=[-6250,-260]
@@ -78,9 +80,10 @@ export const landmarks=towns.map(([name,east,north,population])=>{
   }
   throw Error('No town site for '+name)
 })
-// Append estates so existing sight indices in saved flights stay stable.
+// Existing sight indices in saved flights must stay stable. The first sixteen
+// estates follow the original towns. Later ones go at the very end.
 const added=landmarks.findIndex(t=>t.name==='Nesso')
-export const sights=[...landmarks.slice(0,added),...estates,...landmarks.slice(added)]
+export const sights=[...landmarks.slice(0,added),...estates.slice(0,16),...landmarks.slice(added),...estates.slice(16)]
 function hash(i,j){
   let v = Math.imul(i,374761393)+Math.imul(j,668265263)
   v=Math.imul(v^(v>>>13),1274126177)

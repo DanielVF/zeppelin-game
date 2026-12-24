@@ -210,3 +210,20 @@ body:has(#disconnect:not([hidden])) nav{padding-right:max(120px,(100vw - 1360px)
 @media(max-width:760px){
  nav button,body:has(#disconnect:not([hidden])) nav button{font-size:clamp(7px,1.45vw,11px);letter-spacing:0;padding:0}
 }
+
+#shoreTools,.onshore:before,.onshore :is(#stats,#bottom .tools,#compass,#radio){display:none}
+.onshore #shoreTools{display:flex;align-items:center;gap:12px;font-size:14px;text-shadow:0 1px 4px #041421}
+#shoreTools>span{background:var(--glass);padding:8px 10px;border-radius:5px}
+#shoreTools button{pointer-events:auto}
+#board{background:var(--gold);color:var(--night);width:44px;height:44px}
+#board:hover{background:#ffda8e}
+#board svg{width:25px;height:25px}
+#shoreCamera{background:var(--glass);border:1px solid #edcc8e77;padding:7px 10px;gap:6px;font-size:13px}
+#shoreCamera:hover{background:var(--ink)}
+#shoreCamera svg{width:16px;height:16px;color:var(--gold)}
+#walkStick{display:none}
+@media(any-pointer:coarse){
+ #shoreTools>span{display:none}
+ #walkStick{display:grid;place-items:center;position:absolute;bottom:62px;width:94px;height:94px;border:1px solid #fff6dd99;border-radius:50%;background:#10212d66;touch-action:none;pointer-events:auto}
+ #walkStick span{width:38px;height:38px;border-radius:50%;background:#fff6ddaa}
+}

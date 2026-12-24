@@ -173,14 +173,15 @@ export function hillsideMaterial(light){
       attribute vec2 gradient,wood;
       varying vec2 woodland;
       uniform float forestZoom,winter;
-      varying vec3 p,N;
+      varying vec3 eyeOffset,N;
       varying vec3 zone;
       void main(){
         sunlight=directSun(position);
-        p=position;
+        vec3 p=position;
         woodland=wood;
         float distant=smoothstep(1500.,3850.,distance(cameraPosition,p)/forestZoom);
         p.y+=distant*wood.x*(11.+4.*wood.y)*(1.-.65*winter*(1.-wood.y));
+        eyeOffset=p-cameraPosition;
         N=normalize(vec3(-gradient.x,1.,-gradient.y));
         zone=vec3(bank,street,cultivation);
         vec4 mvPosition=modelViewMatrix*vec4(p,1.);
@@ -191,7 +192,7 @@ export function hillsideMaterial(light){
     fragmentShader:`
       #include <logdepthbuf_pars_fragment>
       #include <clipping_planes_pars_fragment>
-      varying vec3 p,N;
+      varying vec3 eyeOffset,N;
       varying vec3 zone;
       varying vec2 woodland;
       uniform float forestZoom,autumn;
@@ -226,8 +227,12 @@ export function hillsideMaterial(light){
       void main(){
         #include <logdepthbuf_fragment>
         #include <clipping_planes_fragment>
-        float dist=distance(cameraPosition,p);
-        vec3 face=normalize(cross(dFdx(p),dFdy(p)));
+        // At walking height neighbouring pixels can round to the same map
+        // coordinate. Differentiate before adding the camera position back.
+        vec3 surfaceDx=dFdx(eyeOffset),surfaceDy=dFdy(eyeOffset);
+        vec3 face=normalize(cross(surfaceDx,surfaceDy));
+        vec3 p=cameraPosition+eyeOffset;
+        float dist=length(eyeOffset);
         if(face.y<0.)face=-face;
         vec3 n=normalize(mix(N,face,.10+.23*smoothstep(4.,42.,zone.x)));
         vec2 q=p.xz+vec2(.25,.53)*p.y;
@@ -378,7 +383,7 @@ export function hillsideMaterial(light){
         // a few metres per pixel, switch to filtered coverage.
         vec4 channel=texture2D(rivers,(vec2(p.x,-p.z)-tileCentre)/${texel*texels}.+.5);
         float offshore=32.-channel.r*63.75;
-        float pixel=max(length(dFdx(p.xz)),length(dFdy(p.xz)));
+        float pixel=max(length(surfaceDx.xz),length(surfaceDy.xz));
         float wet=mix(smoothstep(-.5,.5,offshore/max(pixel,.35)),channel.a,smoothstep(2.,6.,pixel));
         vec2 stream=(channel.gb*255.-128.)/127.*vec2(1.,-1.);
         float swift=length(stream);
@@ -430,7 +435,7 @@ export function hillsideMaterial(light){
           float eddy=current(p.xz+17.,v*.8,.085,15.)*broad;
           vec2 tilt=normalize(stream+vec2(.0001))*(.20*ripple+.10*eddy)*(.35+swift);
           vec3 up=normalize(vec3(tilt.x,1.,tilt.y));
-          vec3 eye=normalize(cameraPosition-p);
+          vec3 eye=normalize(-eyeOffset);
           float fresnel=.03+.82*pow(1.-clamp(dot(eye,up),0.,1.),4.);
           vec3 mirror=reflect(-eye,up);
           mirror.y=abs(mirror.y);

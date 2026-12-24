@@ -1,7 +1,7 @@
 import * as T from 'three'
 import chart from '../docs/camera/air-service.csv?raw'
 import {frontPosts,sidePosts} from './gondola.js'
-import {lensPosition,exposure,focusDistance,orthoWeights,stops,times} from './plate.js'
+import {lensPosition,exposure,focusDistance,blurScale,tiltSlope,orthoWeights,stops,times} from './plate.js'
 
 const fragmentShader=`
 varying vec2 coord;
@@ -12,8 +12,8 @@ uniform mat4 unproject;
 uniform vec3 origin,response,velocity;
 uniform vec4 front;
 uniform vec3 side;
-uniform float farPlane,aperture,focalRatio,plane,slope,light,seed;
-uniform bool printing;
+uniform float farPlane,aperture,blur,plane,slope,light,seed;
+uniform bool printing,outdoors;
 
 float grain(vec2 p){
  vec3 v=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
@@ -30,6 +30,18 @@ bool blocked(vec3 d){
  if(t.x<t.y)return any(lessThan(abs(side-(hit.z-1.65)),vec3(.034)));
  return d.z>0.||any(lessThan(abs(front-hit.x),vec4(.034)));
 }
+// Gold-toned printing-out paper. Red falls away slowest as silver builds up,
+// giving brown midtones. The purple shows only in the deepest shadows.
+vec3 paperTone(float value){
+ return vec3(.014,.0048,.0064)+vec3(.92,.86,.70)*pow(vec3(clamp(value,0.,1.)),vec3(.92,1.23,1.22));
+}
+float eyeDepth(vec2 uv){
+ return max(.12,exp2(texture2D(sceneDepth,uv).r*log2(farPlane+1.))-1.);
+}
+// Blur disc radius as a fraction of the plate height.
+float discRadius(float z,float y){
+ return min(.16,abs(1./z-plane+slope*y)*blur);
+}
 void main(){
  vec2 glass=coord;
  vec2 size=vec2(textureSize(sceneColor,0));
@@ -38,26 +50,35 @@ void main(){
  if(!printing && distanceToLens<.18)glass=loupe+delta*(.28+.07*pow(distanceToLens/.18,4.));
  vec2 uv=printing?coord:1.-glass;
  vec3 ray=(unproject*vec4(uv*2.-1.,1.,1.)).xyz;
- if(blocked(orientation*ray)){gl_FragColor=vec4(0.,0.,0.,1.);return;}
- float depth=texture2D(sceneDepth,uv).r;
- float z=max(1.,exp2(depth*log2(farPlane+1.))-1.);
- // Inverse depth vanishes at infinity. Scaling it up keeps the focus rack
- // playable over hundreds of metres. Tilt rotates the sharp plane in space.
- float coc=abs(1./z-plane+slope*ray.y);
- float radius=min(.035,coc*1.55*focalRatio*focalRatio)*8./aperture;
+ if(!outdoors&&blocked(orientation*ray)){
+   gl_FragColor=vec4(printing?paperTone(0.):vec3(0.),1.);
+   #include <colorspace_fragment>
+   return;
+ }
+ float z=eyeDepth(uv);
+ float radius=discRadius(z,ray.y);
  vec2 stretch=vec2(size.y/size.x,1.);
  vec2 motion=printing?(velocity.xy+ray.xy*velocity.z)/z:vec2(0.);
  float noise=grain(gl_FragCoord.xy+seed);
  vec3 c=texture2D(sceneColor,uv).rgb;
  if(radius*size.y>.4||length(motion)*size.y>.5){
    float angle=grain(floor(uv*size))*6.283;
-   for(int i=0;i<24;i++){
+   float total=1.;
+   for(int i=0;i<40;i++){
      angle+=2.39996;
-     float f=(float(i)+.5)/24.;
+     float f=(float(i)+.5)/40.;
      vec2 drift=motion*(fract(f*7.)-.5);
-     c+=texture2D(sceneColor,uv+stretch*(radius*sqrt(f)*vec2(cos(angle),sin(angle))+drift)).rgb;
+     float reach=radius*sqrt(f);
+     vec2 disc=reach*vec2(cos(angle),sin(angle));
+     vec2 at=uv+stretch*(disc+drift);
+     // Something sharp in front must not smear into the blur behind it.
+     // Its light reaches this point only if its own disc is large enough.
+     float near=eyeDepth(at);
+     float weight=near<z?clamp((discRadius(near,ray.y)-reach)*size.y+1.,0.,1.):1.;
+     c+=weight*texture2D(sceneColor,at).rgb;
+     total+=weight;
    }
-   c/=25.;
+   c/=total;
  }
  float edge=dot(ray.xy,ray.xy);
  float falloff=1./pow(1.+edge,2.);
@@ -67,7 +88,7 @@ void main(){
    float density=pow(e*2.55,1.65);
    float value=density/(1.+density);
    value+=noise*(.018+.055*value*(1.-value));
-   c=mix(vec3(.009,.008,.007),vec3(.96,.922,.845),clamp(value,0.,1.));
+   c=paperTone(value);
  }else{
    // The emery texture belongs to the screen. Keep it stationary while
    // panning, including the slight local scattering of the projected image.
@@ -93,7 +114,7 @@ export function plateOptics(){
    front:new T.Vector4(...frontPosts),side:new T.Vector3(...sidePosts),
    response:new T.Vector3(...orthoWeights(chart)),orientation:new T.Matrix3(),
    loupe:new T.Vector2(),origin:new T.Vector3(),velocity:new T.Vector3(),unproject:null,sceneColor:null,
-   sceneDepth:null,farPlane:0,aperture:0,focalRatio:1,plane:0,slope:0,printing:false,light:0,seed:0
+   sceneDepth:null,farPlane:0,aperture:0,blur:0,plane:0,slope:0,outdoors:false,printing:false,light:0,seed:0
  }
  const uniforms=Object.fromEntries(Object.entries(values).map(([k,value])=>[k,{value}]))
  const pass=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
@@ -103,7 +124,7 @@ export function plateOptics(){
  pass.frustumCulled=false
  const flat=new T.OrthographicCamera()
  const rotation=new T.Matrix4()
- return (renderer,camera,rig,state,printing,color,depth,loupe)=>{
+ return (renderer,camera,rig,state,printing,color,depth,loupe,outdoors=false)=>{
    const {yaw,pitch}=rig
    rotation.makeRotationFromEuler(new T.Euler(pitch*Math.PI/180,-yaw*Math.PI/180,0,'YXZ'))
    values.orientation.setFromMatrix4(rotation)
@@ -111,9 +132,10 @@ export function plateOptics(){
    values.origin.copy(lensPosition(rig))
    values.velocity.set(0,-(state.vz||0),state.speed).applyMatrix4(rotation.invert())
      .multiplyScalar(1/(2*Math.tan(camera.fov*Math.PI/360)*times[rig.shutter]))
-   Object.assign(values,{printing,sceneColor:color,sceneDepth:depth,farPlane:camera.far,
-     unproject:camera.projectionMatrixInverse,aperture:stops[rig.iris],focalRatio:rig.lens/200,plane:1/focusDistance(rig),
-     slope:Math.tan(rig.tilt*Math.PI/180)*.18,light:exposure(rig),seed:printing?state.time:0})
+   if(outdoors)values.velocity.set(0,0,0)
+   Object.assign(values,{outdoors,printing,sceneColor:color,sceneDepth:depth,farPlane:camera.far,
+     unproject:camera.projectionMatrixInverse,aperture:stops[rig.iris],blur:blurScale(rig),plane:1/focusDistance(rig),
+     slope:tiltSlope(rig),light:exposure(rig),seed:printing?state.time:0})
    for(const k in values)uniforms[k].value=values[k]
    renderer.setRenderTarget(null)
    renderer.render(pass,flat)

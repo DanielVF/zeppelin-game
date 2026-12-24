@@ -15,6 +15,7 @@ import centralEstates from './estates-central.js'
 import eastEstates from './estates-east.js'
 import bellagioEstates from './estates-bellagio.js'
 import westEstates from './estates-west.js'
+import monzaEstates from './estates-monza.js'
 import {makeRoom} from './riverside.js'
 
 export function worldPoint(plan,x,z){
@@ -29,7 +30,7 @@ export function localPoint(plan,east,north){
 }
 
 const estateGroups={'estates-central':centralEstates,'estates-east':eastEstates,'estates-west':westEstates,
-  'estates-bellagio':bellagioEstates}
+  'estates-bellagio':bellagioEstates,'estates-monza':monzaEstates}
 export const estates=Object.values(estateGroups).flat().map(plan=>({
   name:plan.name,...worldPoint(plan,...(plan.marker??[0,0]))
 }))
@@ -59,6 +60,24 @@ for(const plan of plans.values()){
     if(!cells.has(key))cells.set(key,[])
     cells.get(key).push(plan)
   }
+}
+
+// Level building ground on inland sites where the regional survey is too
+// lumpy. Applied after the raw survey, so elevation() still returns it.
+const graded=[...plans.values()].flatMap(plan=>(plan.grade??[]).map(pad=>{
+  const [l,r,f,b]=pad.box,centre=worldPoint(plan,(l+r)/2,(f+b)/2)
+  return {...pad,plan,...{x:centre.east,n:centre.north},radius:Math.hypot(r-l,b-f)/2+pad.blend}
+}))
+export function estateGround(east,north,height){
+  for(const {plan,box:[l,r,f,b],heights:[front,back],blend,x:cx,n,radius} of graded){
+    if(Math.abs(east-cx)>radius||Math.abs(north-n)>radius)continue
+    const {x,z}=localPoint(plan,east,north)
+    const away=Math.hypot(Math.max(l-x,0,x-r),Math.max(f-z,0,z-b))
+    if(away>=blend)continue
+    const t=1-away/blend,s=Math.max(0,Math.min(1,(z-f)/(b-f)))
+    height+=(front+(back-front)*s-height)*t*t*(3-2*t)
+  }
+  return height
 }
 
 export function townAt(east,north){
