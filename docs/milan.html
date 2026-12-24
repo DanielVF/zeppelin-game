@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<script type="module" crossorigin src="./assets/milan-BbTBb1eX.js"></script>
+<link rel="modulepreload" crossorigin href="./assets/world-DkEObCe_.js">
+<link rel="modulepreload" crossorigin href="./assets/milanAtlas-CHuhTn_Y.js">
+<link rel="modulepreload" crossorigin href="./assets/stream-BM342WVE.js">
+<link rel="stylesheet" crossorigin href="./assets/milan-CXur2sfy.css">
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Milano · 1898 survey</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#152824;color:#f5edd8;font:15px/1.25 Barlow,sans-serif;display:flex;height:100dvh}
+aside{width:252px;padding:20px;overflow:auto;flex-shrink:0;border-right:1px solid #ffffff33}
+main{flex:1;position:relative;overflow:hidden}
+canvas{width:100%;height:100%;display:block;cursor:grab;touch-action:none}
+canvas:active{cursor:grabbing}
+h1{margin:0 0 15px;font:30px Georgia,serif}
+small,output{font-size:13px;color:#b7ccc2}
+h2{font-size:12px;letter-spacing:.14em;margin:16px 0 7px;text-transform:uppercase;color:#e7bd7e}
+select,a{width:100%;font:inherit;border-radius:4px;border:1px solid #61766d;padding:6px;background:#223b34;color:inherit;margin:3px 0}
+label{display:flex;align-items:center;gap:7px;min-height:25px}
+input{accent-color:#ebbd78;margin:0}
+input[type=range]{width:100%;min-width:0;flex:1}
+i{width:16px;height:4px}
+a{display:block;background:#e7bd7e;color:#152824;text-align:center;text-decoration:none;font-weight:600;margin:10px 0}
+#info{white-space:pre-line;position:absolute;bottom:12px;left:12px;background:#112821dc;padding:8px 12px;border-radius:4px;pointer-events:none;font-variant-numeric:tabular-nums}
+#labels span{position:absolute;white-space:nowrap;pointer-events:none;font:600 13px Barlow,sans-serif;color:white;background:#142322da;border-radius:3px;padding:2px 5px;transform:translate(6px,-50%)}
+#labels span:before{content:'';position:absolute;left:-9px;top:7px;width:6px;height:6px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px #172822}
+#labels .area{background:#ffe9be;color:#142322}
+@media(max-width:680px){body{flex-direction:column-reverse}aside{width:100%;height:36vh;padding:12px}}
+</style>
+<aside>
+<small>FLIGHT SURVEY &nbsp; / &nbsp; 1898</small>
+<h1>Milano</h1>
+<select id="view" aria-label="Camera preset"></select>
+<label>Height <input type="range" id="height" min="3" max="9.3" step=".001"><output id="agl"></output></label>
+<label>Angle <input type="range" id="angle" min="8" max="90"><output id="tilt"></output></label>
+<label>Heading <input type="range" id="heading" min="0" max="359"><output id="bearing"></output></label>
+<label>Hour UTC <input type="range" id="hour" min="0" max="23" value="10"></label>
+<select id="wind" aria-label="Smoke wind"><option value="">Smoke · local breeze</option><option value="west">Smoke test · westerly 6 m/s</option><option value="east">Smoke test · easterly 6 m/s</option></select>
+<label><input type="checkbox" id="scenery" checked> City scenery</label>
+<h2>Historical atlas</h2>
+<label><input type="checkbox" id="overlay" checked> Show overlay · M</label>
+<label>Opacity <input type="range" id="opacity" min="0" max="1" value=".95" step=".05"></label>
+<div id="layers"></div>
+<label><input type="checkbox" id="controls" checked> Registration controls</label>
+<h2>Sandbox</h2>
+<select id="place" aria-label="Flight departure"></select>
+<a id="fly">Begin flight →</a>
+<small>M toggles the atlas in free flight too. Drag to pan · Scroll to change height · H hides the panel. Bookmark this URL to return.</small>
+</aside>
+<main><canvas></canvas><div id="labels"></div><div id="info">Preparing terrain…</div></main>
+</html>
