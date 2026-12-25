@@ -1,14 +1,21 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {Raycaster,Vector3} from 'three'
+import {Box3,Raycaster,Vector3} from 'three'
 import {landmarks,sights,terrainHeight,waterLevel} from '../src/terrain.js'
-import {estates,worldPoint,localPoint,plans,townAt} from '../src/towns/plans.js'
+import {estates,worldPoint,localPoint,plans,townAt,twoObjectTowns} from '../src/towns/plans.js'
 import {park,drive} from '../src/towns/estates-monza.js'
 import {buildTown} from '../src/towns/build.js'
 import {townViews} from '../src/towns/views.js'
 import starter from '../src/towns/starter.js'
 import comoDetails from '../src/towns/como-details.js'
 import westDetails from '../src/towns/west-details.js'
+import plainWest from '../src/towns/plain-west-details.js'
+import plainCanal from '../src/towns/plain-canal-details.js'
+import plainNorth from '../src/towns/plain-north-details.js'
+import plainSouth from '../src/towns/plain-south-details.js'
+import plainAdda from '../src/towns/plain-adda-details.js'
+
+const plainDetails={...plainWest,...plainCanal,...plainNorth,...plainSouth,...plainAdda}
 
 test('plans use chart names and quay faces line up with the physical shoreline',()=>{
   for(const plan of plans.values()){
@@ -31,7 +38,10 @@ test('estate bearings locate compact dry sites and preserve town indices',()=>{
   assert.equal(estates.length,17)
   const nesso=landmarks.findIndex(t=>t.name==='Nesso')
   assert.ok(nesso>0)
-  assert.deepEqual(sights,[...landmarks.slice(0,nesso),...estates.slice(0,16),...landmarks.slice(nesso),...estates.slice(16)])
+  const plain=landmarks.findIndex(t=>t.name===twoObjectTowns[0])
+  assert.deepEqual(landmarks.slice(plain).map(t=>t.name),twoObjectTowns)
+  assert.deepEqual(sights,[...landmarks.slice(0,nesso),...estates.slice(0,16),...landmarks.slice(nesso,plain),
+    ...estates.slice(16),...landmarks.slice(plain)])
   for(const {name,east,north} of estates){
     const plan=plans.get(name)
     assert.equal(townAt(east,north)?.name,name)
@@ -44,7 +54,7 @@ test('estate bearings locate compact dry sites and preserve town indices',()=>{
 
 test('Villa Reale stands on level ground with an open axis from the avenue to the garden',()=>{
   const plan=plans.get('Villa Reale di Monza')
-  assert.equal(sights.at(-1).name,plan.name,'later estates never shift saved sight indices')
+  assert.equal(sights[114].name,plan.name,'later towns never shift saved sight indices')
   // Terrain vertices are 50 m apart. Every corner under the grounds must be level.
   for(let x=-280;x<=255;x+=15)for(let z=-270;z<=300;z+=15){
     const {east,north}=worldPoint(plan,x,z)
@@ -73,6 +83,27 @@ test('Villa Reale stands on level ground with an open axis from the avenue to th
     const [a,b]=drive[i]
     for(let t=0;t<=1;t+=.01)assert.ok(plan.trees.every(([x,z])=>Math.hypot(x-a-(c-a)*t,z-b-(d-b)*t)>5),'tree on the drive')
   })
+})
+
+test('two object towns pair a church with one other building among shared houses',()=>{
+  assert.equal(twoObjectTowns.length,30)
+  for(const name of twoObjectTowns){
+    const plan=plans.get(name),town=buildTown(plan,plainDetails[name])
+    const [church,other]=plan.objects
+    assert.deepEqual(town.children.map(m=>m.name).filter(n=>n!=='Town blocks'),[church,other],name)
+    assert.ok(plan.houses.length+plan.blocks.length*4>25,name)
+    let vertices=0
+    for(const {geometry} of town.children)vertices+=geometry.attributes.position.count
+    assert.ok(vertices<33000,name+' has '+vertices+' vertices')
+    // Every shared building stands within a short walk of the church.
+    for(const {x,z} of plan.houses)assert.ok(Math.hypot(x-plan.church.x,z-plan.church.z)<230,name)
+    for(const spec of [plan.church,plan.other]){
+      const {east,north}=worldPoint(plan,spec.x,spec.z)
+      assert.equal(townAt(east,north),plan,name)
+      const {min,max}=new Box3().setFromBufferAttribute(town.getObjectByName(spec.name).geometry.attributes.position)
+      assert.ok(max.x-min.x<=spec.width+3&&max.z-min.z<=spec.length+3,spec.name+' leaves its plot')
+    }
+  }
 })
 
 test('rotated local positions agree with Three.js, and the starter is repeatable',()=>{

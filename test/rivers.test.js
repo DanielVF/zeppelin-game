@@ -3,8 +3,11 @@ import assert from 'node:assert/strict'
 import {lines,riverAt,riverGround,riverRaster,texel,texels} from '../src/rivers.js'
 import {terrainHeight,waterLevel,home} from '../src/terrain.js'
 import {landscapeTile} from '../src/shore.js'
+import lakes from '../src/lakes.js'
+import region from '../src/region.json' with {type:'json'}
+import {bounds} from '../src/milan.js'
 import {railways} from '../src/railways.js'
-import {plans,worldPoint} from '../src/towns/plans.js'
+import {plans,worldPoint,townAt} from '../src/towns/plans.js'
 
 const wet=(x,n)=>(riverAt(x,n)?.distance??Infinity)<0
 
@@ -84,4 +87,50 @@ test('railways cross rivers above the water',()=>{
     assert.ok(terrainHeight(p.x,p.n)<p.h)
   }
   assert.ok(bridges>5)
+})
+
+// Towns keep the reaches they were built around, so these two look only at the
+// country between them.
+const inTown=(x,n)=>x>bounds.west-300&&x<bounds.east+300&&n>bounds.south-300&&n<bounds.north+300
+  ||[-120,0,120].some(i=>[-120,0,120].some(j=>townAt(x+i,n+j)))
+const toLine=(x,n,a,b)=>{
+  const dx=b.x-a.x,dn=b.n-a.n,t=Math.min(1,Math.max(0,((x-a.x)*dx+(n-a.n)*dn)/(dx*dx+dn*dn||1)))
+  return Math.hypot(x-a.x-dx*t,n-a.n-dn*t)
+}
+
+test('rivers run on to a lake, another water or the edge of the map',()=>{
+  const shore=lakes.flat().flatMap(ring=>ring.slice(1).map(([x,n],i)=>[{x:ring[i][0],n:ring[i][1]},{x,n}]))
+  const stops=[]
+  for(const line of lines){
+    if(line.canal)continue
+    const {x,n}=line.points.at(-1)
+    if(x<region.west+60||x>region.east-60||n<region.south+60||n>region.north-60||inTown(x,n))continue
+    if(waterLevel(x,n)!==null||shore.some(([a,b])=>toLine(x,n,a,b)<60))continue
+    if(lines.some(other=>other!==line&&other.points.some((b,i)=>i&&toLine(x,n,other.points[i-1],b)<4)))continue
+    stops.push(Math.round(x)+', '+Math.round(n))
+  }
+  // One brook leaves the survey in Ticino. The gorge at Nesso is modelled by src/nesso.js.
+  assert.ok(stops.length<=2,stops.join(' | '))
+})
+
+test('rivers have no hairpins or ruled lengths and are not broken into scraps',()=>{
+  const sharp=[]
+  let natural=0,longest=0
+  for(const {canal,points} of lines){
+    if(canal)continue
+    natural++
+    for(let i=1;i<points.length;i++){
+      const a=points[i-1],b=points[i],c=points[i+1]
+      if(inTown(b.x,b.n))continue
+      const u=Math.hypot(b.x-a.x,b.n-a.n)
+      longest=Math.max(longest,u)
+      if(!c)continue
+      const v=Math.hypot(c.x-b.x,c.n-b.n)
+      const cos=((b.x-a.x)*(c.x-b.x)+(b.n-a.n)*(c.n-b.n))/(u*v)
+      if(Math.min(u,v)>25&&cos<Math.cos(Math.PI/2))sharp.push(b.x+', '+b.n)
+    }
+  }
+  assert.deepEqual(sharp,[])
+  assert.ok(longest<600,String(longest))
+  assert.ok(natural<700,String(natural))
 })

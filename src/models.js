@@ -22,6 +22,11 @@ import eastEstates from './towns/estates-east-details.js'
 import bellagioEstates from './towns/estates-bellagio-details.js'
 import westEstates from './towns/estates-west-details.js'
 import monzaEstates from './towns/estates-monza-details.js'
+import plainWest from './towns/plain-west-details.js'
+import plainCanal from './towns/plain-canal-details.js'
+import plainNorth from './towns/plain-north-details.js'
+import plainSouth from './towns/plain-south-details.js'
+import plainAdda from './towns/plain-adda-details.js'
 import {windAt,sailStep} from './wind.js'
 import * as T from 'three'
 import {inRiver} from './rivers.js'
@@ -452,7 +457,8 @@ function boat(steamer){
 
 const details={Como:comoDetails,...resortDetails,...westDetails,...eastDetails,...tremezzoDetails,...larioDetails,...northDetails,...leccoDetails,
   ...inlandDetails,...southComoDetails,...erbaDetails,...brianzaDetails,
-  ...centralEstates,...eastEstates,...westEstates,...bellagioEstates,...monzaEstates}
+  ...centralEstates,...eastEstates,...westEstates,...bellagioEstates,...monzaEstates,
+  ...plainWest,...plainCanal,...plainNorth,...plainSouth,...plainAdda}
 export function buildSettlements(scene,recorder,material,smoke,signals){
   let seed=101
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)

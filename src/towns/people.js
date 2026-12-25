@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {shipShaded} from '../shipShade.js'
 import {column} from '../weather.js'
 import {localPoint,worldPoint} from './plans.js'
 import {population} from './population.js'
@@ -13,7 +14,7 @@ function figures(scene,plan,capacity){
   root.position.set(plan.east,0,-plan.north)
   root.rotation.y=plan.angle??0
   scene.add(root)
-  const material=new T.MeshLambertMaterial({flatShading:true})
+  const material=shipShaded(new T.MeshLambertMaterial({flatShading:true}))
   const batches=[]
   function batch(shape,n){
     const mesh=new T.InstancedMesh(shape,material,capacity*n)

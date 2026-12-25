@@ -16,6 +16,11 @@ import eastEstates from './estates-east.js'
 import bellagioEstates from './estates-bellagio.js'
 import westEstates from './estates-west.js'
 import monzaEstates from './estates-monza.js'
+import plainWest from './plain-west.js'
+import plainCanal from './plain-canal.js'
+import plainNorth from './plain-north.js'
+import plainSouth from './plain-south.js'
+import plainAdda from './plain-adda.js'
 import {makeRoom} from './riverside.js'
 
 export function worldPoint(plan,x,z){
@@ -34,8 +39,12 @@ const estateGroups={'estates-central':centralEstates,'estates-east':eastEstates,
 export const estates=Object.values(estateGroups).flat().map(plan=>({
   name:plan.name,...worldPoint(plan,...(plan.marker??[0,0]))
 }))
+// A church and one other building from photographs, with shared houses around them.
+const twoObjectGroups={'plain-west':plainWest,'plain-canal':plainCanal,'plain-north':plainNorth,
+  'plain-south':plainSouth,'plain-adda':plainAdda}
+export const twoObjectTowns=Object.values(twoObjectGroups).flat().map(p=>p.name)
 const groups={como:[como],resorts,west,east,tremezzo,inland,north,lario,lecco,
-  'south-como':southComo,erba,brianza,...estateGroups}
+  'south-como':southComo,erba,brianza,...estateGroups,...twoObjectGroups}
 export const planSources=new Map(Object.entries(groups).flatMap(([file,group])=>group.map(p=>[p.name,file])))
 const registered=Object.values(groups).flat().map(p=>makeRoom(p,worldPoint))
 export const plans=new Map(registered.map(p=>[p.name,p]))

@@ -1,10 +1,11 @@
 import * as T from 'three'
+import {shipShaded} from './shipShade.js'
 
 const vec = (...v) => new T.Vector3(...v)
 const unit = new T.BoxGeometry().toNonIndexed()
 const pole = new T.CylinderGeometry(1,1,1,7).toNonIndexed()
 const up = vec(0,1,0)
-const material = new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,flatShading:true})
+const material = shipShaded(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,flatShading:true}))
 
 // Bake rigid parts together with per-face colors, one draw per village or assembly.
 export class Assembly {

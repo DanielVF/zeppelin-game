@@ -4,7 +4,7 @@ import {lensPosition,lensFov} from './plate.js'
 import {plateOptics} from './plateOptics.js'
 import {addBirds} from './birds.js'
 import {addPeople} from './towns/people.js'
-import {farmTile,cascina} from './farms.js'
+import {farmTile,cascina,finish} from './farms.js'
 import {detailRadius} from './nesso.js'
 import {helm,engine,elevator,tripodEye} from './bridgeWalk.js'
 import {bridgeEye,createBridge} from './gondola.js'
@@ -22,6 +22,9 @@ import {frontGondola} from './simulation.js'
 import {riverRaster,texels} from './rivers.js'
 import {landscapeTile} from './shore.js'
 import {instanceHaze,hillsideMaterial,lakeMaterial,settlementMaterial} from './landscape.js'
+import {shipUniforms,castShip} from './shipShade.js'
+import {cloudUniforms} from './cloudShade.js'
+import {createTownShadows} from './townShadows.js'
 import {townAt} from './towns/plans.js'
 import {detailView} from './detailView.js'
 import {vegetationWind,foliageGLSL,reedGeometry} from './vegetation.js'
@@ -147,6 +150,8 @@ function hills(scene,water,light,preview) {
   const tiles=new Map()
   const dryLand=new T.DataTexture(new Uint8Array([255,128,128,0]),1,1)
   dryLand.needsUpdate=true
+  const unsown=new T.DataTexture(new Uint8Array(2),1,1,T.RGFormat)
+  unsown.needsUpdate=true
   // Store the local canopy height in a tile-aligned texture. Tree bases
   // stay anchored as the sun turns and when the lake mirrors the slope.
   function canopy(tile,trees){
@@ -176,7 +181,8 @@ function hills(scene,water,light,preview) {
     const trees=[]
     const courts=[]
     tile.farms.scatter(
-      (e,y,h)=>trees.push([e,y,h,8+random()*4,green[3+Math.floor(random()*3)]]),
+      // Poplars along the ditches are taller and narrower than the mulberries.
+      (e,y,h,poplar)=>trees.push([e,y,h,(8+random()*4)*(poplar?1.7:1),green[3+Math.floor(random()*3)],poplar?.25:.45]),
       (e,y,h,angle)=>courts.push([e,y,h,angle]))
     tile.canopy=canopy(tile,trees)
     // Small groups of limestone outcrops at natural banks, clear of quays.
@@ -213,8 +219,8 @@ function hills(scene,water,light,preview) {
     tile.trees=[trees,rocks,beds].map((list,type)=>{
       if(!list.length)return null
       const mesh=new T.InstancedMesh([oak,rock,tuft][type],[broadleaf,stone,reeds][type],list.length)
-      list.forEach(([e,y,h,size,c],i)=>{
-        const r=size*.45
+      list.forEach(([e,y,h,size,c,girth=.45],i)=>{
+        const r=size*girth
         if(type===1)matrix.makeRotationY(random()*PI)
           .scale(new T.Vector3(size,.35*size+random()*.4*size,size*.78)).setPosition(e,h,-y)
         else matrix.makeScale(r,size,r).setPosition(e,h-size*.2,-y)
@@ -230,6 +236,37 @@ function hills(scene,water,light,preview) {
       tile.trees.push(mesh)
       scene.add(mesh)
     }
+  }
+  function* parcelMap(farms,size){
+    const canvas=document.createElement('canvas')
+    canvas.width=canvas.height=size
+    const ctx=canvas.getContext('2d',{alpha:false,willReadFrequently:true})
+    for(const _ of farms.painting(ctx)){
+      // Reading a pixel makes the canvas draw what it has queued so far.
+      if(size>384)ctx.getImageData(0,0,1,1)
+      yield
+    }
+    const map=new T.CanvasTexture(canvas)
+    map.colorSpace=T.SRGBColorSpace
+    map.anisotropy=8
+    map.flipY=false
+    return map
+  }
+  // Nearby fields get sharper edges and the bearing of their rows.
+  function* cultivate(tile){
+    const size=1024
+    tile.sharp=yield* parcelMap(tile.farms,size)
+    yield
+    const {data,margin}=yield* tile.farms.sowing(size)
+    const sown=new T.DataTexture(data,size,size,T.RGFormat)
+    const balks=new T.DataTexture(margin,size,size,T.RedFormat)
+    balks.magFilter=balks.minFilter=T.LinearFilter
+    sown.needsUpdate=balks.needsUpdate=true
+    tile.fields={sown,balks}
+  }
+  function fallow(tile){
+    for(const map of [tile.sharp,tile.fields?.sown,tile.fields?.balks])map?.dispose()
+    tile.sharp=tile.fields=tile.work=undefined
   }
   function build(x,n){
     const {land,bank,street,indices,water:surface,depth}=landscapeTile(x-1000,n-1000)
@@ -279,11 +316,7 @@ function hills(scene,water,light,preview) {
     const tile={mesh,lakes,x,n,farms,woods}
     tile.forest=forest(tile)
     if(fields.some(value=>value>0)){
-      const canvas=document.createElement('canvas')
-      canvas.width=canvas.height=384
-      farms.paint(canvas.getContext('2d',{alpha:false,willReadFrequently:true}))
-      tile.parcels=new T.CanvasTexture(canvas)
-      tile.parcels.flipY=false
+      tile.parcels=finish(parcelMap(farms,384))
     }
     const channel=riverRaster(x,n)
     if(channel){
@@ -296,7 +329,9 @@ function hills(scene,water,light,preview) {
     }
     mesh.onBeforeRender=()=>{
       ground.uniforms.rivers.value=tile.rivers??dryLand
-      ground.uniforms.parcels.value=tile.parcels??null
+      ground.uniforms.parcels.value=tile.sharp??tile.parcels??null
+      ground.uniforms.sown.value=tile.fields?.sown??unsown
+      ground.uniforms.balks.value=tile.fields?.balks??unsown
       ground.uniforms.canopy.value=tile.canopy??null
       ground.uniforms.tileCentre.value.set(x,n)
       ground.uniformsNeedUpdate=true
@@ -327,6 +362,7 @@ function hills(scene,water,light,preview) {
       t.forest.dispose()
       t.canopy?.dispose()
       t.parcels?.dispose()
+      fallow(t)
       t.rivers?.dispose()
       tiles.delete(key)
     }
@@ -354,12 +390,18 @@ function hills(scene,water,light,preview) {
         break
       }
     }
+    const plough=performance.now()
     for(const tile of tiles.values()){
       const {x,n}=tile,d=Math.hypot(x-east,n-north)
       if(d>13500)continue
       tile.forest.update(detail)
       tile.showTrees=detail.woodedTile(x,n,d)
       if(tile.showTrees&&!tile.trees)scatter(tile)
+      if(tile.showTrees&&tile.parcels&&!tile.fields){
+        tile.work??=cultivate(tile)
+        while(!tile.fields&&(preview||performance.now()-plough<3))tile.work.next()
+        if(!tile.fields)pending=true
+      }else if(!tile.showTrees&&d>5200)fallow(tile)
     }
     return {tiles,pending}
   }
@@ -522,6 +564,7 @@ export function lake(scene,light,reflectedClouds){
       target.setSize(width,height)
       // Reflect y to 2h - y, keeping every point on the shore fixed.
       scene.position.y=2*level
+      shipUniforms.upright.value.set(-1,2*level)
       belowSurface[0].constant=level
       if(fields.length){
         reflectedClouds??=createClouds(light)
@@ -532,6 +575,7 @@ export function lake(scene,light,reflectedClouds){
       }
     }
     scene.position.y=0
+    shipUniforms.upright.value.set(1,0)
     renderer.clippingPlanes=planes
     renderer.setRenderTarget(null)
     scene.scale.y=1
@@ -560,19 +604,21 @@ export function createWorld(canvas,{preview=false,getOverlay,placeGlasses,bindPi
   let altitude
   const {light,update}=lighting(scene,sun,ambient)
   const vegetation=vegetationWind()
-  Object.assign(light,vegetation.uniforms)
+  Object.assign(light,vegetation.uniforms,shipUniforms,cloudUniforms)
   const sky=atmosphere(scene,light)
   const smoke=createSmoke(scene,{light,budget:preview?Infinity:2,...smokeWind&&{sampleWind:smokeWind}})
   const clouds=createClouds(light,smoke.mesh),maps=weatherMaps(!preview)
   const {water,reflect}=lake(scene,light,clouds)
-  const terrain=hills(scene,water,light,preview)
   const townMaterial=settlementMaterial(light)
   const villages=addVillages(scene,water,townMaterial,smoke,light)
-  if(bindSurface){
-    const settlements=[]
-    scene.traverse(mesh=>{if(mesh.isMesh&&mesh.material===townMaterial)settlements.push(mesh)})
-    bindSurface(walkingSurface(terrain.landMesh,settlements))
-  }
+  const settlements=[]
+  scene.updateMatrixWorld()
+  scene.traverse(mesh=>{if(mesh.isMesh&&mesh.material===townMaterial)settlements.push(mesh)})
+  const townShadows=createTownShadows(light,settlements)
+  // The ground copies the shared uniforms, so the shadows come first.
+  Object.assign(light,townShadows.uniforms)
+  const terrain=hills(scene,water,light,preview)
+  if(bindSurface)bindSurface(walkingSurface(terrain.landMesh,settlements))
   const captains=shoreCaptains(scene)
   // Milan is 45 km from the usual start. Load it on approach, clear of the
   // worker and every lake flight.
@@ -631,6 +677,7 @@ export function createWorld(canvas,{preview=false,getOverlay,placeGlasses,bindPi
     moor(ship,state)
     const site=observer(air.second*1000,viewerEast,viewerNorth)
     update(air,site)
+    castShip(ship,light.sunDir.value,!preview)
     light.hazeScale.value=state.weather?.haze??1
     scene.fog.density=.000173*light.hazeScale.value
     trains(time,air.darkness,state.mission)
@@ -748,6 +795,9 @@ export function createWorld(canvas,{preview=false,getOverlay,placeGlasses,bindPi
     const {tiles,pending}=terrain.stream(viewerEast,viewerNorth,detail,overlay)
     city?.update(camera.position,detail,overlay)
     if(pending||city?.pending)previousFrame=undefined
+    meter?.stage("Town shadows",true)
+    if(townShadows.update(renderer,detail,air.second,preview))previousFrame=undefined
+    clouds.shade(renderer,fields,camera.position,time)
     for(const t of tiles.values())for(const tree of t.trees??[])tree.visible=false
     meter?.stage("Lake reflections",true)
     // The half-resolution mirror retains the skyline and shaded canopy.

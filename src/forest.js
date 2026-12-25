@@ -334,7 +334,8 @@ function forestMaterial(light,grain,mode){
         if(pine<.5&&bark<.5)c*=.93+.82*(tuft-.5)+.48*(leaf-.5);
         float ao=mix(smoothstep(.08,.96,crown),.92,snow*pine*.82);
         float sun=max(0.,dot(normal,sunDir));
-        vec3 lit=c*(vec3(.17,.26,.36)+directColor()*(.11+1.13*sun)*smoothstep(-.04,.12,sunDir.y));
+        float light=mix(.11+1.13*overcast(normal.y),(.11+1.13*sun)*shipSun(p),sunThrough(p));
+        vec3 lit=c*(vec3(.17,.26,.36)+directColor()*light*smoothstep(-.04,.12,sunDir.y));
         vec3 night=c*(tint+moonlight*vec3(.16,.22,.38)*max(0.,dot(normal,moonDir)));
         vec3 color=mix(night,lit,daylight)*(.38+.75*ao);
         gl_FragColor=vec4(haze(color,p,distance(cameraPosition,p)),1.);

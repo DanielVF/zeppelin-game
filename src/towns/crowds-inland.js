@@ -88,8 +88,9 @@ function entrance(house,ground){
 }
 
 export function inlandCrowd(plan,ground){
-  if(!Object.hasOwn(layout,plan.name))return
-  const [frontages,lanes]=layout[plan.name]
+  const walks=plan.walks??(Object.hasOwn(layout,plan.name)?layout[plan.name]:null)
+  if(!walks)return
+  const [frontages,lanes]=walks
   const streets=lanes.map(([x,z,endX,endZ])=>
     hillsideStreet(Math.max(2,Math.round(Math.hypot(endX-x,endZ-z)/16)),[[x,z],[endX,endZ]],ground,.15,2))
   const approaches=[]

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {shipShaded} from './shipShade.js'
 import {Assembly} from './assembly.js'
 import {railways,atDistance,service,trainTime} from './railways.js'
 
@@ -243,7 +244,7 @@ function permanentWay(scene,line){
   // A short-radius detail layer keeps the thousands of timber sleepers
   // out of distant views.
   const timber=new T.BoxGeometry(.23,.12,2.52)
-  const oak=new T.MeshLambertMaterial({color:'#45362c'})
+  const oak=shipShaded(new T.MeshLambertMaterial({color:'#45362c'}))
   const matrix=new T.Matrix4()
   for(let i=0;i<line.length;i+=500){
     const ties=new T.InstancedMesh(timber,oak,626)

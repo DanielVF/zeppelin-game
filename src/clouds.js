@@ -2,6 +2,7 @@ import {smokeMaterial} from './smoke.js'
 import {createFilm,scattering} from './optics.js'
 import {relief,mapWidth,mapHeight,mapUV} from './landscape.js'
 import {weatherSampling} from './weatherSampling.js'
+import {cloudUniforms,cloudSpan,cloudCells} from './cloudShade.js'
 import * as T from 'three'
 import {landmarks,terrainHeight,region} from './terrain.js'
 
@@ -361,13 +362,7 @@ const march=`
     gl_FragColor=vec4(sqrt(max(c.rgb,vec3(0.))*.25),c.a);
   }`
 
-const composite=`
-  varying vec2 coord;
-  ${lighting}
-  ${depth}
-  ${fieldUniforms}
-  uniform sampler2D sceneColor,volume;
-  uniform vec2 grid;
+const extinction=`
   // Approximate sunlight extinction at three points across the slab.
   // Clip to the local cloud column so peaks and ships above it stay lit.
   float shade(int i,sampler2D localMap,sampler2D wideMap,bool veil,bool fragment,vec3 p,vec3 lamp){
@@ -385,6 +380,37 @@ const composite=`
     }
     return .9*column*slab[i].z/lamp.y;
   }
+  float cloudDepth(vec3 point,vec3 lamp){
+    float tau=0.;
+    for(int i=0;i<6;i++){
+      if(i>=count)break;
+      ${dispatchLayer(args=>`tau+=shade(${args},point,lamp);`)}
+    }
+    return tau;
+  }`
+
+// Sunlight left at ground level, for the materials in cloudShade.js.
+const groundSun=`
+  varying vec2 coord;
+  uniform vec3 sunDir;
+  uniform vec4 cloudGrid;
+  uniform sampler2D relief;
+  ${fieldUniforms}
+  ${extinction}
+  void main(){
+    vec2 p=cloudGrid.xy+(coord-.5)*${cloudSpan}.;
+    float ground=texture2D(relief,${mapUV('vec2(p.x,-p.y)',true)}).r*3570.-198.;
+    gl_FragColor=vec4(exp(-cloudDepth(vec3(p.x,max(ground,0.),p.y),sunDir)),0.,0.,1.);
+  }`
+
+const composite=`
+  varying vec2 coord;
+  ${lighting}
+  ${depth}
+  ${fieldUniforms}
+  uniform sampler2D sceneColor,volume;
+  uniform vec2 grid;
+  ${extinction}
   vec3 shadow(vec3 color,float z){
     if(z>=15000.)return color;
     bool daytime=sunDir.y>0.;
@@ -393,11 +419,7 @@ const composite=`
     if(strength<=0.)return color;
     vec3 offset=(unproject*vec4(coord*2.-1.,1.,1.)).xyz*z;
     vec3 point=origin+offset;
-    float tau=0.;
-    for(int i=0;i<6;i++){
-      if(i>=count)break;
-      ${dispatchLayer(args=>`tau+=shade(${args},point,lamp);`)}
-    }
+    float tau=cloudDepth(point,lamp);
     float diffuse=1.-smoothstep(1800.,11000.,length(offset));
     float dim=strength*diffuse*(1.-exp(-tau));
     return color*mix(vec3(1.),vec3(.265,.37,.52),dim);
@@ -426,9 +448,30 @@ const composite=`
     #include <colorspace_fragment>
   }`
 
+// The clouds and the towns below them read the same kind of map.
+export function skylineMap({sunDir}){
+  const target=new T.WebGLRenderTarget(320,320,{format:T.RedFormat,depthBuffer:false})
+  const centre=new T.Vector2(),flat=new T.OrthographicCamera()
+  const bake=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
+    uniforms:{sunDir,relief:{value:relief},centre:{value:centre}},
+    vertexShader:quad,fragmentShader:skyline,depthTest:false,depthWrite:false
+  }))
+  bake.frustumCulled=false
+  let last
+  function update(renderer,position,second){
+    const x=Math.round(position.x/375)*375,z=Math.round(position.z/375)*375
+    const stamp=[x,z,Math.floor(second/10)].join()
+    if(stamp===last)return
+    centre.set(x,z)
+    renderer.setRenderTarget(target)
+    renderer.render(bake,flat)
+    last=stamp
+  }
+  return {texture:target.texture,centre,update}
+}
+
 export function createClouds(light,smoke){
-  const horizon=new T.WebGLRenderTarget(320,320,{format:T.RedFormat,depthBuffer:false})
-  let lastSun
+  const horizon=skylineMap(light)
   // Both views share the world-space skyline, lamp map and noise. Keep
   // separate framebuffers so alternating sizes never reallocates them.
   const targets=()=>({
@@ -443,8 +486,8 @@ export function createClouds(light,smoke){
   let reflection
   const vectors=Type=>({value:Array.from({length:6},()=>new Type())})
   const u={
-    centre:{value:new T.Vector2()},relief:{value:relief},ridge:{value:horizon.texture},
-    ...light,sceneDepth:{value:null},planes:{value:new T.Vector2()},
+    centre:{value:horizon.centre},relief:{value:relief},ridge:{value:horizon.texture},
+    ...light,...cloudUniforms,sceneDepth:{value:null},planes:{value:new T.Vector2()},
     sceneColor:{value:null},volume:{value:null},grid:{value:new T.Vector2()},
     origin:{value:new T.Vector3()},unproject:{value:new T.Matrix4()},grain3:{value:cloudNoise()},
     order:{value:new Int32Array(6)},currents:{value:null},windRegion:{value:new T.Vector3()},
@@ -463,7 +506,7 @@ export function createClouds(light,smoke){
     mesh.frustumCulled=false
     return mesh
   }
-  const clouds=pass(march),resolve=pass(composite),bake=pass(skyline)
+  const clouds=pass(march),resolve=pass(composite)
   let film
   const flat=new T.OrthographicCamera()
   const size=new T.Vector2()
@@ -479,7 +522,52 @@ export function createClouds(light,smoke){
       vec4 cloud=traceClouds(v,z);
       return color*cloud.a+cloud.rgb;
     }`)
-  return (renderer,scene,camera,fields,time,mirror=null,meter,photo)=>{
+  function load(fields,time){
+    u.elapsed.value=time
+    u.count.value=fields.length
+    for(const name of ['bank0','bank1','bank2','far0','far1','far2','veilMap','scudMap','capMap','currents'])u[name].value=null
+    fields.forEach((f,i)=>{
+      let code=f.kind==='rain'?f.rain:0
+      if(f.generated){
+        const slot={breva:1,tivano:1,scud:2,orographic:3}[f.kind]
+        code=-slot
+        u[['','veilMap','scudMap','capMap'][slot]].value=f.texture
+        if(f.currents){
+          u.currents.value=f.currents.texture
+          u.windRegion.value.set(f.currents.east,f.currents.north,f.currents.span)
+        }
+      }else{
+        u['bank'+i].value=f.texture
+        u['far'+i].value=f.far.texture
+        u.farRegion.value[i].set(f.far.east,f.far.north,f.far.span)
+      }
+      u.region.value[i].set(f.east,f.north,f.span,code)
+      u.wind.value[i].set(f.windEast,-f.windNorth)
+      u.slab.value[i].set(f.low,f.high,3/f.visibility,f.detail)
+      u.drift.value[i].set(f.windEast*time,f.windNorth*time)
+    })
+  }
+  // Bake the sunlight below the clouds before any scene pass reads it.
+  let ground,baked
+  function shade(renderer,fields,position,time){
+    const {cloudSun,cloudGrid}=cloudUniforms,sun=light.sunDir.value
+    const strength=fields.length?T.MathUtils.smoothstep(sun.y,.01,.05):0
+    // Move by whole cells so a still cloud keeps its samples.
+    const cell=8*cloudSpan/cloudCells
+    const x=Math.round(position.x/cell)*cell,z=Math.round(position.z/cell)*cell
+    cloudGrid.value.set(x,z,strength,Math.max(0,sun.y))
+    if(!strength)return
+    const stamp=[x,z,...sun.toArray().map(v=>v.toFixed(3))].join()
+    if(baked?.fields===fields&&baked.stamp===stamp)return
+    baked={fields,stamp}
+    ground??={pass:pass(groundSun),target:new T.WebGLRenderTarget(cloudCells,cloudCells,{format:T.RedFormat,depthBuffer:false})}
+    load(fields,time)
+    cloudSun.value=ground.target.texture
+    renderer.setRenderTarget(ground.target)
+    renderer.render(ground.pass,flat)
+    renderer.setRenderTarget(null)
+  }
+  function render(renderer,scene,camera,fields,time,mirror=null,meter,photo){
     if(mirror)size.set(mirror.width,mirror.height)
     else renderer.getDrawingBufferSize(size)
     const {opaque,volume}=mirror?(reflection??=targets()):main
@@ -512,45 +600,16 @@ export function createClouds(light,smoke){
       film.finish(renderer)
       return
     }
-    const x=Math.round(camera.position.x/375)*375,z=Math.round(camera.position.z/375)*375
-    const stamp=[x,z,Math.floor(fields[0].air.second/10)].join()
-    if(stamp!==lastSun){
-      u.centre.value.set(x,z)
-      renderer.setRenderTarget(horizon)
-      renderer.render(bake,flat)
-      lastSun=stamp
-    }
+    horizon.update(renderer,camera.position,fields[0].air.second)
     opaque.setSize(size.x,size.y)
     volume.setSize(Math.max(1,Math.floor(size.x*scale)),Math.max(1,Math.floor(size.y*scale)))
     u.grid.value.set(volume.width,volume.height)
     u.planes.value.set(camera.near,camera.far)
     const air=fields[0]?.air
     u.occupancy.value=air?air.occupancy*air.darkness:0
-    u.elapsed.value=time
-    u.count.value=fields.length
+    load(fields,time)
     const indices=fields.map((_,i)=>i).sort((a,b)=>fields[a].low-fields[b].low)
     u.order.value.set(indices)
-    for(const name of ['bank0','bank1','bank2','far0','far1','far2','veilMap','scudMap','capMap','currents'])u[name].value=null
-    fields.forEach((f,i)=>{
-      let code=f.kind==='rain'?f.rain:0
-      if(f.generated){
-        const slot={breva:1,tivano:1,scud:2,orographic:3}[f.kind]
-        code=-slot
-        u[['','veilMap','scudMap','capMap'][slot]].value=f.texture
-        if(f.currents){
-          u.currents.value=f.currents.texture
-          u.windRegion.value.set(f.currents.east,f.currents.north,f.currents.span)
-        }
-      }else{
-        u['bank'+i].value=f.texture
-        u['far'+i].value=f.far.texture
-        u.farRegion.value[i].set(f.far.east,f.far.north,f.far.span)
-      }
-      u.region.value[i].set(f.east,f.north,f.span,code)
-      u.wind.value[i].set(f.windEast,-f.windNorth)
-      u.slab.value[i].set(f.low,f.high,3/f.visibility,f.detail)
-      u.drift.value[i].set(f.windEast*time,f.windNorth*time)
-    })
     renderer.setRenderTarget(opaque)
     // Transparent puffs leave the depth of the scenery behind them intact.
     // Keep them out of the background so we can trace to each puff instead.
@@ -586,4 +645,5 @@ export function createClouds(light,smoke){
     if(photo)photo(renderer.getRenderTarget().texture,opaque.depthTexture)
     else if(!mirror)film.finish(renderer)
   }
+  return Object.assign(render,{shade})
 }

@@ -1,4 +1,6 @@
 import * as T from 'three'
+import {shipShadeGLSL} from './shipShade.js'
+import {cloudShadeGLSL} from './cloudShade.js'
 
 // Shared by sky, rock, water and droplets. Light grazing the atmosphere
 // loses blue before green. Ambient light comes from the rest of the sky.
@@ -165,6 +167,8 @@ export const atmosphere=`
   uniform float hazeScale,daylight,twilight,moonlight,winter;
   uniform vec3 sunDir,hazeColor;
   ${scattering}
+  ${shipShadeGLSL}
+  ${cloudShadeGLSL}
   vec3 haze(vec3 c,vec3 point,float dist){
     vec3 ray=(point-cameraPosition)/max(dist,.01);
     // Integrate an exponential lake aerosol layer between both heights.

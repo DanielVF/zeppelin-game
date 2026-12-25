@@ -3,6 +3,8 @@ import {foliageGLSL} from './vegetation.js'
 import {atmosphere} from './optics.js'
 import {weatherSampling} from './weatherSampling.js'
 import * as T from 'three'
+import {dimSun} from './shipShade.js'
+import {townShadeGLSL,emptySamplers} from './townShade.js'
 import {limestoneMap} from './limestone.js'
 import {elevation} from './elevation.js'
 import {texel,texels} from './rivers.js'
@@ -98,7 +100,7 @@ export function instanceHaze(shader,light){
     detailPoint=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;
     #include <project_vertex>
   `)
-  shader.fragmentShader=atmosphere+'varying vec3 detailPoint;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+  shader.fragmentShader=atmosphere+'varying vec3 detailPoint;\n'+dimSun(shader.fragmentShader,'vec2(shipSunAt(detailPoint),1.)','detailPoint').replace('#include <opaque_fragment>',`
     outgoingLight=haze(outgoingLight,detailPoint,distance(cameraPosition,detailPoint));
     #include <opaque_fragment>
   `)
@@ -115,6 +117,10 @@ export function settlementMaterial(light){
       attribute vec3 treeSway;
       attribute vec2 uplight;
       varying vec3 facade;
+      uniform sampler2D skyline;
+      uniform vec2 skylineCentre,upright;
+      varying vec3 sunPoint;
+      varying float hillSun;
     `+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       if(treeSway.z>0.){
@@ -126,11 +132,22 @@ export function settlementMaterial(light){
       }
       facade=vec3(position.x+position.z,uplight*vec2(.1,.01));
       townPoint=(modelMatrix*vec4(transformed,1.)).xyz;
+      // Look up shade at the real building, not its image in the lake.
+      sunPoint=vec3(townPoint.x,townPoint.y*upright.x+upright.y,townPoint.z);
+      vec2 ridgeOffset=(sunPoint.xz-skylineCentre)/24000.;
+      float ridgeShade=textureLod(skyline,ridgeOffset+.5,0.).r*3800.-300.;
+      hillSun=mix(1.,smoothstep(-20.,12.,sunPoint.y+15.-ridgeShade),
+        1.-smoothstep(.42,.5,max(abs(ridgeOffset.x),abs(ridgeOffset.y))));
     `)
-    shader.fragmentShader=atmosphere+`
-      varying vec3 townPoint,facade;
+    shader.fragmentShader=atmosphere+townShadeGLSL+`
+      varying vec3 townPoint,facade,sunPoint;
+      varying float hillSun;
       uniform float facadeLight;
-    `+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      vec2 townLight(vec3 normal,float clear){
+        vec3 n=(vec4(normal,0.)*viewMatrix).xyz*vec3(1.,upright.x,1.);
+        return townGrid.w>0.?townLit(sunPoint,n,clear)*vec2(hillSun*shipSun(sunPoint),1.):vec2(1.);
+      }
+    `+dimSun(shader.fragmentShader,'townLight(normal,clearSun)','sunPoint').replace('#include <opaque_fragment>',`
       // Low fixtures cast widening pools up the plaster. Keep the original
       // albedo so shutters, arches and stone trim remain distinct.
       if(facade.z*facadeLight>0.){
@@ -163,7 +180,7 @@ const paint=`
 
 export function hillsideMaterial(light){
   return new T.ShaderMaterial({
-    uniforms:{limestone:{value:limestoneMap()},crowns:{value:crownMap()},parcels:{value:null},canopy:{value:null},rivers:{value:null},tileCentre:{value:new T.Vector2()},hazeScale:{value:1},...light,grain:{value:grain},relief:{value:relief}},side:T.DoubleSide,
+    uniforms:{limestone:{value:limestoneMap()},crowns:{value:crownMap()},parcels:{value:null},sown:{value:null},balks:{value:null},canopy:{value:null},rivers:{value:null},tileCentre:{value:new T.Vector2()},hazeScale:{value:1},...emptySamplers(),...light,grain:{value:grain},relief:{value:relief}},side:T.DoubleSide,
     vertexShader:`
       #include <common>
       #include <logdepthbuf_pars_vertex>
@@ -197,6 +214,7 @@ export function hillsideMaterial(light){
       varying vec2 woodland;
       uniform float forestZoom,autumn;
       ${foliageGLSL}
+      ${townShadeGLSL}
       uniform sampler2D canopy,crowns,limestone;
       // Project onto both vertical planes. The beds dip along the lake
       // regardless of which side of the headland faces the viewer.
@@ -211,7 +229,83 @@ export function hillsideMaterial(light){
         return texture2D(canopy,at/2000.+.5).r*36.43;
       }
       ${paint}
-      uniform sampler2D parcels,rivers;
+      uniform sampler2D parcels,rivers,sown,balks;
+      // A furrow or drill line, faded out before it is too fine to draw.
+      float drill(float u,float period,float pixel){
+        return cos(6.2832*u/period)*(1.-smoothstep(.22,.55,pixel/period));
+      }
+      // Rows, swaths and furrows, as a factor on the colour of the plot.
+      vec3 tilth(vec3 plot,vec2 at,vec2 uv,vec2 dx,vec2 dy,float near,float clear,out float streak){
+        vec2 code=texture2D(sown,uv).rg*255.;
+        float margin=texture2D(balks,uv).r*8.;
+        float kind=floor(code.g/20.+.5),a=code.r*3.14159265/255.;
+        vec2 along=vec2(cos(a),sin(a)),across=vec2(-along.y,along.x);
+        float u=dot(at,across),v=dot(at,along);
+        float du=length(vec2(dot(dx,across),dot(dy,across))),dv=length(vec2(dot(dx,along),dot(dy,along)));
+        // Long thin strokes along the rows. The bearing jumps between plots,
+        // so take the texture gradients from the ground instead.
+        vec2 scale=vec2(.42,.022)/256.;
+        vec2 gx=vec2(dot(dx,across),dot(dx,along))*scale,gy=vec2(dot(dy,across),dot(dy,along))*scale;
+        streak=textureGrad(grain,vec2(u,v)*scale,gx,gy).r-.5;
+        float broad=textureGrad(grain,vec2(u,v)*scale*.31+.37,gx*.31,gy*.31).r-.5;
+        float growth=wash(at*.031+.2)-.5;
+        // Low sun across the rows deepens them.
+        float relief=.65+.6*abs(dot(sunDir.xz*vec2(1.,-1.),across));
+        float summer=1.-max(autumn,winter);
+        float tone=.24*streak+.20*broad+.22*growth+.20*(wash(at*1.9)-.5);
+        vec3 c=plot;
+        if(kind<.5)tone+=.12*growth-.10*streak;
+        else if(kind<1.5){
+          // Standing wheat, with greener hollows.
+          tone+=.05*drill(u,3.2,du);
+          c=mix(c,c*vec3(.80,.94,.72),summer*smoothstep(.02,.3,growth+.5*broad));
+        }else if(kind<2.5){
+          // Stubble in reaped passes, with sheaves stooked in lines.
+          tone+=.09*drill(u,9.,du);
+          vec2 cell=vec2(u/9.,v/7.5+.5*floor(u/9.));
+          vec2 stook=(fract(cell)-.5)*vec2(9.,7.5);
+          float soft=max(max(du,dv),.12);
+          float fine=summer*(1.-smoothstep(1.4,3.2,max(du,dv)));
+          vec2 shadow=stook+normalize(vec2(dot(sunDir.xz*vec2(1.,-1.),across),dot(sunDir.xz*vec2(1.,-1.),along))+.001)*1.1;
+          c*=1.-.5*fine*clear*(1.-smoothstep(.9-soft,.9+soft,length(shadow)));
+          c=mix(c,vec3(.60,.42,.15),fine*(1.-smoothstep(.95-soft,.95+soft,length(stook))));
+        }else if(kind<3.5){
+          float rows=drill(u,3.,du)*relief;
+          tone+=.30*rows;
+          c=mix(c,vec3(.17,.12,.062),clamp(.16-.26*rows+.30*growth,0.,.5)*summer);
+        }else if(kind<4.5){
+          // Mown swaths lie alternately with and against the light.
+          tone+=summer*(.17*drill(u,8.,du)+.06*drill(u,4.,du));
+        }else if(kind<5.5){
+          tone+=(.22*drill(u,1.8,du)+.12*drill(u,12.,du))*relief+.14*streak;
+        }else if(kind<6.5){
+          // Vines trained along wires, over grass and bare earth.
+          float rows=drill(u,5.,du),leaf=smoothstep(-.1,.75,rows+.9*(wash(at*.43)-.5));
+          float fine=1.-smoothstep(1.1,2.75,du);
+          c=mix(c,mix(vec3(.30,.235,.115),vec3(.058,.115,.022),leaf),.85*fine*summer);
+          tone*=.6;
+        }else if(kind<7.5){
+          // Low banks hold the water in level basins.
+          vec2 basin=abs(fract(vec2(u/38.,v/64.))-.5)*vec2(38.,64.);
+          float soft=max(max(du,dv),.3);
+          float bund=1.-smoothstep(.8-min(soft,.7),.8+soft,min(19.-basin.x,32.-basin.y));
+          tone+=.07*drill(u,2.2,du);
+          c=mix(c,vec3(.10,.19,.045),bund*.8*min(1.,1.6/soft)*summer);
+        }else{
+          // Water meadows slope from a feeder to a drain on each side.
+          tone+=.15*drill(u,11.,du);
+          float ditch=abs(fract(u/11.)-.5)*11.,soft=max(du,.25);
+          c=mix(c,vec3(.05,.105,.06),.55*min(1.,.8/soft)*(1.-smoothstep(0.,.55+soft,ditch)));
+        }
+        // Rows stop short of the balk, where the plough turned. The crop
+        // stands thinner there and grass creeps in from the edge.
+        float weeds=wash(at*.55)-.5;
+        float field=smoothstep(.9,4.4,margin+2.2*weeds);
+        c=mix(plot*(1.+.5*weeds+.2*growth),c*(1.+tone),field);
+        c*=1.-.07*(1.-abs(2.*field-1.));
+        streak*=field;
+        return mix(plot,c,near);
+      }
       // Capillary texture drifts with the current in two staggered phases.
       float current(vec2 q,vec2 v,float scale,float period){
         float phase=fract(leafTime/period);
@@ -232,6 +326,8 @@ export function hillsideMaterial(light){
         vec3 surfaceDx=dFdx(eyeOffset),surfaceDy=dFdy(eyeOffset);
         vec3 face=normalize(cross(surfaceDx,surfaceDy));
         vec3 p=cameraPosition+eyeOffset;
+        float ship=1.-.81*(1.-shipSun(p));
+        float clear=sunThrough(p);
         float dist=length(eyeOffset);
         if(face.y<0.)face=-face;
         vec3 n=normalize(mix(N,face,.10+.23*smoothstep(4.,42.,zone.x)));
@@ -302,14 +398,25 @@ export function hillsideMaterial(light){
         float standIn=smoothstep(1550.,3600.,dist/forestZoom)*forest;
         vec4 tuft=texture2D(crowns,p.xz/415.);
         float rimLight=dot(tuft.xy*2.-tuft.aa,sunDir.xz);
-        c*=1.+standIn*(.88*(tuft.z-.69)+.46*rimLight+.47*(brush-.5));
+        c*=1.+standIn*(.88*(tuft.z-.69)+.46*rimLight*clear+.47*(brush-.5));
         if(zone.z>0.){
-          float farm=smoothstep(.05,.55,zone.z)*smoothstep(.96,.994,n.y)*smoothstep(20.,65.,zone.x);
-          vec2 uv=(vec2(p.x,-p.z)-tileCentre)/2000.+.5;
+          // The last furrow follows an uneven line beside meadow and woods.
+          // Take the slope from the smooth normal, since the mesh has facets.
+          float ragged=.34*(wash(p.xz*.021)-.5)+.24*(wash(p.xz*.06)-.5)+.12*(wash(p.xz*.31)-.5);
+          float limit=zone.z*smoothstep(.935,.992,normalize(N).y)*smoothstep(8.,70.,zone.x);
+          limit+=ragged*(1.-smoothstep(.7,.95,limit));
+          float farm=smoothstep(.27,.46,limit);
+          vec2 at=vec2(p.x,-p.z);
+          vec2 stray=1.5*(vec2(wash(p.xz*.23),wash(p.zx*.23+.4))-.5);
+          vec2 uv=(at+stray-tileCentre)/2000.+.5;
           vec3 plot=texture2D(parcels,uv).rgb;
           plot=mix(plot,vec3(.34,.226,.10),autumn*.52);
           plot=mix(plot,vec3(.18,.13,.082),winter*.78);
-          c=mix(c,plot*(.83+.18*grove+.12*brush+.08*fleck),farm);
+          // Replace the brushwork of open country, which ignores the plots.
+          float near=1.-smoothstep(1650.,2250.,dist/forestZoom),streak=0.;
+          if(near>0.)plot=tilth(plot,at+.12*stray,uv,surfaceDx.xz*vec2(1.,-1.),surfaceDy.xz*vec2(1.,-1.),near,clear,streak);
+          brush=mix(brush,.5+.25*streak,farm*.85);
+          c=mix(c,plot*(.90+.16*grove+.04*fleck),farm);
         }
         c*=1.+shimmer*(.22+.34*fleck);
         float high=p.y+220.*(field-.5)+100.*(grove-.5);
@@ -403,11 +510,13 @@ export function hillsideMaterial(light){
         vec3 skyFill=mix(vec3(.19,.28,.42),vec3(.05,.10,.23),twilight);
         float exposure=.52+.48*max(n.y,0.);
         vec3 shade=c*skyFill*exposure+vec3(.003,.007,.015)*n.y;
-        vec3 beam=directColor()*light*sunlight;
+        // Under cloud the light comes from all over the sky, past the ridges.
+        float dome=pow(overcast(n.y),.82)*(.94+.29*fold+.18*(brush-.5));
+        vec3 beam=directColor()*mix(dome,light*sunlight*ship,clear);
         // Grazing alpine light warms exposed snow much more than the
         // diffuse sky warming the lee side of the same mountain.
         // Low grazing light exposes furrows across broad slopes.
-        beam*=mix(1.,clamp(.48+1.32*sun+fold*.53,0.,1.25),twilight);
+        beam*=mix(1.,clamp(.48+1.32*sun+fold*.53,0.,1.25),twilight*clear);
         if(dist<3700.){
           vec2 at=vec2(p.x,-p.z)-tileCentre;
           float crown=treesAt(at);
@@ -421,9 +530,13 @@ export function hillsideMaterial(light){
             block=max(block,smoothstep(0.,8.,foliage-d*rise));
           }
           float fade=1.-smoothstep(2350.,3700.,dist);
-          beam*=1.-.81*block*fade;
+          beam*=1.-.81*mix(local,block,clear)*fade;
           shade*=1.-.52*local*fade;
         }
+        vec2 town=townLit(p,normalize(N),clear);
+        beam*=1.-.81*(1.-mix(town.y,town.x,clear));
+        shade*=1.-.6*(1.-clear)*(1.-town.y);
+        float lit=mix(1.,sunlight*ship,clear);
         vec3 alpine=c*beam*(1.31+.57*twilight);
         vec3 night=c*tint*(.25+.7*light);
         c=mix(night,shade+alpine,daylight);
@@ -446,7 +559,7 @@ export function hillsideMaterial(light){
           vec3 alpine=mix(vec3(.24,.41,.34),vec3(.014,.185,.235),depth);
           vec3 body=mix(lowland,alpine,smoothstep(.36,.62,swift));
           body*=1.+.26*eddy+.45*ripple;
-          vec3 water=body*mix(tint*.42,vec3(.34,.42,.52)+.78*sunlight,daylight);
+          vec3 water=body*mix(tint*.42,vec3(.34,.42,.52)+.78*lit,daylight);
           vec3 above=skyRadiance(normalize(mirror+vec3(0.,.06,0.)));
           // Banks and trees stand in the reflection beside a narrow channel.
           float open=smoothstep(-1.,7.,offshore);
@@ -456,7 +569,7 @@ export function hillsideMaterial(light){
           float rapid=smoothstep(.60,.98,swift);
           float foam=smoothstep(.56-.30*rapid,.80-.25*rapid,.5+1.25*ripple+.75*eddy)*rapid;
           foam=mix(rapid*.20,foam,fine);
-          water=mix(water,vec3(.74,.82,.83)*(.12*tint+.88*daylight*(.45+.55*sunlight)),foam*.72);
+          water=mix(water,vec3(.74,.82,.83)*(.12*tint+.88*daylight*(.45+.55*lit)),foam*.72);
           c=mix(c,water,wet);
         }
         gl_FragColor=vec4(haze(c,p,dist),1.);
@@ -528,6 +641,10 @@ export function lakeMaterial(uniforms){
         vec3 eye=normalize(cameraPosition-wp);
         float dist=distance(cameraPosition,wp);
         vec2 p=wp.xz;
+        float clear=sunThrough(wp),direct=sunlight*shipSun(wp);
+        float beam=mix(1.,direct,clear);
+        // Glitter needs the disc of the sun itself.
+        direct*=clear;
         vec2 fieldUV=(p-center)/breezeSpan+.5;
         vec4 shortWind=texture2D(breeze,fieldUV);
         vec4 longWind=texture2D(swellWind,(p-swellCenter)/breezeSpan+.5);
@@ -568,8 +685,8 @@ export function lakeMaterial(uniforms){
         c=mix(c,mix(vec3(.083,.185,.202),deep,smoothstep(0.,92.,d)),winter);
         vec3 normal=normalize(vec3(slope.x,1.,slope.y));
         float fresnel=.045+.88*pow(1.-clamp(dot(eye,normal),0.,1.),4.);
-        c*=mix(tint,vec3(.25,.35,.46)+.65*sunlight,daylight);
-        ref*=mix(vec3(.68,.79,.93),vec3(1.),sunlight);
+        c*=mix(tint,vec3(.25,.35,.46)+.65*beam,daylight);
+        ref*=mix(vec3(.68,.79,.93),vec3(1.),beam);
         float roughness=max(fineStrength,.65*swellStrength);
         c=mix(c,ref,(.22+.76*fresnel)*(1.-.37*roughness)*smoothstep(0.,26.,d));
         // Keep the surface wind legible when the individual crests no
@@ -577,7 +694,7 @@ export function lakeMaterial(uniforms){
         float edge=max(abs(fieldUV.x-.5),abs(fieldUV.y-.5));
         float local=1.-smoothstep(.43,.50,edge);
         float face=dot(eye,vec3(-sunDir.x,sunDir.y,-sunDir.z));
-        float glare=smoothstep(.94,.999,face)*sunlight*daylight;
+        float glare=smoothstep(.94,.999,face)*direct*daylight;
         float pulse=smoothstep(.12,1.1,speed-oldSpeed);
         float mottling=driftingPatch(p,flow.xy,.007,86.);
         float catspaw=smoothstep(.32,.69,mottling+.12*pulse);
@@ -603,7 +720,7 @@ export function lakeMaterial(uniforms){
         float streak=pow(max(0.,dot(normalize(eye.xz),-normalize(sunDir.xz))),60.);
         glitter+=streak*twilight*(.022+.34*band(.16,chop));
         float trail=pow(max(0.,dot(eye,sunDir*vec3(-1.,1.,-1.))),42.);
-        c+=directColor()*sunlight*daylight*(glitter*(2.3+7.*fresnel)+trail*(.12+.92*band(.17,chop)));
+        c+=directColor()*direct*daylight*(glitter*(2.3+7.*fresnel)+trail*(.12+.92*band(.17,chop)));
         float path=pow(max(0.,dot(eye,moonDir*vec3(-1.,1.,-1.))),90.);
         c+=vec3(.52,.69,1.)*moonlight*path*(.05+.9*band(.17,chop));
         if(rainArea.z>0.){

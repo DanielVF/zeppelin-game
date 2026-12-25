@@ -82,6 +82,8 @@ export default {
 
 Build one landmark around local zero and call `finish(name,x,y,z,angle)` to place it and start a fresh mesh. Use `slab` for a box measured from its base and `b.box` for one measured from its center. Use the supplied `random` and `pick` functions for repeatable variation. Custom geometry needs manual checks for dry foundations, overlaps and clearance.
 
+**Shadows.** Everything built here casts and receives sun shadows without extra work. [townShadows.js](src/townShadows.js) splits towns into sections of up to 400 m and keeps one depth map from the sun for each nearby section. Maps are drawn again as the sun moves, not as the camera does, so town geometry must stay still. Attach decoration to the wall behind it with a gap of about 0.1 m, as `arch` does, to avoid stray shadow lines.
+
 ## Add residents
 
 Use [Nesso](src/towns/east.js) as the first example. In the [town survey](http://localhost:9341/towns.html?town=Nesso&view=crowd) choose **Watch arrival**. The survey treats the camera position as a hovering airship. Change views during the visit to move it, or choose **Reset visit** to restore the initial population.
@@ -96,6 +98,10 @@ For a custom layout, add a `crowd` object to a town plan. Set `outside` for the 
 - Inspect the route at water level for gaps under feet and from above for clipped corners. Exercise the flight from both directions and check that groups move as the ship passes. Run `node --test test/crowd.test.js test/population.test.js` for behaviour and map coverage.
 
 For walkers who stay inland during a visit, add optional `streets` to the crowd plan. Each [street](src/towns/street.js) takes a walker count and a line of local `[x,z,height]` points. These walkers are additional to the waterfront population. The town builder paves these streets automatically. Use `hillsideStreet` for a line of local `[x,z]` points that follows terrain. Zero walkers reserves the surface for a gathering route or an entrance ramp. Check terrain clearance, house foundations and tree spacing along both edges. See the [Nesso Streets view](http://localhost:9341/towns.html?town=Nesso&view=streets) and choose **Watch arrival** to see walkers pause briefly and resume their errands.
+
+## Build a two object town
+
+For a quick town, model only the church and one other building and let `src/towns/compact.js` pack shared houses around them. See [the plain](data/plain.md#two-object-towns) for the steps. `scripts/town-render.mjs` draws any town to a PNG without a browser.
 
 ## Record progress
 

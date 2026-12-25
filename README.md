@@ -2,7 +2,7 @@
 
 Free flight and four built-in presets for one to six desktop browsers with six positions. It uses a simplified flight model and modern elevation data with stylized scenery.
 
-[Lake Como town checklist](data/town-coverage.md) tracks layouts, custom landmarks and photo studies within 10 km of the lake.
+[Lake Como town checklist](data/town-coverage.md) tracks layouts, custom landmarks and photo studies within 10 km of the lake. It also lists the [two object towns](data/plain.md) on the plain around Milan.
 
 [Building Milan](MILAN-BUILDING.md) sets out the 1890–1900 reconstruction campaign. See the [historical atlas](data/milan/README.md) for period maps, work areas and the city boundary.
 
@@ -141,7 +141,7 @@ Choose a season to jump to 15 January, April, July or October. Dawn and dusk fol
 
 Set **Local date** to explore lunar phases. Compare 3 January 2026 and 18 January 2026 at **Late night** for a moonlit and a moonless flight. The clock shows the Moon’s illuminated percentage, bearing and altitude. The astronomical calculations approximate the lunar orbit and sidereal rotation. They omit atmospheric refraction, eclipses, precession and stellar proper motion.
 
-The 200 brightest stellar entries (excluding the Sun) are selected and rounded from [HYG v4.1 by David Nash / Astronexus](https://github.com/astronexus/HYG-Database). The derived catalogue in `src/stars.js` is distributed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Magnitudes and B−V colour indices control brightness and tint.
+The night sky holds 1,014 stars: every entry to magnitude 4.5 (excluding the Sun), plus the fainter ones needed to complete the figures of all 88 IAU constellations. They are selected and rounded from [HYG v4.1 by David Nash / Astronexus](https://github.com/astronexus/HYG-Database). The figures come from [Stellarium’s modern IAU sky culture](https://github.com/Stellarium/stellarium/tree/master/skycultures/modern_iau). The derived catalogue in `src/stars.js` is distributed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Rebuild it with `python3 scripts/build-stars.py WORK --fetch`. Magnitudes and B−V colour indices control brightness and tint.
 
 The [local wind guide](https://lagodicomo.com/it/i-venti/) describes the morning **Tivano** from the northeast and afternoon **Breva** from the south. [Unione Sportiva Derviese](https://www.usderviese.it/usd/webcam.htm) describes stronger warm-season breezes, shelter on the Como arm and evening downslope winds. The [local climate guide](https://www.discovercomo.com/plan-your-visit/lake-como-weather/) describes mountain snow above the mild lake. Wind speeds, the snowline and household lighting schedules are gameplay approximations. Preset 02 retains its training crosswind near the surface and northward current aloft.
 

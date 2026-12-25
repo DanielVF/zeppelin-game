@@ -22,3 +22,6 @@ River levels — Regione Lombardia, DTM 5X5 (CC BY 4.0), as above.
 Sampled along the rivers, filtered and quantized.
 River courses and banks © OpenStreetMap contributors (ODbL 1.0).
 https://www.openstreetmap.org/copyright
+
+Land use on the plain — Regione Lombardia and ERSAF, DUSAF GAI 1954.
+Reduced to a 200 m grid and adjusted towards 1900.

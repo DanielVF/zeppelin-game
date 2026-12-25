@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {dimSun} from '../shipShade.js'
 import {atmosphere} from '../optics.js'
 import {wallScale} from './mesher.js'
 
@@ -86,7 +87,7 @@ export function cityMaterial(light){
         uniform vec4 atlasRect;
         uniform float atlasAlpha;
       #endif
-    `+surface+shader.fragmentShader.replace('#include <color_fragment>',`
+    `+surface+dimSun(shader.fragmentShader,'vec2(shipSunAt(cityPoint),1.)','cityPoint').replace('#include <color_fragment>',`
       #include <color_fragment>
       vec3 lamp=vec3(0.);
       float style=floor(vWall.w+.5);
@@ -164,7 +165,7 @@ export function treeMaterial(light){
       varying vec3 cityPoint,crownPoint;
       uniform float autumn;
       uniform vec3 seasonTint;
-    `+shader.fragmentShader.replace('#include <color_fragment>',`
+    `+dimSun(shader.fragmentShader,'vec2(shipSunAt(cityPoint),1.)','cityPoint').replace('#include <color_fragment>',`
       #include <color_fragment>
       if(vLeaf>.5){
         vec3 q=floor(crownPoint*9.);

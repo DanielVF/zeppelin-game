@@ -1,7 +1,7 @@
 import {pathToFileURL} from 'node:url'
 import lakes from '../src/lakes.js'
 import settlements from '../src/settlements.js'
-import {planSources} from '../src/towns/plans.js'
+import {planSources,plans,twoObjectTowns} from '../src/towns/plans.js'
 
 // Use the original shoreline so that refining a quay cannot change the scope.
 export function shoreDistance(x,y,rings=lakes[4]){
@@ -58,7 +58,8 @@ export const landmarksByTown={
   'Pognana Lario':['Terrazze della Trinità'],
   Tremezzo:['Grand Hotel Tremezzo'],
   Varenna:['San Giorgio','Riva Grande arcades'],
-  'Villa Reale di Monza':['Cappella Reale','Cavallerizza','Scuderie Reali','Teatro di Corte','Serrone']
+  'Villa Reale di Monza':['Cappella Reale','Cavallerizza','Scuderie Reali','Teatro di Corte','Serrone'],
+  ...Object.fromEntries(twoObjectTowns.map(name=>[name,plans.get(name).objects]))
 }
 const studies={
   Colonno:'colonno.md',
@@ -87,6 +88,12 @@ export function checklist(){
       const photos=studies[name]?` · [Photo study](${studies[name]})`:''
       lines.push(`- ${link} (${Math.round(distance)} m)${details}${photos}`)
     }
+  }
+  lines.push('',`## Two object towns (${twoObjectTowns.length})`,'',
+    'Towns on the plain around Milan, outside the 10 km limit above. In each, the church and one other building are modelled from photographs. Shared houses are packed around them. The notes give the photographs, dates and guesses.','')
+  for(const name of [...twoObjectTowns].sort((a,b)=>a.localeCompare(b,'it'))){
+    const source=planSources.get(name)
+    lines.push(`- [${name}](../src/towns/${source}.js) · [${plans.get(name).objects.join(', ')}](../src/towns/${source}-details.js) · [Notes](${source}.md)`)
   }
   return lines.join('\n')+'\n'
 }

@@ -15,7 +15,7 @@
 
 Players operate a large rigid airship over a beautiful, stylized Northern Italy during an ambiguous early-industrial conflict. They steer, manage altitude and trim, maintain engines, navigate with imperfect instruments, repair damage, defend the ship and make decisions as a crew.
 
-The player does not directly control an avatar. The airship is operated through a set of **hard-coded, instantly switchable station views**. Every station has its own instruments, controls, external viewpoints and responsibilities. There is no first-person roaming, character movement, ship interior traversal or physical station interaction beyond the station interface.
+While operating the airship in flight, the ship is controlled through a set of **hard-coded, instantly switchable station views** rather than physical interior traversal or avatar-based station interaction. On the ground, however, the player can **walk around in first-person** to explore towns, talk to locals, and step into building "drawing rooms" for key NPC conversations; a passenger compartment view on the Zeppelin is also planned for in-flight NPC interactions.
 
 The world is not a backdrop. Mountains, valleys, clouds, winds, daylight and hostile activity continuously change the decisions the crew must make. A quiet crossing of a lake can become a struggle to maintain altitude, determine position or save a damaged ship.
 
@@ -32,7 +32,7 @@ The world is not a backdrop. Mountains, valleys, clouds, winds, daylight and hos
 
 ### 1.2 Non-goals for the demo
 
-- No first-person walking, avatar customization, or physical crew pathfinding.
+- No avatar customization, physical crew pathfinding, or first-person ship-interior traversal for flight controls.
 - No ship upgrades, skill trees, component purchases, crafting, economy or ship selection.
 - No competitive PvP, persistent online world, or multiple player-controlled ships in one session.
 - No full fluid dynamics, engineering-grade flight model, or historical reconstruction of a particular airship.
@@ -334,7 +334,7 @@ Damage information may initially be incomplete: a changing vertical-speed trend,
 
 ### 7.3 Mission interactions
 
-All objective actions are performed from the relevant fixed interface. No player leaves the airship or operates an avatar.
+In-flight objective actions are performed from the relevant fixed ship interface, while shore-side narrative and mission interactions happen via first-person walking on the ground (including entering building drawing rooms) and in the Zeppelin's passenger compartment.
 
 - **Delivery:** reach a marked recovery/loading area, establish acceptable altitude, speed and drift, then authorize a scripted cargo-transfer interaction. A progress indicator pauses if conditions become unsafe. Cargo mass changes upon transfer.
 - **Observation:** identify the intended landmark and hold it within an observation viewport for a short period. A photographic reconnaissance action may be completed through the same interface.
@@ -496,7 +496,7 @@ The following are proposed defaults, not constraints supplied by the creator. Th
 |---|---|
 | Multiplayer size | 1–6, cooperative PvE, private host-led sessions. |
 | World size | Lake Como-centered region, near-consistent scale, roughly 60 × 45 km. |
-| View architecture | Eight fixed stations, including separate port/starboard lookouts. No roaming. |
+| View architecture | Fixed ship stations for flight operations (plus a planned passenger compartment), paired with first-person walking on the ground and building drawing rooms for NPC interactions. |
 | Ship configuration | One fictional 150 m hydrogen airship with 12 cells and four engines; fixed for the demo. |
 | Campaign continuity | Mission-by-mission reset of consumables and damage, persistent results only. |
 | Navigation complexity | Actual visual geometry and simplified celestial sight reduction, with selectable assistance. |

@@ -25,8 +25,13 @@ export function starfield(scene,light){
        float visibility=clamp(1.-daylight-.8*twilight,0.,1.);
        float glare=1.-moonlight*(.23+.75*pow(max(0.,dot(d,moonDir)),28.));
        vec3 color=mix(vec3(.67,.84,1.),vec3(1.,.64,.37),smoothstep(-.18,1.52,photometry.y));
-       radiance=color*(.78+brilliance)*extinction*visibility*glare*smoothstep(.006,.01,distance(d,moonDir));
-       gl_PointSize=4.2+5.*brilliance;
+       // Compress real flux (10^-.4 per magnitude) with a gamma of 1/2. Third
+       // magnitude lands near display white, and fainter stars stay behind the
+       // ones that draw each constellation. The shoulder keeps the tint of the
+       // brightest and limits their film bloom.
+       float flux=pow(10.,-.2*(photometry.x-3.));
+       radiance=color*1.16*flux/(1.+.2*flux)*extinction*visibility*glare*smoothstep(.006,.01,distance(d,moonDir));
+       gl_PointSize=4.2+7.*brilliance;
        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
        #include <logdepthbuf_vertex>
      }`,
@@ -37,7 +42,8 @@ export function starfield(scene,light){
        #include <logdepthbuf_fragment>
        vec2 p=gl_PointCoord-.5;
        float r=dot(p,p);
-       gl_FragColor=vec4(radiance,exp(-32.*r)+.16*exp(-12.*r));
+       // Fade out inside the sprite so bright stars never show its square edge.
+       gl_FragColor=vec4(radiance,(exp(-32.*r)+.16*exp(-12.*r))*(1.-smoothstep(.1,.25,r)));
      }`
  })
  const points=new T.Points(geometry,material)

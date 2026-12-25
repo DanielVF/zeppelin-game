@@ -61,8 +61,20 @@ test('lunar disk tracks full, last quarter, new and first quarter',()=>{
  assert.ok(moonAt(observer(Date.UTC(2026,0,18,0))).direction[1]<0)
 })
 
-test('200 brightest stars rotate with the season over Como, Polaris stays north',()=>{
- assert.equal(stars.length,200)
+test('catalogue holds every figure star of the 88 constellations',()=>{
+ const figures={}
+ for(const star of stars)for(const code of star[5]?.split(' ')??[])(figures[code]??=[]).push(star[4])
+ assert.equal(Object.keys(figures).length,88)
+ assert.ok(Object.values(figures).every(names=>names.length>1))
+ const includes=(code,names)=>assert.deepEqual(names.filter(n=>!figures[code].includes(n)),[],code)
+ includes('UMa',['Dubhe','Merak','Phecda','Megrez','Alioth','Mizar','Alkaid'])
+ includes('UMi',['Polaris','Yildun','Kochab','Pherkad'])
+ includes('Cas',['Caph','Schedar','Ruchbah','Segin'])
+ includes('Ori',['Betelgeuse','Bellatrix','Mintaka','Alnilam','Alnitak','Saiph','Rigel','Meissa'])
+ assert.ok(stars.filter(s=>s[2]<=4.5).length>900)
+})
+
+test('stars rotate with the season over Como, Polaris stays north',()=>{
  assert.ok(stars.every((s,i)=>!i||stars[i-1][2]<=s[2]))
  const position=(name,month)=>{
    const [ra,dec]=stars.find(s=>s[4]===name)

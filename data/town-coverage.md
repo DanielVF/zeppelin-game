@@ -89,3 +89,38 @@ Regenerate with `node scripts/town-coverage.js > data/town-coverage.md`.
 ## Pending (0)
 
 None.
+
+## Two object towns (30)
+
+Towns on the plain around Milan, outside the 10 km limit above. In each, the church and one other building are modelled from photographs. Shared houses are packed around them. The notes give the photographs, dates and guesses.
+
+- [Abbiategrasso](../src/towns/plain-canal.js) · [Santa Maria Nuova, Castello Visconteo di Abbiategrasso](../src/towns/plain-canal-details.js) · [Notes](plain-canal.md)
+- [Bollate](../src/towns/plain-north.js) · [San Martino, Villa Arconati](../src/towns/plain-north-details.js) · [Notes](plain-north.md)
+- [Busto Arsizio](../src/towns/plain-west.js) · [Santuario di Santa Maria di Piazza, Basilica di San Giovanni Battista](../src/towns/plain-west-details.js) · [Notes](plain-west.md)
+- [Caravaggio](../src/towns/plain-adda.js) · [Santi Fermo e Rustico di Caravaggio, Santuario di Santa Maria del Fonte](../src/towns/plain-adda-details.js) · [Notes](plain-adda.md)
+- [Cassano d'Adda](../src/towns/plain-adda.js) · [Santa Maria Immacolata e San Zeno, Castello Borromeo](../src/towns/plain-adda-details.js) · [Notes](plain-adda.md)
+- [Castano Primo](../src/towns/plain-west.js) · [San Zenone, Villa Rusconi](../src/towns/plain-west-details.js) · [Notes](plain-west.md)
+- [Cernusco sul Naviglio](../src/towns/plain-north.js) · [Santuario di Santa Maria, Villa Alari](../src/towns/plain-north-details.js) · [Notes](plain-north.md)
+- [Chiaravalle Milanese](../src/towns/plain-south.js) · [Abbazia di Chiaravalle, Portale dell’abbazia e San Bernardo](../src/towns/plain-south-details.js) · [Notes](plain-south.md)
+- [Cinisello Balsamo](../src/towns/plain-north.js) · [Sant’Ambrogio, Villa Ghirlanda Silva](../src/towns/plain-north-details.js) · [Notes](plain-north.md)
+- [Corsico](../src/towns/plain-canal.js) · [Santi Pietro e Paolo, Cascina Guardia di Sopra](../src/towns/plain-canal-details.js) · [Notes](plain-canal.md)
+- [Cuggiono](../src/towns/plain-west.js) · [San Giorgio, Villa Annoni](../src/towns/plain-west-details.js) · [Notes](plain-west.md)
+- [Cusago](../src/towns/plain-canal.js) · [Santi Fermo e Rustico, Castello Visconteo di Cusago](../src/towns/plain-canal-details.js) · [Notes](plain-canal.md)
+- [Gaggiano](../src/towns/plain-canal.js) · [Sant’Invenzio, Palazzo Venini Uboldi](../src/towns/plain-canal-details.js) · [Notes](plain-canal.md)
+- [Gorgonzola](../src/towns/plain-north.js) · [Santi Protaso e Gervaso, Ospedale Serbelloni](../src/towns/plain-north-details.js) · [Notes](plain-north.md)
+- [Legnano](../src/towns/plain-west.js) · [Basilica di San Magno, Castello Visconteo di Legnano](../src/towns/plain-west-details.js) · [Notes](plain-west.md)
+- [Magenta](../src/towns/plain-west.js) · [Basilica di San Martino, Ossario di Magenta](../src/towns/plain-west-details.js) · [Notes](plain-west.md)
+- [Melzo](../src/towns/plain-north.js) · [Santi Alessandro e Margherita, Palazzo Trivulzio](../src/towns/plain-north-details.js) · [Notes](plain-north.md)
+- [Opera](../src/towns/plain-south.js) · [Santuario della Madonna dell’Aiuto, Abbazia di Mirasole](../src/towns/plain-south-details.js) · [Notes](plain-south.md)
+- [Pandino](../src/towns/plain-south.js) · [Santa Margherita, Castello Visconteo di Pandino](../src/towns/plain-south-details.js) · [Notes](plain-south.md)
+- [Paullo](../src/towns/plain-south.js) · [Santa Maria in Pratello, Palazzo comunale di Paullo](../src/towns/plain-south-details.js) · [Notes](plain-south.md)
+- [Peschiera Borromeo](../src/towns/plain-south.js) · [Santi Cosma e Damiano, Castello Borromeo](../src/towns/plain-south-details.js) · [Notes](plain-south.md)
+- [Rho](../src/towns/plain-canal.js) · [Santuario della Beata Vergine Addolorata, San Vittore Martire](../src/towns/plain-canal-details.js) · [Notes](plain-canal.md)
+- [Rivolta d'Adda](../src/towns/plain-adda.js) · [Santa Maria e San Sigismondo, Palazzo Celesia](../src/towns/plain-adda-details.js) · [Notes](plain-adda.md)
+- [Rozzano](../src/towns/plain-canal.js) · [Sant’Ambrogio, Castello Visconteo di Cassino Scanasio](../src/towns/plain-canal-details.js) · [Notes](plain-canal.md)
+- [San Giuliano Milanese](../src/towns/plain-south.js) · [San Giuliano Martire, Abbazia di Viboldone](../src/towns/plain-south-details.js) · [Notes](plain-south.md)
+- [Sesto San Giovanni](../src/towns/plain-north.js) · [Santo Stefano, Stabilimento Campari](../src/towns/plain-north-details.js) · [Notes](plain-north.md)
+- [Trecate](../src/towns/plain-west.js) · [Santa Maria Assunta, Palazzo comunale](../src/towns/plain-west-details.js) · [Notes](plain-west.md)
+- [Treviglio](../src/towns/plain-adda.js) · [San Martino di Treviglio, Santuario della Madonna delle Lacrime](../src/towns/plain-adda-details.js) · [Notes](plain-adda.md)
+- [Trezzo sull'Adda](../src/towns/plain-adda.js) · [Santi Gervasio e Protasio, Castello Visconteo di Trezzo](../src/towns/plain-adda-details.js) · [Notes](plain-adda.md)
+- [Urgnano](../src/towns/plain-adda.js) · [Santi Nazario e Celso di Urgnano, Rocca Albani](../src/towns/plain-adda-details.js) · [Notes](plain-adda.md)
