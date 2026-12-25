@@ -592,8 +592,8 @@ canvas.onpointermove=e=>{
  if(!gesture.drag)return
  if(view.station===onshore){
    if(view.shore&&gesture.yaw!=null){
-     view.shore.yaw=(gesture.yaw+dx*.22)%360
-     view.shore.pitch=Math.max(-88,Math.min(88,gesture.pitch-dy*.22))
+     view.shore.yaw=(gesture.yaw-dx*.22)%360
+     view.shore.pitch=Math.max(-88,Math.min(88,gesture.pitch+dy*.22))
    }
    return
  }

@@ -4,6 +4,7 @@ import {lensPosition,lensFov} from './plate.js'
 import {plateOptics} from './plateOptics.js'
 import {addBirds} from './birds.js'
 import {addPeople} from './towns/people.js'
+import {addBarges} from './barges.js'
 import {farmTile,cascina,finish} from './farms.js'
 import {detailRadius} from './nesso.js'
 import {helm,engine,elevator,tripodEye} from './bridgeWalk.js'
@@ -637,6 +638,7 @@ export function createWorld(canvas,{preview=false,getOverlay,placeGlasses,bindPi
   const people=addPeople(scene)
   const birds=addBirds(scene)
   const trains=addRailways(scene,smoke)
+  const barges=addBarges(scene,light,preview)
   const ship=preview?new T.Group():createShip()
   const moor=addMooring(scene)
   scene.add(ship)
@@ -786,6 +788,7 @@ export function createWorld(canvas,{preview=false,getOverlay,placeGlasses,bindPi
     villages(time,viewerNorth,state.mission,air,detail,weatherKey)
     const loadingPeople=people(state,air,detail,camera,height,preview?view.visit??0:undefined)
     if(loadingPeople)previousFrame=undefined
+    if(barges(time,detail))previousFrame=undefined
     meter?.stage("Birds, wind & smoke")
     birds(state,air)
     vegetation.update(camera.position,state,air,weatherKey)

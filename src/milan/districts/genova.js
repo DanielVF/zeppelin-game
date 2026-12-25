@@ -1,5 +1,6 @@
 // Bespoke models for this district, authored like landmarks.js. A tile places
 // them as {m:'genova/name',e,n,a,...props}. The third argument has add(draw): draw(kit) is then shown only up close.
+import {drawBarge,length,beam} from '../../bargeModel.js'
 const {sin,cos,PI}=Math
 const brick='#a9684c',stone='#d3bd9b',pale='#e3d3b6',plaster='#d2b078',tile='#87513f',dark='#2b2826'
 const wood='#7a5b40',plank='#a98a62',iron='#3a4142'
@@ -23,38 +24,11 @@ const canopy=(k,l,w,y,rise,z=0,step=4)=>{
   for(const x of [-l/2,l/2])b.face(wood,[x,y,z-w/2],[x,y,z+w/2],[x,y+rise,z])
 }
 
-// Canal barge, moored. y is the water level against the street. Origin: middle of the hull.
-function barge(k,{y=-3,l=30,w=4.6,load='sand',dx=0,dz=0},near){
-  const {b,slab}=shifted(k,dx,dz)
-  const hull='#4b3a2d',deck='#8d7352',h=w/2
-  const rim=[[-l/2,.35*h],[-l/2+3.5,h],[l/2-4.5,h],[l/2,.25*h]]
-  const low=y-.4,top=y+1.05
-  for(const s of [-1,1])for(let i=1;i<rim.length;i++){
-    const [a,c]=rim[i-1],[d,e]=rim[i]
-    b.face(hull,[a,low,s*c*.86],[d,low,s*e*.86],[d,top,s*e],[a,top,s*c])
-  }
-  for(const i of [0,3])b.face(hull,[rim[i][0],low,-rim[i][1]*.86],[rim[i][0],low,rim[i][1]*.86],[rim[i][0],top,rim[i][1]],[rim[i][0],top,-rim[i][1]])
-  // Floor boards, with decked ends.
-  b.face(deck,...rim.map(([x,z])=>[x,y+.42,z*.96]),...rim.toReversed().map(([x,z])=>[x,y+.42,-z*.96]))
-  for(const [i,j] of [[0,1],[2,3]])b.face(deck,...[[i,1],[j,1],[j,-1],[i,-1]].map(([q,s])=>[rim[q][0],top-.05,s*rim[q][1]]))
-  const from=-l/2+4.2,to=l/2-5.5
-  if(load==='sand'||load==='stone'){
-    const c=load==='sand'?'#cdb888':'#9c968a',n=3,len=(to-from)/n
-    for(let i=0;i<n;i++){
-      const u=from+i*len+.4,v=u+len-.8,r=h*.86,m=(u+v)/2
-      for(const s of [-1,1])b.face(c,[u,y+.5,s*r],[v,y+.5,s*r],[m+len*.22,y+1.9,0],[m-len*.22,y+1.9,0])
-      b.face(c,[u,y+.5,-r],[u,y+.5,r],[m-len*.22,y+1.9,0])
-      b.face(c,[v,y+.5,-r],[v,y+.5,r],[m+len*.22,y+1.9,0])
-    }
-  }
-  if(load==='wood')for(let i=0;i<4;i++)slab(i%2?plank:wood,from+(to-from)*(i+.5)/4,y+.45,0,(to-from)/4-.5,1.5+.3*(i%2),w*.74)
-  // Small cabin at the stern and the long steering oar.
-  slab('#6c4f3a',-l/2+2.6,y+1,0,2.4,1.1,w*.5)
-  near.add(k=>{
-    const {b}=shifted(k,dx,dz)
-    b.rod(wood,.08,[-l/2+1,y+1.4,0],[-l/2-4,y+.2,.8])
-    b.rod(wood,.07,[l/2-4,y+1,0],[l/2-4,y+4.6,0])
-  })
+// The shared canal barge, moored. y is the water level against the street, l and w the size.
+function barge({b},{y=-3,l=length,w=beam,load='sand',dx=0,dz=0}){
+  const u=l/length,v=w/beam,at=([x,h,z])=>[x*u+dx,h+y,z*v+dz]
+  drawBarge({face:(c,...p)=>b.face(c,...p.map(at)),rod:(c,r,p,q)=>b.rod(c,r,at(p),at(q)),
+    box:(c,x,h,z,...size)=>b.box(c,...at([x,h,z]),size[0]*u,size[1],size[2]*v)},load)
 }
 
 // Goods on the quay: timber stacked in the air, stone blocks or a heap of gravel.

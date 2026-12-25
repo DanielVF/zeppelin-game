@@ -20,6 +20,16 @@ The map carries 3,600 km of rivers, mountain streams and canals: the Adda, Mera,
 - A canal stops short on both sides of a river that it crosses at another level. The siphons and aqueducts are not modelled. In Milan the Vettabbia and Redefossi begin where the 1898 atlas first shows them.
 - Rivers take precedence over buildings. `src/towns/riverside.js` trims town blocks, moves houses and churches to the nearest free ground and opens the quays at river mouths, with an arch for the promenade.
 
+## Barges
+
+One canal barge, `src/bargeModel.js`, serves the whole map. It is 30 m long and carries sand, timber, stone or nothing. Its shape and the choice of cargoes are representative and do not follow a surveyed boat.
+
+- `waterways` in `src/barges.js` lists the canals and rivers with barges: the Naviglio Grande, Pavese, Bereguardo and Martesana, the Villoresi, and stretches of the Adda, Mera and Ticino. To add one, give two points on its course.
+- Barges keep to reaches where the hull has water on every side and the level is nearly flat, so they stop at locks, weirs and narrows. On reaches of 1.5 km or more some drift downstream and return to the head of the reach at its end. Others are moored near a bank. There are no towed barges going upstream.
+- Positions depend only on the map and the flight time, so everyone in a crew sees the same boats.
+- Inside the Milan limit barges are district features with the model `genova/barge`, moored clear of the bridges.
+- The Muzza, the Vacchelli and the Adda gorge at Paderno have none.
+
 ## Rebuild
 
 `python3 scripts/build-rivers.py WORK --fetch` downloads about 360 MB into `WORK` and writes `src/rivers-data.js`. It needs Node, numpy, scipy, shapely 2 and Pillow, and takes about two minutes and 2 GB of memory once the downloads are in place.
