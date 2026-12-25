@@ -13,6 +13,10 @@ export const tiers=[
   {size:512,count:16,within:Infinity}
 ]
 export const slotCount=tiers.reduce((sum,t)=>sum+t.count,0)
+// Milan adds its own maps after those, from finest to coarsest, in a second
+// square below the first. See milan/shadows.js.
+export const citySlots=4
+const allSlots=slotCount+citySlots
 
 export const townShadeGLSL=`
   uniform highp sampler2DShadow townDepth;
@@ -20,19 +24,21 @@ export const townShadeGLSL=`
   // Grid centre in x and z, the range of the shadows and their strength.
   uniform vec4 townGrid;
   // World to atlas coordinates and depth. The last row holds metres per texel.
-  uniform mat4 townSlots[${slotCount}];
-  uniform vec4 townRects[${slotCount}];
-  float slotSun(int i,vec3 p,vec3 n){
+  uniform mat4 townSlots[${allSlots}];
+  uniform vec4 townRects[${allSlots}];
+  uniform float cityShade;
+  // Start some texels off the surface to stop it from shading itself.
+  float slotSun(int i,vec3 p,vec3 n,float texels){
     vec4 q=townSlots[i]*vec4(p,1.);
-    // Start two texels off the surface to stop it from shading itself.
-    q.xyz+=mat3(townSlots[i])*n*q.w*2.;
+    q.xyz+=mat3(townSlots[i])*n*q.w*texels;
     vec4 r=townRects[i];
     if(any(lessThan(q.xy,r.xy))||any(greaterThan(q.xy,r.zw)))return 1.;
     float z=clamp(q.z,0.,1.);
     // Each lookup compares and blends four texels in hardware.
-    const float a=.35/${atlasSize}.,b=.95/${atlasSize}.;
-    return .25*(textureLod(townDepth,vec3(q.xy+vec2(a,b),z),0.)+textureLod(townDepth,vec3(q.xy+vec2(-b,a),z),0.)+
-      textureLod(townDepth,vec3(q.xy+vec2(-a,-b),z),0.)+textureLod(townDepth,vec3(q.xy+vec2(b,-a),z),0.));
+    vec2 t=1./vec2(textureSize(townDepth,0));
+    const float a=.35,b=.95;
+    return .25*(textureLod(townDepth,vec3(q.xy+vec2(a,b)*t,z),0.)+textureLod(townDepth,vec3(q.xy+vec2(-b,a)*t,z),0.)+
+      textureLod(townDepth,vec3(q.xy+vec2(-a,-b)*t,z),0.)+textureLod(townDepth,vec3(q.xy+vec2(b,-a)*t,z),0.));
   }
   // Share of the sky left open around p, for the soft shade under cloud. Try
   // points in the air above the surface. One inside a building or a crown is
@@ -70,14 +76,36 @@ export const townShadeGLSL=`
     vec2 lit=vec2(1.);
     if(first==0)return lit;
     if(clear>.01){
-      lit.x=slotSun(first-1,p,n);
-      if(second>0&&lit.x>0.)lit.x=min(lit.x,slotSun(second-1,p,n));
+      lit.x=slotSun(first-1,p,n,2.);
+      if(second>0&&lit.x>0.)lit.x=min(lit.x,slotSun(second-1,p,n,2.));
     }
     if(clear<.99){
       lit.y=slotSky(first-1,p,n);
       if(second>0)lit.y=min(lit.y,slotSky(second-1,p,n));
     }
     return mix(vec2(1.),lit,cell.z);
+  }
+  // The same for Milan. slope is the sine of the angle between n and the beam,
+  // or -1 for the ground, which is not in the maps and needs no offset. Use the
+  // finest map around p and blend into the next one towards its edge.
+  vec2 cityLit(vec3 p,vec3 n,float slope,float clear){
+    if(cityShade<=0.)return vec2(1.);
+    vec2 lit=vec2(0.);
+    float left=1.,texels=slope<0.?0.:.5+1.5*slope;
+    for(int i=${slotCount};i<${allSlots}&&left>.004;i++){
+      vec4 r=townRects[i];
+      if(r.z<=r.x)continue;
+      vec4 q=townSlots[i]*vec4(p,1.);
+      vec2 rim=min(q.xy-r.xy,r.zw-q.xy)/(r.zw-r.xy);
+      float w=left*smoothstep(0.,.08,min(rim.x,rim.y));
+      if(w<=0.)continue;
+      left-=w;
+      lit.x+=w*(clear>.01?slotSun(i,p,n,texels):1.);
+      // The coarse maps cannot tell a street from the houses beside it.
+      float fine=1.-smoothstep(.6,1.6,q.w);
+      lit.y+=w*(clear<.99&&fine>0.?mix(1.,slotSky(i,p,n),fine):1.);
+    }
+    return mix(vec2(1.),lit+left,cityShade);
   }
 `
 

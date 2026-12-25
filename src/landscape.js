@@ -533,7 +533,7 @@ export function hillsideMaterial(light){
           beam*=1.-.81*mix(local,block,clear)*fade;
           shade*=1.-.52*local*fade;
         }
-        vec2 town=townLit(p,normalize(N),clear);
+        vec2 town=min(townLit(p,normalize(N),clear),cityLit(p,normalize(N),-1.,clear));
         beam*=1.-.81*(1.-mix(town.y,town.x,clear));
         shade*=1.-.6*(1.-clear)*(1.-town.y);
         float lit=mix(1.,sunlight*ship,clear);

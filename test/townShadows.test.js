@@ -120,3 +120,16 @@ test('a point in the shade lies behind its caster in the atlas',()=>{
   assert.ok(b.z>a.z&&a.z>0)
   assert.ok(a.x>rect.x&&a.x<rect.z&&a.y>rect.y&&a.y<rect.w)
 })
+
+test('the atlas exists before the ground is drawn, even at night with no town near',()=>{
+  const {shadows,sunDir}=rig(town(row(4)))
+  sunDir.value.set(.9,-.1,.4).normalize()
+  const targets=[],renderer={setRenderTarget(t){targets.push(t)},render(){}}
+  const view={zoom:1,position:new T.Vector3(0,200,60000),inFrame:()=>true}
+  shadows.update(renderer,view,0)
+  assert.ok(targets.includes(shadows.atlas))
+  targets.length=0
+  shadows.grow()
+  shadows.update(renderer,view,0)
+  assert.ok(targets.includes(shadows.atlas),'and again once it has grown')
+})

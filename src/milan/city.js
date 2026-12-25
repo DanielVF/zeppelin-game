@@ -7,6 +7,7 @@ import {cityMaterial,treeMaterial,styles} from './material.js'
 import {paint,surface,building,rails,planting,placer,measure,crowns} from './fabric.js'
 import {createStream,tileIndex,cellSize,loadRange} from './stream.js'
 import {tileSteps} from './tile.js'
+import {createCityShadows} from './shadows.js'
 import {duomo,galleria,monument,lamps,giureconsulti,casello,church,stack,shed,tram} from './landmarks.js'
 
 export const features=new Map(source.features.map(f=>[f.id,f]))
@@ -167,11 +168,17 @@ function buildTrial(name,material,leaves){
     stats:{buildings:data.buildings.length,trees:data.trees.length,...measure(group)}}
 }
 
-export function createCity(scene,light,smoke){
+export function createCity(scene,light,smoke,townShadows){
   const material=cityMaterial(light),leaves={material:treeMaterial(light),shapes:crowns()}
   const trials=Object.keys(derived).map(name=>buildTrial(name,material,leaves))
+  // One box around all the tiles, which cover the trial areas too.
+  const [i,j]=[0,1].map(k=>files.map(f=>f.at[k]))
+  const area={west:Math.min(...i)*cellSize,east:(max(...i)+1)*cellSize,south:Math.min(...j)*cellSize,north:(max(...j)+1)*cellSize}
+  const shadows=townShadows&&createCityShadows(light,townShadows,area,streetHeight((area.west+area.east)/2,(area.south+area.north)/2))
+  townShadows?.grow()
   for(const t of trials){
     scene.add(t.group)
+    shadows?.add(t.group,t.near)
     for(const s of t.smoke)smoke?.addSource(s)
   }
   const models={}
@@ -202,6 +209,8 @@ export function createCity(scene,light,smoke){
       return sum
     },
     setVisible(on){shown=on},
+    // Returns true while some of the shadows are out of date.
+    shade(renderer,camera,all){return shadows?.update(renderer,camera,all,shown)??false},
     update(viewer,detail,overlay){
       material.setOverlay(overlay)
       const show=(t,d)=>{
@@ -225,6 +234,11 @@ export function createCity(scene,light,smoke){
     build:(at,data)=>tileSteps(at,cellSize,data,material,leaves,models),
     ready({key,tile}){
       scene.add(tile.group)
+      if(shadows){
+        const {dispose}=tile
+        shadows.add(tile.group,tile.near)
+        tile.dispose=()=>{shadows.remove(tile.group);dispose()}
+      }
       if(!smoking.has(key))for(const s of tile.smoke)smoke?.addSource(s)
       smoking.add(key)
     },

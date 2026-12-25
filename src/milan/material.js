@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {dimSun} from '../shipShade.js'
 import {atmosphere} from '../optics.js'
+import {townShadeGLSL,emptySamplers} from '../townShade.js'
 import {wallScale} from './mesher.js'
 
 // wall = (bays along the frontage, metres above the pavement, eave height, style).
@@ -58,6 +59,15 @@ const surface=`
     return vec3(clamp(dark,0.,1.),clamp(trim+course,0.,1.)*(1.-.7*far),lit);
   }
 `
+// Shade from the rest of the city and from the airship.
+const cityLight=`
+  vec2 cityLight(vec3 normal,bool ground,float clear){
+    vec3 p=vec3(cityPoint.x,cityPoint.y*upright.x+upright.y,cityPoint.z);
+    vec3 n=(vec4(normal,0.)*viewMatrix).xyz*vec3(1.,upright.x,1.);
+    float facing=dot(n,sunDir);
+    return cityLit(p,n,ground?-1.:sqrt(max(0.,1.-facing*facing)),clear)*vec2(shipSun(p),1.);
+  }
+`
 export function cityMaterial(light){
   const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,flatShading:true,fog:false})
   const overlay={atlas:{value:null},atlasRect:{value:new T.Vector4()},atlasAlpha:{value:0}}
@@ -74,20 +84,20 @@ export function cityMaterial(light){
   }
   material.customProgramCacheKey=()=>'milan-city'+(material.defines.SURVEY?'-survey':'')
   material.onBeforeCompile=shader=>{
-    Object.assign(shader.uniforms,light,overlay)
+    Object.assign(shader.uniforms,emptySamplers(),light,overlay)
     shader.vertexShader='attribute vec4 wall;\nvarying vec4 vWall;\nvarying vec3 cityPoint;\n'+
       shader.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
         vWall=wall*vec4(${wallScale.map(v=>`${(1/v).toFixed(8)}`).join()});
         cityPoint=(modelMatrix*vec4(transformed,1.)).xyz;
       `)
-    shader.fragmentShader=atmosphere+`
+    shader.fragmentShader=atmosphere+townShadeGLSL+`
       #ifdef SURVEY
         uniform sampler2D atlas;
         uniform vec4 atlasRect;
         uniform float atlasAlpha;
       #endif
-    `+surface+dimSun(shader.fragmentShader,'vec2(shipSunAt(cityPoint),1.)','cityPoint').replace('#include <color_fragment>',`
+    `+surface+cityLight+dimSun(shader.fragmentShader,'cityLight(normal,vWall.w<-.5,clearSun)','cityPoint').replace('#include <color_fragment>',`
       #include <color_fragment>
       vec3 lamp=vec3(0.);
       float style=floor(vWall.w+.5);
@@ -152,7 +162,7 @@ export function cityMaterial(light){
 export function treeMaterial(light){
   const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,flatShading:true,fog:false})
   material.onBeforeCompile=shader=>{
-    Object.assign(shader.uniforms,light)
+    Object.assign(shader.uniforms,emptySamplers(),light)
     shader.vertexShader='attribute float leaf;\nvarying float vLeaf;\nvarying vec3 cityPoint,crownPoint;\n'+
       shader.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
@@ -160,12 +170,12 @@ export function treeMaterial(light){
         crownPoint=position;
         cityPoint=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;
       `)
-    shader.fragmentShader=atmosphere+`
+    shader.fragmentShader=atmosphere+townShadeGLSL+`
       varying float vLeaf;
       varying vec3 cityPoint,crownPoint;
       uniform float autumn;
       uniform vec3 seasonTint;
-    `+dimSun(shader.fragmentShader,'vec2(shipSunAt(cityPoint),1.)','cityPoint').replace('#include <color_fragment>',`
+    `+cityLight+dimSun(shader.fragmentShader,'cityLight(normal,false,clearSun)','cityPoint').replace('#include <color_fragment>',`
       #include <color_fragment>
       if(vLeaf>.5){
         vec3 q=floor(crownPoint*9.);

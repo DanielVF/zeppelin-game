@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {skylineMap} from './clouds.js'
-import {atlasSize,cellSize,cells,tiers,slotCount} from './townShade.js'
+import {atlasSize,cellSize,cells,tiers,slotCount,citySlots} from './townShade.js'
 
 const {min,max,abs,hypot,floor,ceil}=Math
 export const sectionSize=400
@@ -126,14 +126,37 @@ export function createTownShadows(light,meshes){
   const grid=new T.DataTexture(new Uint8Array(cells*cells*2),cells,cells,T.RGFormat)
   const skyline=skylineMap(light)
   const slots=atlasSlots()
+  const every=slotCount+citySlots
   const uniforms={
     townDepth:{value:depth},townCells:{value:grid},townGrid:{value:new T.Vector4()},
-    townSlots:{value:slots.map(()=>new T.Matrix4())},townRects:{value:slots.map(({x,y,size})=>
-      // Keep the filter inside the slot.
-      new T.Vector4(x+2,y+2,x+size-2,y+size-2).divideScalar(atlasSize))},
+    townSlots:{value:Array.from({length:every},()=>new T.Matrix4())},
+    townRects:{value:Array.from({length:every},()=>new T.Vector4())},
+    cityShade:{value:0},
     skyline:{value:skyline.texture},skylineCentre:{value:skyline.centre}
   }
   const camera=new T.OrthographicCamera(),corner=new T.Vector3(),toAtlas=new T.Matrix4()
+  // Point the shaders at a map that has just been drawn into the atlas.
+  function place(index,camera,x,y,size,texel){
+    const {width,height}=atlas,u=size/width/2,v=size/height/2
+    toAtlas.set(u,0,0,x/width+u, 0,v,0,y/height+v, 0,0,.5,.5, 0,0,0,1)
+    const matrix=uniforms.townSlots.value[index]
+      .multiplyMatrices(toAtlas,camera.projectionMatrix).multiply(camera.matrixWorldInverse)
+    const e=matrix.elements
+    e[3]=e[7]=e[11]=0
+    e[15]=texel
+    // Keep the filter inside the slot.
+    uniforms.townRects.value[index].set((x+2)/width,(y+2)/height,(x+size-2)/width,(y+size-2)/height)
+  }
+  // An empty rectangle holds no point.
+  const clear=index=>uniforms.townRects.value[index].set(0,0,0,0)
+  let allocated=false
+  // Make room for the city below the maps of the towns, which start afresh.
+  function grow(){
+    depth.dispose()
+    atlas.setSize(atlasSize,2*atlasSize)
+    for(const slot of slots)slot.sun=undefined
+    allocated=false
+  }
   function draw(renderer,slot,{box,centre,radius}){
     const sun=slot.sun.copy(light.sunDir.value)
     camera.position.copy(centre).addScaledVector(sun,radius+upstream)
@@ -154,13 +177,7 @@ export function createTownShadows(light,meshes){
     atlas.scissor.copy(atlas.viewport)
     renderer.setRenderTarget(atlas)
     renderer.render(casters,camera)
-    const s=slot.size/atlasSize/2
-    toAtlas.set(s,0,0,slot.x/atlasSize+s, 0,s,0,slot.y/atlasSize+s, 0,0,.5,.5, 0,0,0,1)
-    const matrix=uniforms.townSlots.value[slot.index]
-      .multiplyMatrices(toAtlas,camera.projectionMatrix).multiply(camera.matrixWorldInverse)
-    const e=matrix.elements
-    e[3]=e[7]=e[11]=0
-    e[15]=2*max(w,h)/slot.size
+    place(slot.index,camera,slot.x,slot.y,slot.size,2*max(w,h)/slot.size)
   }
 
   let marked=''
@@ -203,6 +220,13 @@ export function createTownShadows(light,meshes){
   // Returns true while maps are still waiting to be drawn.
   function update(renderer,detail,second,all){
     const sun=light.sunDir.value,eye=detail.position
+    // The ground samples the atlas even at night or far from every town. An
+    // unallocated depth texture would stop WebGL from drawing it at all.
+    if(!allocated){
+      renderer.setRenderTarget(atlas)
+      renderer.setRenderTarget(null)
+      allocated=true
+    }
     skyline.update(renderer,eye,second)
     const strength=T.MathUtils.smoothstep(sun.y,.01,.05)
     uniforms.townGrid.value.w=strength
@@ -236,5 +260,5 @@ export function createTownShadows(light,meshes){
     uniforms.townGrid.value.set(x,z,reach,strength)
     return urgent>batch.length
   }
-  return {uniforms,update,sections,slots,atlas}
+  return {uniforms,update,sections,slots,atlas,place,clear,grow}
 }

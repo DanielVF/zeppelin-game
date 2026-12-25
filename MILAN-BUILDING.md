@@ -184,6 +184,7 @@ The last three districts, **monumentale** (A05), **pagano** (A07) and **lazzaret
 - Edit [trials.json](data/milan/trials.json) and rerun the builder, which takes about 8 seconds. Never edit the generated geometry.
 - Keep windows, shutters and shopfronts in the [façade shader](src/milan/material.js). They cost no geometry and fade cleanly with distance.
 - Ground layers are stacked by a fixed order in [city.js](src/milan/city.js). A new surface kind must be added there. A wrong order hid every lawn and flower bed under paving.
+- Shadows need no extra work. [shadows.js](src/milan/shadows.js) draws every tile into four depth maps from the sun: three around the viewer and one over the whole city. Surfaces with a ground style (`street`, `lawn`, `water` and the rest below zero) receive shade but cast none, so give anything raised another style. Parts added to `near` only shade the ground close to the viewer.
 - Reuse the [landmark kit](src/milan/landmarks.js) for spires, windows, domes and vaults. Author each model around its own origin and place it once.
 - Keep lamps and trams out of the matched sightlines.
 - Choose muted roof and paving colours. The first terracotta looked far too red across a whole district.

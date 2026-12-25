@@ -627,7 +627,7 @@ export function createWorld(canvas,{preview=false,getOverlay,placeGlasses,bindPi
   function milanScenery(east,north){
     if(cityRequest||east<milan.west-20000||east>milan.east+20000||north<milan.south-20000||north>milan.north+20000)return
     cityRequest=import('./milan/city.js').then(({createCity})=>{
-      city=createCity(scene,light,smoke)
+      city=createCity(scene,light,smoke,townShadows)
       previousFrame=undefined
       onScenery?.(city,smoke)
     }).catch(error=>{
@@ -800,6 +800,7 @@ export function createWorld(canvas,{preview=false,getOverlay,placeGlasses,bindPi
     if(pending||city?.pending)previousFrame=undefined
     meter?.stage("Town shadows",true)
     if(townShadows.update(renderer,detail,air.second,preview))previousFrame=undefined
+    if(city?.shade(renderer,camera,preview))previousFrame=undefined
     clouds.shade(renderer,fields,camera.position,time)
     for(const t of tiles.values())for(const tree of t.trees??[])tree.visible=false
     meter?.stage("Lake reflections",true)
