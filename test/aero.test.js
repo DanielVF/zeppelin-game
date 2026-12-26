@@ -1,3 +1,4 @@
+import {engineState} from '../src/engines.js'
 import {cabAltitude} from '../src/cab.js'
 import {atmosphere} from "../src/flight.js"
 import test from 'node:test'
@@ -6,7 +7,7 @@ import {start,step,operate} from '../src/simulation.js'
 
 const wind=(east=0,up=0)=>()=>({east,north:0,up})
 const still=wind()
-const ship=()=>({...start(),heading:0,target:0,throttle:[0,0,0,0]})
+const ship=()=>({...start(),heading:0,target:0,...engineState([0,0,0,0])})
 function run(s,ticks,air=still){
  for(let i=0;i<ticks;i++)step(s,1/30,air)
  return s
@@ -37,8 +38,8 @@ test('hinges slew with no control force in still air until propwash reaches them
  assert.ok(idle.rudderAngle>10&&idle.rudderAngle<15)
  assert.equal(idle.rate,0)
  assert.ok(Math.abs(idle.pitchRate)<1e-12)
- const powered=run({...rest(),throttle:[90,90,90,90]},15)
- const neutral=run({...rest(),throttle:[90,90,90,90],elevator:0,rudder:0},15)
+ const powered=run({...rest(),...engineState([90,90,90,90])},15)
+ const neutral=run({...rest(),...engineState([90,90,90,90]),elevator:0,rudder:0},15)
  assert.ok(powered.rate>neutral.rate && powered.pitchRate>neutral.pitchRate)
 })
 

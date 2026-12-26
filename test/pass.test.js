@@ -1,3 +1,4 @@
+import {engineState} from '../src/engines.js'
 import {flightState} from '../src/flight.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -30,7 +31,7 @@ test('landing at Varenna requires a steady approach and survives reload',()=>{
  const time=1500
  Object.assign(s,flightState(30+cabBottomDown,pier.east,pier.north-34,time),{
    time,worldTime:s.worldStart+time*1000,north:pier.north-34,east:pier.east,heading:0,target:0,
-   alt:30+cabBottomDown,height:30,throttle:[0,0,0,0],speed:0,speedTarget:0})
+   alt:30+cabBottomDown,height:30,...engineState([0,0,0,0]),speed:0,speedTarget:0})
  for(let j=0;j<120;j++)step(s,1/30)
  operate(s,1,{type:'deliver',value:0})
  for(let j=0;j<100;j++)step(s,1/30)

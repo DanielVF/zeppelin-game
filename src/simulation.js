@@ -1,4 +1,5 @@
 import {frontGondola,cabAltitude,cabBottomDown} from './cab.js'
+import {engineState,advanceEngines} from './engines.js'
 import {engineBound} from './flightControls.js'
 import {freeFlight} from './sandbox.js'
 import {raceDuration,raceStation} from './railways.js'
@@ -59,21 +60,24 @@ export const missionPlans={
  3:{target:13,height:400,worldStart:Date.UTC(2026,4,15,13),sky:'shower'},
  4:{target:125,height:1533,speed:76,worldStart:Date.UTC(2026,0,15,14),sky:'golden'}
 }
+const cruisePower=u=>1.15*u*(1430+11*u)/696
 export function start(mission=1,_legacyRoute=0,spawn=freeFlight) {
  const free=mission===0
  const [east,north]=free?[spawn.east,spawn.north]:departure(mission)
  const plan=free?{target:spawn.heading,height:spawn.alt,speed:spawn.speed}:missionPlans[mission]
+ const initialPower=plan.speed==null?70:clamp(cruisePower(plan.speed/3.6),0,100)
  const alt=(mission===3?raceStation.h+90:plan.height)+cabBottomDown
  return {mission,route:0,...(free?{spawn}:{}),weather:free?null:scenario(plan.sky),
    worldStart:plan.worldStart??null,divert:false,cargo:mission===2?60:0,drift:null,corrected:false,hot:false,
    east,north,alt,heading:plan.target,pitch:0,roll:0,time:0,speed:plan.speed==null?21:plan.speed/3.6,vz:0,rate:0,
-   speedTarget:plan.speed??null,speedTrim:0,target:plan.target,height:plan.height,throttle:[70,70,70,70],temp:[75,75,75,75],fuel:1800,
+   speedTarget:plan.speed??null,speedTrim:0,target:plan.target,height:plan.height,...engineState(Array(4).fill(initialPower)),temp:[75,75,75,75],fuel:1800,
    ballast:[1100,1100],...flightState(alt,east,north),rudder:0,elevator:0,
    plot:[],waypoint:null,fix:null,estimate:[east,north],order:null,paused:false,end:'',stable:0,mooring:null}
 }
 export function step(s,dt,sample=windAt) {
  if(s.end||s.paused)return
  if(s.mooring!==null){
+   advanceEngines(s,dt)
    s.mooring=Math.min(1,s.mooring+dt/3)
    if(s.mooring===1 && s.mission===2){
      s.end=s.divert?'Diverted safely with cargo':s.corrected?'Machine parts delivered':'Delivered without drift correction'
@@ -89,16 +93,11 @@ export function step(s,dt,sample=windAt) {
  // Match nominal hull drag, then trim for air density, pitch and tail drag.
  if(s.speedTarget!=null&&s.fuel>0){
    const u=s.speedTarget/3.6,error=u-s.speed
-   const power=1.15*u*(1430+11*u)/696+11*error+s.speedTrim
+   const power=cruisePower(u)+11*error+s.speedTrim
    if(Math.abs(power)<100||power*error<0)s.speedTrim=clamp(s.speedTrim+.55*error*dt,-30,30)
    s.throttle.fill(clamp(power,-100,100))
  }
- const engines=s.fuel>0?s.throttle:[0,0,0,0]
- // Opposing engines still burn fuel.
- const load=engines.reduce((a,b)=>a+Math.abs(b),0)/400
- s.fuel=Math.max(0,s.fuel-load*.046*dt)
- s.temp=s.temp.map((t,i)=>t+(25+Math.abs(engines[i])*.72-t)*dt/25)
- if(s.temp.some(t=>t>90))s.hot=true
+ const engines=advanceEngines(s,dt)
  advance(s,dt,bodyAxes(s),hullWind(s,sample),engines)
  for(let l=-70;l<=70;l+=10){
    if(s.alt+l*Math.sin(s.pitch*rad)<12+terrainHeight(s.east+l*Math.sin(s.heading*rad),s.north+l*Math.cos(s.heading*rad)))s.end='Ground contact'
@@ -122,6 +121,7 @@ export function operate(s,k,c,bindings={}) {
    }
    if(c.type==='deliver'&&s.mission!==0&&s.stable>=3){s.mooring=0;s.speed=s.slip=s.groundSpeed=s.vz=0;s.throttle.fill(0)}
    if(c.type==='speed'&&!engineBound(bindings,-1)){
+     s.engineLag.fill(0)
      s.speedTarget=clamp(v,0,120)
      s.speedTrim=0
    }
@@ -163,6 +163,8 @@ export function operate(s,k,c,bindings={}) {
  }
  if(s.drift&&(oldTarget!==s.target||oldHeight!==s.height))s.corrected=true
  if(k===4&&c.type==='power'&&Number.isInteger(c.index)&&c.index>=-1&&c.index<4&&!engineBound(bindings,c.index)){
+   // A manual order starts its own reaction time, independent of speed hold.
+   if(s.speedTarget!=null)s.engineLag.fill(0)
    delete s.suspendedSpeed
    s.speedTarget=null
    s.throttle=s.throttle.map((p,i)=>c.index===i||c.index===-1?clamp(v,-100,100):p)

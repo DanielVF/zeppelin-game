@@ -1,3 +1,4 @@
+import {engineState} from '../src/engines.js'
 import {cabBottomDown} from '../src/cab.js'
 import {fly} from '../checks/pilot.js'
 import {dock} from '../src/terrain.js'
@@ -43,7 +44,7 @@ test('terrain contact ends the sortie',()=>{
  assert.equal(s.end,'Ground contact')
 })
 test('only the pier accepts ropes at 25 m, and backing too fast blocks recovery',()=>{
- const s={...start(),east:dock.east-200,north:dock.north,alt:25+cabBottomDown,height:25,speed:0,throttle:[0,0,0,0]}
+ const s={...start(),east:dock.east-200,north:dock.north,alt:25+cabBottomDown,height:25,speed:0,...engineState([0,0,0,0])}
  run(s,4)
  assert.equal(s.inZone,false)
  s.east=dock.east
@@ -73,23 +74,23 @@ test('reverse brakes, backs up and coasts toward zero on all stop',()=>{
  assert.ok(Math.abs(s.speed)<.1)
 })
 test('individual opposing engines consume fuel and produce yaw',()=>{
- const s={...start(),speed:0,throttle:[100,0,0,0]}
+ const s={...start(),speed:0,...engineState([0,0,0,0])}
+ operate(s,4,{type:'power',index:0,value:100})
  operate(s,4,{type:'power',index:2,value:-150})
  const calm=()=>({east:0,north:0,up:0})
- // Check cancellation before yaw and lateral motion build up. The
- // forward propeller still produces some tail drag in its slipstream.
- step(s,1/30,calm)
+ // Both props spin up from rest. Only the forward prop washes the tail.
+ for(let i=0;i<45;i++)step(s,1/30,calm)
  assert.equal(s.throttle[2],-100)
  assert.ok(Math.abs(s.speed)<.001)
  // As the hull turns, some lateral velocity projects onto its new heading.
- for(let i=1;i<120;i++)step(s,1/30,calm)
+ for(let i=45;i<180;i++)step(s,1/30,calm)
  assert.ok(Math.abs(s.speed)<.01)
  assert.ok(s.fuel<1800&&s.rate>0&&s.temp[2]>75)
 })
 
 test('rope catch follows the front gondola across the west edge of the pier',()=>{
  const s={...start(),east:dock.east-dock.halfWidth-15,north:dock.north,
-   heading:90,target:90,alt:25+cabBottomDown,height:25,speed:0,throttle:[0,0,0,0]}
+   heading:90,target:90,alt:25+cabBottomDown,height:25,speed:0,...engineState([0,0,0,0])}
  run(s,4)
  assert.ok(s.east<dock.east-dock.halfWidth)
  assert.ok(s.inZone && s.stable>=3)

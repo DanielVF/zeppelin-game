@@ -6,6 +6,7 @@ import {bridgePosition} from './bridgeWalk.js'
 import {validWeather} from './weather.js'
 import {validTime} from './conditions.js'
 import {flightState} from './flight.js'
+import {engineState} from './engines.js'
 import {start} from './simulation.js'
 import {sights,havens} from './terrain.js'
 
@@ -54,12 +55,21 @@ export function restore(hash){
     if(![0,1,2,3,4].includes(s.mission)||id!==missions[s.mission]||![0,1].includes(s.route)||
        ![s.divert,s.corrected,s.hot].every(x=>typeof x==='boolean')||
        (s.haven!==undefined&&(!Number.isInteger(s.haven)||!havens[s.haven]))||(s.mission!==2&&s.divert)||(s.drift!==null&&!point(s.drift)))return null
+    if(!vector(s.throttle,4)||s.throttle.some(x=>Math.abs(x)>100))return null
+    // Earlier flights had instantaneous engines, already at the lever setting.
+    if(s.propSpeed===undefined){
+      const initial=engineState(s.throttle)
+      if(s.fuel<=0){initial.drive.fill(0);initial.propSpeed.fill(0)}
+      Object.assign(s,initial)
+    }
     for(const [key,value] of Object.entries(defaults)){
       if(key==='worldStart')continue // Timestamp validated separately above.
       if(typeof value==='boolean'&&typeof s[key]!=='boolean')return null
       if(typeof value==='number'&&!number(s[key]))return null
       if(Array.isArray(value)&&key!=='plot'&&!vector(s[key],value.length))return null
     }
+    if(s.propSpeed.some(x=>Math.abs(x)>1)||s.drive.some(x=>Math.abs(x)>100)||
+       s.engineLag.some(x=>x<0||x>1)||s.gearWait.some(x=>x<0||x>1))return null
     // Scenery replays from time zero, so bound the work a link can request.
     if(s.gas.some(x=>x<0)||s.gasTemp.some(t=>t<150||t>400)||s.time<0||s.time>86400||typeof s.paused!=='boolean'||
        !['','Ground contact','Outside the flight region','Dispatch delivered','Delivered without visual fix','Diverted safely with cargo','Machine parts delivered','Delivered without drift correction','You beat the train','The train arrived first','Landed at Varenna'].includes(s.end)||

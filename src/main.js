@@ -4,7 +4,7 @@ import {cabAltitude} from './cab.js'
 import {engineBound,axisNames} from './flightControls.js'
 import {gamepadControls} from './gamepad.js'
 import {sandboxPanel} from './sandboxPanel.js'
-import {enginePower,enginePresets} from './bridgeStations.js'
+import {engineOrder,enginePower,enginePresets} from './bridgeStations.js'
 import {walkBridge,stationExits,closeUp} from './bridgeWalk.js'
 import {flightLog,recorders} from './recorders.js'
 import {captainPanel} from './captain.js'
@@ -391,7 +391,7 @@ function update(){
  controls.querySelectorAll('input').forEach((el,i)=>{
    if(k===4)el.disabled=!owns()||engineBound(s.bindings,i-1)
    const value=Math.round(enginePower(s,i-1))
-   if(el!==document.activeElement)el.value=value
+   if(el!==document.activeElement)el.value=Math.round(engineOrder(s,i-1))
    text('#power'+i,(value<0?'Astern ':value>0?'Ahead ':'')+Math.abs(value)+'%'+(i?' · '+Math.round(s.temp[i-1])+'°C':''))
  })
  if(k===4&&!controls.hidden)for(const {id} of enginePresets)$('#'+id).disabled=!owns()||engineBound(s.bindings,-1)
@@ -597,7 +597,7 @@ canvas.onpointerdown=e=>{
  const item=hit(e)
  const aim=view.station===onshore?view.shore:view.rig
  canvas.title=''
- gesture={item,x:e.clientX,y:e.clientY,id:e.pointerId,yaw:aim?.yaw,pitch:aim?.pitch,start:item?.wheel?(state.freeHelm?state.rudder*26:state.rudderAngle):item?.engine!=null?enginePower(state,item.engine):0}
+ gesture={item,x:e.clientX,y:e.clientY,id:e.pointerId,yaw:aim?.yaw,pitch:aim?.pitch,start:item?.wheel?(state.freeHelm?state.rudder*26:state.rudderAngle):item?.engine!=null?engineOrder(state,item.engine):0}
  canvas.setPointerCapture(e.pointerId)
 }
 canvas.onpointermove=e=>{

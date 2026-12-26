@@ -179,16 +179,18 @@ export function createShip(){
   }
   g.add(b.mesh())
   let lastTime
-  g.userData.update=({time,throttle,fuel,rudderAngle=0,elevatorAngle=0})=>{
+  g.userData.update=({time,mooring,propSpeed,rudderAngle=0,elevatorAngle=0})=>{
     for(const [i,hinge] of surfaces.entries()){
       if(i%2)hinge.rotation.x=-elevatorAngle*Math.PI/180
       else hinge.rotation.y=rudderAngle*Math.PI/180
     }
+    // Flight time freezes when the ropes catch, but the props coast on.
+    time+=3*(mooring??0)
     const dt=Math.max(0,time-(lastTime??time))
     lastTime=time
     rotors.forEach((p,i)=>{
-      const power=fuel>0?throttle[[0,2,1,3][i]]:0
-      p.rotation.z+=dt*24*Math.sign(power)*Math.sqrt(Math.abs(power)/100)*(i%2?1:-1)
+      const speed=propSpeed[[0,2,1,3][i]]
+      p.rotation.z+=dt*24*speed*(i%2?1:-1)
     })
   }
   return g

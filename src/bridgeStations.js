@@ -1,3 +1,4 @@
+import {propPower} from './engines.js'
 import {parked,lensReach} from './plate.js'
 import * as T from 'three'
 import {createAltitude} from './altitude.js'
@@ -21,6 +22,10 @@ export function helmRotation(s){
 }
 
 export function enginePower(s,index){
+ return index===-1?s.propSpeed.reduce((sum,n)=>sum+propPower(n),0)/s.propSpeed.length:propPower(s.propSpeed[index])
+}
+
+export function engineOrder(s,index){
  return index===-1?s.throttle.reduce((total,power)=>total+power,0)/s.throttle.length:s.throttle[index]
 }
 
@@ -321,7 +326,7 @@ export function bridgeStations(room,eye,wallChart,fittings=[]){
    box(handle,nickel,0,0,.034,.02,.03,.068)
    mesh(handle,new T.CapsuleGeometry(r,length-r,8,28).rotateZ(Math.PI/2),master?ivory:i<2?red:green,0,0,.068)
    for(const side of [-1,1])mesh(handle,new T.CylinderGeometry(r*1.06,r*1.06,.009,28).rotateZ(Math.PI/2),nickel,side*(master ? .035 : .024),0,.068)
-   updates.push(s=>handle.position.y=enginePower(s,i)*travel/100)
+   updates.push(s=>handle.position.y=engineOrder(s,i)*travel/100)
  }
  throttle(0,masterX-.437,.18,'A · PORT')
  throttle(1,masterX-.437,-.285,'B · PORT')

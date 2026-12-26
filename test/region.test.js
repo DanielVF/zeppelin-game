@@ -1,3 +1,4 @@
+import {engineState} from '../src/engines.js'
 import {cabBottomDown} from '../src/cab.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -33,7 +34,7 @@ test('each refuge can be selected, saved and reached with cargo intact',()=>{
   operate(s,1,{type:'divert',value:i})
   assert.deepEqual(destination(restore(checkpoint(s,view)).flight),pier)
   Object.assign(s,{north:pier.north-34,east:pier.east,heading:0,target:0,
-    alt:30+cabBottomDown,height:30,throttle:[0,0,0,0],speed:0})
+    alt:30+cabBottomDown,height:30,...engineState([0,0,0,0]),speed:0})
   for(let j=0;j<120;j++)step(s,1/30)
   operate(s,1,{type:'deliver',value:0})
   for(let j=0;j<100;j++)step(s,1/30)

@@ -13,7 +13,10 @@ function applyAxis(s,key,raw){
    s[key]=value
    return
  }
- if(s.speedTarget!=null)s.suspendedSpeed=s.speedTarget
+ if(s.speedTarget!=null){
+   s.suspendedSpeed=s.speedTarget
+   s.engineLag.fill(0)
+ }
  s.speedTarget=null
  const first=key==='enginesLeft'?0:2
  s.throttle.fill(value*100,first,first+2)
