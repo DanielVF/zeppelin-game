@@ -1,8 +1,7 @@
 import {noise} from './terrain.js'
+import {clamp,smooth} from './math.js'
 
 const {abs,hypot,max,min,floor,sin,cos,sqrt}=Math
-const clamp=(x,a,b)=>max(a,min(b,x))
-const smooth=x=>{const w=clamp(x,0,1);return w*w*(3-2*w)}
 const mix=(a,b,f)=>a+(b-a)*f
 
 // Metres on the flight chart, with the effective half-width of the channel.

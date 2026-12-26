@@ -9,6 +9,7 @@ import {terrainHeight,region} from './terrain.js'
 import {windAt} from './wind.js'
 import {atlas,controls,districts,layers} from './milanAtlas.js'
 import {milanStarts} from './milan.js'
+import {clamp} from './math.js'
 import views from './milan/views.json'
 import {loadRange} from './milan/stream.js'
 
@@ -104,7 +105,6 @@ let x,n,draw,queued=false,range=loadRange
 const testWinds={west:{east:6,north:0,up:0},east:{east:-6,north:0,up:0}}
 const smokeWind=(...at)=>testWinds[get('wind').value]??windAt(...at)
 if(params.has('wind'))get('wind').value=params.get('wind')
-const clamp=(v,min,max)=>Math.max(min,Math.min(max,v))
 function preset(){
   const [,e,y,h,a,b]=presets[view.value]
   x=e

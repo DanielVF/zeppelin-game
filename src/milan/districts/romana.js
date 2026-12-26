@@ -1,5 +1,6 @@
 // Bespoke models for this district, authored like landmarks.js. A tile places
 // them as {m:'romana/name',e,n,a,...props}. The third argument has add(draw), shown only up close.
+import {gable} from './shapes.js'
 const {sin,cos,PI}=Math
 const stone='#c9b797',pale='#dccaa8',band='#a8977a',plaster='#d0b184',tile='#87513f',dark='#2b2826',iron='#3b3a38',wood='#6e4634'
 
@@ -9,10 +10,6 @@ const hip=({b},c,x,z,l,w,y,rise)=>{
     b.face(c,[x-u,y,z+s*v],[x+u,y,z+s*v],[x+r,y+rise,z+s*t],[x-r,y+rise,z+s*t])
     b.face(c,[x+s*u,y,z-v],[x+s*u,y,z+v],[x+s*r,y+rise,z+t],[x+s*r,y+rise,z-t])
   }
-}
-const gable=({b},c,x0,x1,half,y,rise,wall)=>{
-  for(const s of [-1,1])b.face(c,[x0,y,s*(half+.4)],[x1,y,s*(half+.4)],[x1,y+rise,0],[x0,y+rise,0])
-  for(const x of [x0+.05,x1-.05])b.face(wall,[x,y,-half],[x,y,half],[x,y+rise,0])
 }
 
 // Porta Romana, 1596. The road runs through along x, the front spans z.

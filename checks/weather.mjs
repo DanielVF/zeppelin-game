@@ -1,14 +1,7 @@
-import {chromium} from 'playwright'
 import assert from 'node:assert/strict'
-import {spawn} from 'node:child_process'
+import {withApp} from './harness.mjs'
 
-const server=spawn(process.execPath,['server.mjs'],{env:{...process.env,PORT:'0'}})
-const browser=await chromium.launch({executablePath:process.env.CHROMIUM,args:['--disable-dev-shm-usage']})
-try{
- const url=await new Promise(resolve=>server.stdout.on('data',line=>{
-  const match=/http:\/\/localhost:\d+/.exec(line)
-  if(match)resolve(match[0])
- }))
+await withApp(async({browser,url})=>{
  const page=await browser.newPage({viewport:{width:1100,height:760}})
  const errors=[]
  page.on('pageerror',err=>errors.push(err.message))
@@ -60,7 +53,4 @@ try{
  assert.equal(await page.inputValue('#wx-base'),'420')
  assert.deepEqual(errors,[])
  console.log('Weather designer, keyframes, local presets and paused reload passed')
-}finally{
- await browser.close()
- server.kill()
-}
+},{python:false,args:['--disable-dev-shm-usage']})

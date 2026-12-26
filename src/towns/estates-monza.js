@@ -1,6 +1,7 @@
 // Villa Reale di Monza. Outlines come from OpenStreetMap, turned onto the axis
 // of the palace and made symmetrical about it. Local x runs north, z runs east
 // into the garden and the court opens west toward the Milan avenue.
+import {rng} from '../math.js'
 export const level=-19
 
 // Garden paths and water, in the same local metres.
@@ -43,8 +44,7 @@ const reach=(path,x,z)=>Math.min(...path.slice(1).map(([c,d],i)=>{
 
 // The lawn on the axis stays open from the garden stairs to the water.
 function parkTrees(){
-  let seed=1777
-  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+  const random=rng(1777)
   const trees=[]
   const buildings=[[-60,60,-51,52],[-211,-48,-87,-42],[48,123,-85,-42],[120,135,-199,-72]]
   const routes=[[drive,3],...approaches.map(p=>[p,3]),...rides.map(p=>[p,2]),...walks.map(p=>[p,2]),[roggia,4.5]]

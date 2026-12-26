@@ -1,17 +1,9 @@
 import assert from 'node:assert/strict'
-import {chromium} from 'playwright'
-import {createServer} from 'vite'
 import {checkpoint} from '../src/checkpoint.js'
 import {start} from '../src/simulation.js'
+import {withVite} from './harness.mjs'
 
-const server=await createServer({server:{host:'127.0.0.1',port:0,hmr:false}})
-await server.listen()
-const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']})
-try{
- const page=await browser.newPage({permissions:['local-network-access'],viewport:{width:1152,height:680}})
- const errors=[]
- page.on('pageerror',e=>errors.push(e.message))
- page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
+await withVite(async({page,url,errors})=>{
  page.setDefaultTimeout(300000)
  const hash=checkpoint({...start(),paused:true},{station:7,external:false,yaw:0,pitch:0,zoom:1})
  // Skip landscape generation during input-only checks on software WebGL.
@@ -20,7 +12,7 @@ try{
    const response=await route.fetch()
    await route.fulfill({response,body:(await response.text()).replace('<canvas','<canvas style="display:none"')})
  })
- await page.goto(server.resolvedUrls.local[0]+hash)
+ await page.goto(url+hash)
  const waitForMode=selector=>page.waitForSelector(selector+' #sky',{state:'attached'})
  const outside='.positioning:not(.photograph)'
  await waitForMode(outside)
@@ -51,4 +43,4 @@ try{
  await waitForMode('.captain')
  assert.deepEqual(errors,[])
  console.log('Returned to Captain')
-}finally{await browser.close();await server.close()}
+},{pageOptions:{permissions:['local-network-access'],viewport:{width:1152,height:680}}})

@@ -1,15 +1,12 @@
 import * as T from 'three'
+import {rng} from './math.js'
 
 // A repeating relief map of broken bedding planes. Bake the slopes and
 // crevice shadows once so the sun can move without retracing the cracks.
 export function limestoneMap(){
   const size=512,heights=new Float32Array(size*size),rgba=new Uint8ClampedArray(size*size*4)
-  const random=new Float32Array(256*256)
-  let seed=395
-  for(let i=0;i<random.length;i++){
-    seed=(Math.imul(seed,1664525)+1013904223)>>>0
-    random[i]=seed/4294967296
-  }
+  const random=new Float32Array(256*256),next=rng(395)
+  for(let i=0;i<random.length;i++)random[i]=next()
   function noise(x,y,w,h){
     x*=w
     y*=h

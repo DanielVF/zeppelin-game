@@ -1,16 +1,8 @@
 import assert from 'node:assert/strict'
-import {chromium} from 'playwright'
-import {createServer} from 'vite'
+import {withVite} from './harness.mjs'
 
-const server=await createServer({server:{host:'127.0.0.1',port:0,hmr:false}})
-await server.listen()
-const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']})
-try{
- const page=await browser.newPage()
- const errors=[]
- page.on('pageerror',e=>errors.push(e.message))
- page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
- await page.goto(server.resolvedUrls.local[0]+'src/plate.js')
+await withVite(async({page,url,errors})=>{
+ await page.goto(url+'src/plate.js')
  const samples=await page.evaluate(async()=>{
    const T=await import('/node_modules/three/build/three.module.js')
    const {plateOptics}=await import('/src/plateOptics.js')
@@ -143,7 +135,4 @@ try{
  await page.locator('.back').click()
  assert.equal(await page.locator('body > #sky').count(),1)
  assert.deepEqual(errors,[])
-}finally{
- await browser.close()
- await server.close()
-}
+})

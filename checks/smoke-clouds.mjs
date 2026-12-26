@@ -1,15 +1,8 @@
-import {chromium} from 'playwright'
 import assert from 'node:assert/strict'
-import {createServer} from 'vite'
+import {withVite} from './harness.mjs'
 
-const server=await createServer({server:{host:'127.0.0.1',port:0,hmr:false}})
-await server.listen()
-const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']})
-try{
-  const page=await browser.newPage()
-  const errors=[]
-  page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
-  await page.goto(server.resolvedUrls.local[0]+'src/conditions.js')
+await withVite(async({page,url,errors})=>{
+  await page.goto(url+'src/conditions.js')
   const levels=await page.evaluate(async()=>{
     const {createClouds}=await import('/src/clouds.js')
     const {createSmoke}=await import('/src/smoke.js')
@@ -51,7 +44,4 @@ try{
   assert(front<inside&&inside<cloud,'smoke just inside the cloud should fade partially')
   assert(Math.abs(behind-cloud)<10,'dense cloud should hide distant smoke')
   assert.equal(blocked,wall,'solid scenery should hide smoke')
-}finally{
-  await browser.close()
-  await server.close()
-}
+})

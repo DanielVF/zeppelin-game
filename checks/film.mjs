@@ -1,13 +1,8 @@
 import assert from 'node:assert/strict'
-import {chromium} from 'playwright'
-import {createServer} from 'vite'
+import {withVite} from './harness.mjs'
 
-const server=await createServer({server:{host:'127.0.0.1',port:0,hmr:false}})
-await server.listen()
-const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']})
-try{
- const page=await browser.newPage()
- await page.goto(server.resolvedUrls.local[0]+'src/optics.js')
+await withVite(async({page,url})=>{
+ await page.goto(url+'src/optics.js')
  const results=await page.evaluate(async()=>{
   const T=await import('/node_modules/three/build/three.module.js')
   const {createFilm}=await import('/src/optics.js')
@@ -47,7 +42,4 @@ try{
  assert.ok(Math.abs(clear[2]-cloudy[2])<=2,'Resizing by one pixel should keep the halo stable')
  assert.ok(ldr[0]>200 && ldr[3]>0 && ldr[3]<30,'8-bit film should preserve highlights and shadows')
  console.log(results)
-}finally{
- await browser.close()
- await server.close()
-}
+})

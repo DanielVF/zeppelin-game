@@ -1,16 +1,9 @@
-import { spawn } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
-import { chromium } from 'playwright';
 import { WebSocket } from 'ws';
-const server = spawn(process.env.PYTHON || process.execPath, [process.env.PYTHON ? 'server.py' : 'server.mjs'], { env: {...process.env, PORT: '0'}, stdio: ['ignore','pipe','inherit'] });
-const url = await new Promise((resolve) => server.stdout.on('data', (line) => {
-  const match = /http:\/\/localhost:\d+/.exec(line);
-  if (match) resolve(match[0]);
-}));
-let browser;
-try {
-  browser = await chromium.launch({executablePath:process.env.CHROMIUM,args:['--no-sandbox','--disable-dev-shm-usage']});
+import { withApp } from './harness.mjs';
+
+await withApp(async ({ browser, url }) => {
   const source = await readFile('src/network.js', 'utf8');
   async function page() {
     const p = await browser.newPage({permissions:["local-network-access"]});
@@ -65,7 +58,4 @@ try {
   await host.evaluate(() => net.close());
   await guest.waitForFunction(() => events.some(([t,msg]) => t === 'status' && msg === 'The host ended the flight.'));
   console.log('Passed same-origin rejection, six browser participants, full-room rejection, axes, reliable commands, private snapshots, same-ID rejoin, and host shutdown.');
-} finally {
-  await browser?.close();
-  server.kill();
-}
+}, { args: ['--no-sandbox', '--disable-dev-shm-usage'], stdio: ['ignore', 'pipe', 'inherit'] });

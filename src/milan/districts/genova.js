@@ -1,14 +1,10 @@
 // Bespoke models for this district, authored like landmarks.js. A tile places
 // them as {m:'genova/name',e,n,a,...props}. The third argument has add(draw): draw(kit) is then shown only up close.
 import {drawBarge,length,beam} from '../../bargeModel.js'
+import {gable} from './shapes.js'
 const {sin,cos,PI}=Math
 const brick='#a9684c',stone='#d3bd9b',pale='#e3d3b6',plaster='#d2b078',tile='#87513f',dark='#2b2826'
 const wood='#7a5b40',plank='#a98a62',iron='#3a4142'
-
-const gable=({b},c,x0,x1,half,y,rise,wall)=>{
-  for(const s of [-1,1])b.face(c,[x0,y,s*(half+.4)],[x1,y,s*(half+.4)],[x1,y+rise,0],[x0,y+rise,0])
-  for(const x of [x0+.05,x1-.05])b.face(wall,[x,y,-half],[x,y,half],[x,y+rise,0])
-}
 // Craft and locks hang on a point of the quay. dx and dz lead from there to their middle.
 const shifted=({b,slab},dx,dz)=>{
   const at=([x,y,z])=>[x+dx,y,z+dz]

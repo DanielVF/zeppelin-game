@@ -6,9 +6,8 @@ import golden from './weatherScenes/golden.js'
 import {noise,terrainHeight,waterLevel,region} from './terrain.js'
 import {conditions} from './conditions.js'
 import {windAt} from './wind.js'
+import {clamp,smooth} from './math.js'
 
-const clamp=x=>Math.min(1,Math.max(0,x))
-const smooth=x=>{x=clamp(x);return x*x*(3-2*x)}
 export const kinds=['deck','fog','ridge','cumulus','rain']
 export const environment={
  seed:[1,99999,1,42],haze:[0,2,.05,1],temperature:[-10,35,1,15],dew:[-20,30,1,12],

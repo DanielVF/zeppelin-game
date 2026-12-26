@@ -1,16 +1,9 @@
 // Isolate crown motion from moving shadows, smoke and the camera.
-import {chromium} from 'playwright'
-import {createServer} from 'vite'
 import assert from 'node:assert/strict'
+import {withVite} from './harness.mjs'
 
-const server=await createServer({server:{host:'127.0.0.1',port:0,hmr:false}})
-await server.listen()
-const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']})
-try{
-  const page=await browser.newPage()
-  const errors=[]
-  page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
-  await page.goto(server.resolvedUrls.local[0]+'src/conditions.js')
+await withVite(async({page,url,errors})=>{
+  await page.goto(url+'src/conditions.js')
   const motion=await page.evaluate(async()=>{
     const T=await import('/node_modules/three/build/three.module.js')
     const {vegetationWind,foliageGLSL}=await import('/src/vegetation.js')
@@ -100,7 +93,4 @@ try{
   assert.equal(calm.sway,0)
   assert(light.sway>1&&strong.sway>light.sway)
   assert(strong.bend>light.bend&&light.bend>0&&reverse.bend<0)
-}finally{
-  await browser.close()
-  await server.close()
-}
+})

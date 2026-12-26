@@ -1,3 +1,4 @@
+import {clamp} from './math.js'
 // Dimensions in bridge coordinates. The tripod feet sweep a 90 cm circle.
 export const parked={bridgeX:-.95,bridgeZ:3.12,yaw:0,pitch:-7}
 // The front element overhangs the tripod. At the travel stop there is
@@ -20,7 +21,7 @@ export const stops=[4.5,5.6,8,11,16,22,32,45]
 export const times=[1,2,5,10,25,50,100,200]
 export const initialRig={...parked,lens:200,iris:2,shutter:5,focus:16,tilt:0,shift:0,rise:0}
 export const limits={iris:[0,stops.length-1],shutter:[0,times.length-1],focus:[0,100],tilt:[-12,12],shift:[-35,35],rise:[-35,35]}
-export const clamp=(n,a,b)=>Math.min(b,Math.max(a,n))
+export {clamp}
 export const focusDistance=r=>r.focus===0?Infinity:nearestFocus/(r.focus/100)**2
 // Thin lens in metres. The blur disc on the plate has radius
 // f² / 2N × |1/z − 1/s|. Return it as a fraction of the plate height,

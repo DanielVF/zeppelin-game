@@ -1,22 +1,23 @@
 import * as T from 'three'
 import {terrainHeight} from './terrain.js'
-import {windGrid,span} from './windGrid.js'
+import {windGrid,asyncWindGrid,span} from './windGrid.js'
 import {windAir} from './weather.js'
 
 // Sample the actual terrain-following wind at crown height. Keep land and
 // water samples separate so a hillside can move above a sheltered bay.
-export function vegetationWind(){
+export function vegetationWind(background=false){
   const crown=(e,n)=>{
     const ground=terrainHeight(e,n)
     return ground>1650?NaN:ground+14
   }
-  const field=windGrid(32,1,crown)
-  const distant=windGrid(24,3,crown,span*3)
+  const field=background?asyncWindGrid('vegNear',32,1,crown):windGrid(32,1,crown)
+  const distant=background?asyncWindGrid('vegFar',24,3,crown,span*3):windGrid(24,3,crown,span*3)
   const clock={value:0}
   let previous
   return {
     uniforms:{leafWind:{value:field.texture},leafCenter:{value:field.center},leafMix:field.mix,leafTime:clock,
       farLeafWind:{value:distant.texture},farLeafCenter:{value:distant.center},farLeafMix:distant.mix},
+    get version(){return field.version+distant.version},
     update(camera,state,air,weatherKey){
       const {time,mission}=state
       const origin=state.worldStart??(state.worldTime??air.second*1000)-time*1000
@@ -26,8 +27,8 @@ export function vegetationWind(){
       const history=t=>[{
         t,weight:1,air:time===t?air:windAir({...state,time:t,worldTime:origin+t*1000,worldStart:origin})
       }]
-      field.update(camera,time,reset,history,mission)
-      distant.update(camera,time,reset,history,mission)
+      field.update(camera,time,reset,history,mission,state,origin)
+      distant.update(camera,time,reset,history,mission,state,origin)
       previous={mission,origin,weatherKey}
     }
   }

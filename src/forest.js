@@ -8,6 +8,7 @@ import {nearbyRail} from './railways.js'
 import {townAt} from './towns/plans.js'
 import {foliageGLSL} from './vegetation.js'
 import {atmosphere} from './optics.js'
+import {rng} from './math.js'
 
 export const forestDetailLayer=1
 const {min,max,floor,abs}=Math
@@ -92,7 +93,7 @@ export function woodland(x,n){
           const r=1-s-t
           if(s<0||t<0||r<0)continue
           const density=da*r+db*s+dc*t
-          const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+          const random=rng(seed)
           const h=position.getY(a)*r+position.getY(b)*s+position.getY(c)*t
           // Retain isolated trees even where cover falls below the density
           // used to define a continuous lowland forest.

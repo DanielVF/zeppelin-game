@@ -8,6 +8,7 @@ import {townShadeGLSL,emptySamplers} from './townShade.js'
 import {limestoneMap} from './limestone.js'
 import {elevation} from './elevation.js'
 import {texel,texels} from './rivers.js'
+import {nextSeed,rng} from './math.js'
 
 // Filter the small marks into a wash at long range. World coordinates
 // keep the brushwork continuous over tile boundaries and in the mirror.
@@ -15,7 +16,7 @@ function pigment(){
   const data=new Uint8Array(256*256)
   let seed=381
   for(let i=0;i<data.length;i++){
-    seed=(Math.imul(seed,1664525)+1013904223)>>>0
+    seed=nextSeed(seed)
     data[i]=seed>>>24
   }
   const tex=new T.DataTexture(data,256,256,T.RedFormat)
@@ -31,8 +32,7 @@ const grain=pigment()
 // normals away as individual trees become smaller than a pixel.
 function crownMap(){
   const size=256,data=new Uint8Array(size*size*4)
-  let seed=7309
-  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+  const random=rng(7309)
   for(let i=0;i<32;i++)for(let j=0;j<32;j++){
     const x=8*(i+random()),y=8*(j+random()),radius=4+random()*3
     for(let a=Math.floor(x)-7;a<=x+7;a++)for(let b=Math.floor(y)-7;b<=y+7;b++){

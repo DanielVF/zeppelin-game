@@ -7,6 +7,7 @@ import {signalResponse,windSignals} from '../src/windSignals.js'
 import {buildTown} from '../src/towns/build.js'
 import {plans} from '../src/towns/plans.js'
 import {vegetationWind} from '../src/vegetation.js'
+import {lakeWind} from '../src/lakeWind.js'
 import {windAir} from '../src/weather.js'
 
 function camera(zoom=1){
@@ -88,4 +89,40 @@ test('near and distant vegetation sample the same wind after a clock reset',()=>
   state.worldTime+=8*3600000
   step()
   fields.forEach((field,i)=>assert.deepEqual(field,first[i]))
+})
+
+test('background wind grids match synchronous lake and vegetation fields',async()=>{
+  const savedWorker=globalThis.Worker,savedOnMessage=globalThis.onmessage,savedPost=globalThis.postMessage
+  try{
+    let reply
+    globalThis.onmessage=null
+    globalThis.postMessage=msg=>reply?.({data:msg})
+    await import('../src/wind.worker.js')
+    const dispatch=globalThis.onmessage
+    globalThis.Worker=class{
+      constructor(){reply=e=>this.onmessage?.(e)}
+      postMessage(data){queueMicrotask(()=>dispatch({data}))}
+      terminate(){}
+    }
+    const position=new T.Vector3(-6250,120,260)
+    const state={mission:1,time:100,worldTime:Date.UTC(2026,6,15,13)}
+    const air=windAir(state)
+    const syncLake=lakeWind(false),asyncLake=lakeWind(true)
+    const syncVeg=vegetationWind(false),asyncVeg=vegetationWind(true)
+    syncLake.update(position,state,air,'clear')
+    syncVeg.update(position,state,air,'clear')
+    asyncLake.update(position,state,air,'clear')
+    asyncVeg.update(position,state,air,'clear')
+    await new Promise(r=>setTimeout(r,0))
+    assert.deepEqual(asyncLake.uniforms.breeze.value.image.data,syncLake.uniforms.breeze.value.image.data)
+    assert.deepEqual(asyncLake.uniforms.swellWind.value.image.data,syncLake.uniforms.swellWind.value.image.data)
+    assert.deepEqual(asyncVeg.uniforms.leafWind.value.image.data,syncVeg.uniforms.leafWind.value.image.data)
+    assert.deepEqual(asyncVeg.uniforms.farLeafWind.value.image.data,syncVeg.uniforms.farLeafWind.value.image.data)
+    assert.equal(asyncLake.version,2)
+    assert.equal(asyncVeg.version,2)
+  }finally{
+    globalThis.Worker=savedWorker
+    globalThis.onmessage=savedOnMessage
+    globalThis.postMessage=savedPost
+  }
 })

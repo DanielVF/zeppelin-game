@@ -22,7 +22,6 @@ same line. The atlas and base files are never changed, so a cut can be repeated
 after any correction. Check the result with milan-overlay.py --layers FILE,cuts.
 """
 import argparse
-import importlib.util
 import json
 import re
 import sys
@@ -39,8 +38,7 @@ BIG, SMALL = 15000, 60
 MARK = 'milan-streets.py'
 
 
-def polygons(g):
-    return [p for p in getattr(g, 'geoms', [g]) if p.geom_type == 'Polygon']
+polygons = m.polygons
 
 
 def load(path):
@@ -91,10 +89,7 @@ def add(a):
 
 
 def canal(zone):
-    spec = importlib.util.spec_from_file_location('districts', m.ROOT/'scripts/build-milan-districts.py')
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod.waterways(zone)
+    return m.load_script('build-milan-districts').waterways(zone)
 
 
 def cut(base, streets, zone, water):

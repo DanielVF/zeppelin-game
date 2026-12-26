@@ -1,9 +1,9 @@
 import * as T from 'three'
 import {noise,terrainHeight} from './terrain.js'
 import {thermalAt,windAt,wrapAngle} from './wind.js'
+import {clamp} from './math.js'
 
 const {sin,cos,atan2,hypot,abs,min,max,PI}=Math
-const clamp=(v,a=0,b=1)=>max(a,min(b,v))
 const speed=10, radius=31
 const distance=(b,s)=>hypot(b.e-s.east,b.n-s.north,b.h-s.alt)
 

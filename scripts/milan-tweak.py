@@ -42,9 +42,7 @@ FOLDER = m.DATA/'districts'
 UNDO = Path(tempfile.gettempdir())/f'milan-tweak-{sha1(str(m.ROOT).encode()).hexdigest()[:8]}.json'
 QUAY, LANDING, ABUTMENT, CORRIDOR = .75, 6, 1.2, 45
 
-spec = importlib.util.spec_from_file_location('districts', m.ROOT/'scripts/build-milan-districts.py')
-builder = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(builder)
+builder = m.load_script('build-milan-districts')
 
 
 class City:
@@ -112,8 +110,7 @@ class City:
         return [n for n in builder.NAMES if n in out]
 
 
-def polygons(g):
-    return [p for p in getattr(g, 'geoms', [g]) if p.geom_type == 'Polygon']
+polygons = m.polygons
 
 
 def biggest(g):

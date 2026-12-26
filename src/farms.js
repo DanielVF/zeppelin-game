@@ -6,6 +6,7 @@ import {inRiver} from './rivers.js'
 import {townAt,twoObjectTowns} from './towns/plans.js'
 import {inMilan} from './milan.js'
 import {lowland,inLowland,irrigated,landUse} from './landuse.js'
+import {clamp} from './math.js'
 
 // Regional reconstruction, not surveyed cadastral boundaries. Keep natural
 // woodland in gullies and between groups of cultivated parcels.
@@ -48,7 +49,6 @@ function cultivation(x,n,h,towns){
 // The 1953 air photos show short runs of parallel holdings, with a new
 // bearing on the other side of a road, wooded hollow or settlement.
 const spacing=610
-const clamp=t=>Math.max(0,Math.min(1,t))
 
 // Cut a convex polygon along a lane. Adjacent farms use the same line.
 function clip(poly,a,b,c){

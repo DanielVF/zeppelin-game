@@ -34,12 +34,10 @@ import * as T from 'three'
 import {terrainHeight,surveyGround,noise} from './terrain.js'
 import {bounds as milan} from './milan.js'
 import {addVillages,createShip,addMooring} from './models.js'
+import {rng as randomSource} from './math.js'
 
 const {min,max,sin,cos,abs,PI}=Math
 const rad=PI/180
-function randomSource(seed) {
-  return ()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
-}
 
 // A shared crown and tapered boughs let the lowland trees shed their
 // leaves without rebuilding streamed tiles when the clock changes.
@@ -508,13 +506,13 @@ function atmosphere(scene,light) {
   }
 }
 
-export function lake(scene,light,reflectedClouds){
+export function lake(scene,light,reflectedClouds,background=false){
   const mirrors=new Map()
   const frustum=new T.Frustum(),projection=new T.Matrix4()
   let previousFields
   const last=new T.PerspectiveCamera()
   let lastTime=-Infinity
-  const flow=lakeWind()
+  const flow=lakeWind(background)
   const uniforms={...light,...flow.uniforms,time:{value:0},size:{value:new T.Vector2()},
     shower:{value:null},farShower:{value:null},rainArea:{value:new T.Vector3()},farRainArea:{value:new T.Vector3()}}
   const water=new T.Group()
@@ -582,7 +580,7 @@ export function lake(scene,light,reflectedClouds){
     scene.scale.y=1
     water.visible=true
   }
-  return {water,reflect}
+  return {water,reflect,get windVersion(){return flow.version}}
 }
 
 // Keep centimetre-scale details distinct across the 49 km flight frustum,
@@ -604,12 +602,12 @@ export function createWorld(canvas,{preview=false,getOverlay,placeGlasses,bindPi
   scene.add(sun,ambient)
   let altitude
   const {light,update}=lighting(scene,sun,ambient)
-  const vegetation=vegetationWind()
+  const vegetation=vegetationWind(!preview)
   Object.assign(light,vegetation.uniforms,shipUniforms,cloudUniforms)
   const sky=atmosphere(scene,light)
   const smoke=createSmoke(scene,{light,budget:preview?Infinity:2,...smokeWind&&{sampleWind:smokeWind}})
   const clouds=createClouds(light,smoke.mesh),maps=weatherMaps(!preview)
-  const {water,reflect}=lake(scene,light,clouds)
+  const lakeView=lake(scene,light,clouds,!preview),{water,reflect}=lakeView
   const townMaterial=settlementMaterial(light)
   const villages=addVillages(scene,water,townMaterial,smoke,light)
   const settlements=[]
@@ -664,7 +662,7 @@ export function createWorld(canvas,{preview=false,getOverlay,placeGlasses,bindPi
     const weatherKey=JSON.stringify(state.weather)
     const fields=maps(state,weatherKey)
     const overlay=rig?undefined:getOverlay?.(state)
-    const frame=[shore?.east,shore?.north,shore?.height,shore?.yaw,shore?.pitch,state.bob,JSON.stringify(poses),positioning,view.loupe?.x,view.loupe?.y,view.exposing,view.rig&&Object.values(view.rig).join(),overlay,fields,weatherKey,air.second,view.station,view.sky,captain,state.target,state.freeHelm,state.rudder,state.rudderAngle,state.elevatorAngle,state.throttle?.join(),view.bridgeX,view.bridgeZ,view.binoculars,port,(port||captain)&&state.elevator,(port||captain)&&state.freePitch,(port||captain)&&state.ballast.join(),(port||captain)&&state.gas.join(),width,height,east,north,alt,heading,pitch,roll,time,speed,state.mission,state.mooring,view.external,view.yaw,view.pitch,view.zoom,view.side]
+    const frame=[shore?.east,shore?.north,shore?.height,shore?.yaw,shore?.pitch,state.bob,JSON.stringify(poses),positioning,view.loupe?.x,view.loupe?.y,view.exposing,view.rig&&Object.values(view.rig).join(),overlay,fields,weatherKey,vegetation.version,lakeView.windVersion,air.second,view.station,view.sky,captain,state.target,state.freeHelm,state.rudder,state.rudderAngle,state.elevatorAngle,state.throttle?.join(),view.bridgeX,view.bridgeZ,view.binoculars,port,(port||captain)&&state.elevator,(port||captain)&&state.freePitch,(port||captain)&&state.ballast.join(),(port||captain)&&state.gas.join(),width,height,east,north,alt,heading,pitch,roll,time,speed,state.mission,state.mooring,view.external,view.yaw,view.pitch,view.zoom,view.side]
     if(!preview&&!view.exposing&&previousFrame&&frame.every((v,i)=>v===previousFrame[i]))return
     meter?.begin(renderer)
     milanScenery(viewerEast,viewerNorth)

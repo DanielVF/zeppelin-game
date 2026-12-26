@@ -3,6 +3,7 @@ import {population} from './towns/population.js'
 import {windSignals} from './windSignals.js'
 import {sailWake} from './sailWake.js'
 import {Assembly} from './assembly.js'
+import {rng} from './math.js'
 import {plans} from './towns/plans.js'
 import {buildTown} from './towns/build.js'
 import larioDetails from './towns/lario-details.js'
@@ -460,8 +461,7 @@ const details={Como:comoDetails,...resortDetails,...westDetails,...eastDetails,.
   ...centralEstates,...eastEstates,...westEstates,...bellagioEstates,...monzaEstates,
   ...plainWest,...plainCanal,...plainNorth,...plainSouth,...plainAdda}
 export function buildSettlements(scene,recorder,material,smoke,signals){
-  let seed=101
-  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+  const rand=rng(101)
   sights.forEach((site,i)=>{
     const plan=plans.get(site.name)
     const record=recorder?.(site,plan)

@@ -3,6 +3,7 @@ import {Assembly} from '../assembly.js'
 import * as T from 'three'
 import {terrainHeight,waterLevel} from '../terrain.js'
 import {worldPoint} from './plans.js'
+import {rng} from '../math.js'
 
 const stone='#ffeac4', marble='#fff5df', slate='#48575a', shadow='#343b3c'
 const clay='#b55338', copper='#52968a', iron='#314346', gold='#efbc58'
@@ -16,12 +17,11 @@ export function buildTown(plan,details={},record,crowd=plan.crowd){
   city.name=plan.name
   city.position.set(plan.east,0,-plan.north)
   city.rotation.y=plan.angle??0
-  let seed=plan.seed??1
   const style=plan.style??{}
   const walls=style.plaster??plaster,roofs=style.tiles??tiles
   const [low,high]=style.floors??[3,5]
 
-  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+  const random=rng(plan.seed??1)
   const floors=()=>low+Math.floor(random()*(high-low+1))
   const pick=a=>a[Math.floor(random()*a.length)]
   function ground(x,z){

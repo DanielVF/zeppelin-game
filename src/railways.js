@@ -1,5 +1,6 @@
 import {elevation} from './elevation.js'
 import {inRiver} from './rivers.js'
+import {clamp} from './math.js'
 
 // East, north, rail height above the lake, optional stop. Separate the
 // vertical profile from the survey grid so the line can cross ravines.
@@ -76,7 +77,6 @@ export const railways=[lario,ceresio,nord].map(alignment)
 // stay open, even where the coarse DEM overstates the height of the town.
 const cells=new Map(),tiles=new Set()
 const key=(x,n)=>Math.floor(x/100)*10000+Math.floor(n/100)
-const clamp=t=>Math.max(0,Math.min(1,t))
 for(const line of railways){
   const {points,stops}=line
   let start

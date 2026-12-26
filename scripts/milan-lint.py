@@ -19,7 +19,6 @@ build-milan-districts.py. A reviewed exception goes in the feature's properties:
 "accept": {"quay": "Stands on the water in S94"}. Exit code 1 if anything shows.
 """
 import argparse
-import importlib.util
 import json
 import sys
 
@@ -34,10 +33,7 @@ COPING, QUAY, GAP, LANDING, BIG = .55, 2, 2.5, 6, 15000
 
 
 def builder():
-    spec = importlib.util.spec_from_file_location('districts', m.ROOT/'scripts/build-milan-districts.py')
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    return m.load_script('build-milan-districts')
 
 
 def quay(solids, canal):

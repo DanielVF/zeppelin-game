@@ -1,12 +1,12 @@
 import {cabAltitude} from './cab.js'
+import {clamp} from './math.js'
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 
 const rad=Math.PI/180
 const ivory='#fff1c9', black='#141b19', brass='#c9a065', steel='#8a9588'
-const clamp=(v,n)=>Math.max(-n,Math.min(n,v))
 const rateLimit=2
-const rateAngle=v=>clamp(v,rateLimit)*45*rad/rateLimit
+const rateAngle=v=>clamp(v,-rateLimit,rateLimit)*45*rad/rateLimit
 const valve=i=>78+i*34
 const tank=i=>1095+i*139
 
@@ -36,7 +36,7 @@ export function bindAltitude(controls,act,getState){
  function drag(e){
    const rect=wheel.getBoundingClientRect()
    const degrees=origin.angle+(origin.y-e.clientY)*425/rect.height*30/130
-   act('elevator',clamp(degrees,26)/26)
+   act('elevator',clamp(degrees,-26,26)/26)
  }
  wheel.onpointerdown=e=>{
    if(e.button!==0||!e.isPrimary)return
@@ -306,10 +306,10 @@ export function createAltitude(mount){
    const height=cabAltitude(s)
    const factor=height>400?1000:100
    units('×'+factor+' m')
-   altitude.rotation.z=(135-270*clamp(height/(4*factor),1))*rad
+   altitude.rotation.z=(135-270*clamp(height/(4*factor),-1,1))*rad
    speed.rotation.z=(135-270*Math.min(Math.abs(s.speed)*3.6/120,1))*rad
    rate.rotation.z=rateAngle(s.vz)-90*rad
-   bubble.rotation.z=clamp(s.pitch,15)/30
+   bubble.rotation.z=clamp(s.pitch,-15,15)/30
    elevator.rotation.z=wheelAngle(s)*rad
    pointer.position.y=-670+s.elevatorAngle*130/30
    const [fore,aft]=s.ballast

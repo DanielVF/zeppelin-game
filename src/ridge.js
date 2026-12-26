@@ -1,12 +1,11 @@
 // Directional terrain geometry is static. Sample nearby tiles in the two
 // bounding wind sectors so moving across a ridge or turning the wind is smooth.
+import {clamp,smooth as ramp} from './math.js'
 const {abs,atan2,cos,exp,floor,hypot,max,min,PI,sin}=Math
 const sectors=24, spacing=200, turn=2*PI
 const directions=Array.from({length:sectors},(_,i)=>[cos(i*turn/sectors),sin(i*turn/sectors)])
 const lookback=[200,400,700,1050,1500,2100,2750,3450,4200]
 const terrainCaches=new WeakMap()
-const clamp=(x,a=0,b=1)=>max(a,min(b,x))
-const ramp=x=>{const f=clamp(x);return f*f*(3-2*f)}
 const blend=(a,b,f)=>a+(b-a)*f
 
 function tile(cache,ground,i,j){

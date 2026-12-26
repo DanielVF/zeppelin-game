@@ -5,6 +5,7 @@ import {instanceHaze} from './landscape.js'
 import {lines,riverAt} from './rivers.js'
 import {waterLevel} from './terrain.js'
 import {inMilan} from './milan.js'
+import {clamp} from './math.js'
 
 // Waterways that carried goods, each from one point on its course to another.
 // Irrigation canals such as the Muzza and the Vacchelli, and the rapids of the
@@ -36,7 +37,6 @@ const {hypot,atan2,sin,cos,min,max,floor,ceil,abs}=Math
 // Water kept clear beside a passing hull, and beside a moored one. The drawn
 // bank begins to rise a little before the mapped edge.
 const step=10,margin=.6,fender=2
-const clamp=(v,a,b)=>max(a,min(b,v))
 
 function closest(points,[x,n]){
   let best={d:Infinity,i:0,t:0}

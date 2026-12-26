@@ -1,10 +1,9 @@
 import {lakeFlow} from './breeze.js'
 import {ridgeFlow} from './ridge.js'
 import {terrainHeight,noise,waterLevel} from './terrain.js'
+import {clamp,smooth as fade} from './math.js'
 const {sin,cos,atan2,hypot,abs,PI,min,max,exp,floor}=Math
 export const wrapAngle=a=>atan2(sin(a),cos(a))
-const clamp=(x,a,b)=>max(a,min(b,x))
-const fade=x=>{const u=clamp(x,0,1);return u*u*(3-2*u)}
 
 // Cache static terrain only. The lake renderer also queries thousands of points.
 const heights=new Map()
@@ -23,39 +22,50 @@ function ground(e,n){
     b*((1-a)*node(i,j+1)+a*node(i+1,j+1))
 }
 
-// Refresh slope exposure as the sun moves. Standalone samples without a
-// world clock use the original fixed morning for repeatable flight exercises.
-// Each land patch releases pulses of warm air on its own clock.
-const patches=new Map()
-function source(i,j,air){
+// Cache static terrain geometry per thermal patch separately from dynamic
+// solar/cloud heating, so clock ticks never recompute terrain or slopes.
+const sites=new Map()
+function site(i,j){
   const key=i*65536+j
-  const cached=patches.get(key)
-  if(cached===null||cached&&cached.second===air?.second&&cached.profile===air?.profile)return cached
+  let s=sites.get(key)
+  if(s!==undefined)return s
   const e=600*(i+.1+.8*noise(i,j)),n=600*(j+.1+.8*noise(i+13,j-37))
+  if(waterLevel(e,n)!==null){
+    sites.set(key,null)
+    return null
+  }
   const base=terrainHeight(e,n)
-  let p=null
-  if(waterLevel(e,n)===null){
-    const dx=(ground(e+100,n)-ground(e-100,n))/200
-    const dy=(ground(e,n+100)-ground(e,n-100))/200
-    const {east,south,elevation}=air??{east:1,south:.3,elevation:.62}
-    const sun=clamp((elevation-east*dx+south*dy)/hypot(1,dx,dy),0,1)
+  const dx=(ground(e+100,n)-ground(e-100,n))/200
+  const dy=(ground(e,n+100)-ground(e,n-100))/200
+  s={e,n,base,dx,dy,invNorm:1/hypot(1,dx,dy),scale:.6+.4*noise(i-41,j+2),
+    period:360+300*noise(j,i+17),phase:noise(i+8,j+9),
+    second:NaN,profile:undefined,heat:0,depth:0}
+  sites.set(key,s)
+  return s
+}
+
+function updateSource(p,air){
+  const {east,south,elevation}=air??{east:1,south:.3,elevation:.62}
+  const sun=clamp((elevation-east*p.dx+south*p.dy)*p.invNorm,0,1)
+  let heat=0
+  if(sun>0){
     // Check the horizon along the sunlight ray for intervening ridges.
     let exposure=1
     for(const d of [160,320,640,1280,2560]){
-      const clearance=base+elevation*d-ground(e+east*d,n-south*d)
+      const clearance=p.base+elevation*d-ground(p.e+east*d,p.n-south*d)
       exposure=min(exposure,fade(clearance/(.15*d)))
+      if(exposure<=0)break
     }
-    const heat=sun*exposure*(air?.beam?.(e,n,base)??1)*(.6+.4*noise(i-41,j+2))
-    // A stable inversion traps convection below its lid. Sources on a
-    // mountain above the inversion still release into the upper air.
-    const {stability=.5,inversion=Infinity}=air?.profile??{}
-    const lid=base<inversion?inversion-base:Infinity
-    const depth=min(lid,(650+850*heat)*(1.4-.8*stability))
-    p={profile:air?.profile,second:air?.second,e,n,base,heat,depth,period:360+300*noise(j,i+17),
-      phase:noise(i+8,j+9)}
+    if(exposure>0)heat=sun*exposure*(air?.beam?.(p.e,p.n,p.base)??1)*p.scale
   }
-  patches.set(key,p)
-  return p
+  // A stable inversion traps convection below its lid. Sources on a
+  // mountain above the inversion still release into the upper air.
+  const {stability=.5,inversion=Infinity}=air?.profile??{}
+  const lid=p.base<inversion?inversion-p.base:Infinity
+  p.heat=heat
+  p.depth=min(lid,(650+850*heat)*(1.4-.8*stability))
+  p.second=air?.second
+  p.profile=air?.profile
 }
 
 function background(e,n,height,t,smooth=false,mission=1,air){
@@ -108,10 +118,12 @@ export function thermalAt(e,n,height,t,mission,air){
   if((height<=0&&height<=terrainHeight(e,n))||air?.heat===0)return {east:0,north:0,up:0}
   const x=floor(e/600),y=floor(n/600)
   for(let i=x-1;i<=x+1;i++)for(let j=y-1;j<=y+1;j++){
-    const p=source(i,j,air)
-    if(!p||!p.heat)continue
+    const p=site(i,j)
+    if(!p)continue
     const z=height-p.base
-    if(z<=0||z>=p.depth)continue
+    if(z<=0)continue
+    if(p.second!==air?.second||p.profile!==air?.profile)updateSource(p,air)
+    if(!p.heat||z>=p.depth)continue
     const age=z/(2+2*p.heat)
     // Use one steering wind for the whole cross-section, sampled halfway
     // through the ascent so a local gust cannot split the plume.

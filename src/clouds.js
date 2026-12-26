@@ -5,6 +5,7 @@ import {weatherSampling} from './weatherSampling.js'
 import {cloudUniforms,cloudSpan,cloudCells} from './cloudShade.js'
 import * as T from 'three'
 import {landmarks,terrainHeight,region} from './terrain.js'
+import {nextSeed} from './math.js'
 
 // Lamp glow is strongest above the settlement, falling off with distance
 // from its ground elevation. Store irradiance and local height at 100 m.
@@ -39,7 +40,7 @@ function cloudNoise(){
   const data=new Uint8Array(64**3)
   let seed=345
   for(let i=0;i<data.length;i++){
-    seed=(Math.imul(seed,1664525)+1013904223)>>>0
+    seed=nextSeed(seed)
     data[i]=seed>>>24
   }
   const tex=new T.Data3DTexture(data,64,64,64)

@@ -56,13 +56,8 @@ def layer(name, zone):
     return [(i, p, g) for i, p, g in fs if g.intersects(zone)]
 
 
-@functools.lru_cache(1)
 def builder():
-    import importlib.util
-    spec = importlib.util.spec_from_file_location('districts', m.ROOT/'scripts/build-milan-districts.py')
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    return m.load_script('build-milan-districts')
 
 
 def openness(im):

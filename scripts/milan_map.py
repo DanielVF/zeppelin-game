@@ -1,5 +1,6 @@
 """Shared by the Milan tools: feature files, areas and the registered map sheets."""
 import functools
+import importlib.util
 import json
 from pathlib import Path
 
@@ -67,3 +68,17 @@ def area(text):
 def pick(name, zone):
     """Features of a layer that belong to a zone, by a point inside each."""
     return [(i, p, g) for i, p, g in read(name) if zone.contains(g.representative_point())]
+
+
+def polygons(g, min_area=0):
+    """All Polygon parts of a geometry or collection."""
+    return [p for p in getattr(g, 'geoms', [g]) if p.geom_type == 'Polygon' and p.area > min_area]
+
+
+@functools.lru_cache(None)
+def load_script(name):
+    """Load a sibling hyphenated script from scripts/<name>.py."""
+    spec = importlib.util.spec_from_file_location(name.replace('-', '_'), ROOT/f'scripts/{name}.py')
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod

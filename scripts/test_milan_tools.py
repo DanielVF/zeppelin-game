@@ -1,6 +1,4 @@
 """python3 scripts/test_milan_tools.py. Cutter and checker rules on small made-up plans."""
-import importlib.util
-
 import shapely
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
@@ -8,14 +6,7 @@ from shapely.ops import unary_union
 import milan_map as m
 
 
-def tool(name):
-    spec = importlib.util.spec_from_file_location(name.replace('-', '_'), m.ROOT/f'scripts/{name}.py')
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
-streets, lint = tool('milan-streets'), tool('milan-lint')
+streets, lint = m.load_script('milan-streets'), m.load_script('milan-lint')
 block, zone = [('B', {}, box(0, 0, 100, 60))], box(-50, -50, 150, 150)
 road = lambda i, *p, width=8, **k: (i, dict(width=width, **k), LineString(p))
 cut = lambda *roads, water=Polygon(): streets.cut(block, roads, zone, water)
@@ -52,7 +43,7 @@ assert slot(f('b', box(0, 11, 20, 20), 'landmark')) == [('a', True)]
 assert not slot(f('b', box(0, 10, 20, 20))) and not slot(f('b', box(0, 13, 20, 20))) and not slot(f('b', box(21, 11, 40, 20)))
 
 # Roofs: one plane per wall, true ridges, and no block deeper than its houses.
-trials = tool('build-milan-trials')
+trials = m.load_script('build-milan-trials')
 
 
 def height(faces, x, n):
@@ -93,7 +84,7 @@ for name, plan in dict(deep=box(0, 0, 90, 70), thin=box(0, 0, 60, 11), small=box
 again = trials.houses(box(0, 0, 90, 70), 14, trials.seeded('deep'))
 assert again[1].equals(trials.houses(box(0, 0, 90, 70), 14, trials.seeded('deep'))[1])
 # milan-tweak.py works on the real city here, but never writes to it.
-tweak = tool('milan-tweak')
+tweak = m.load_script('milan-tweak')
 canal = box(-6, -100, 6, 100)
 deck = tweak.span(canal, (1, 0), (11, 0), 8)
 assert deck.equals(LineString([(-7.2, 0), (7.2, 0)])), 'ends are on dry land'
@@ -117,7 +108,7 @@ print('ok')
 
 # The warp in milan-colour.py gives a plain shift back, also between its points.
 import numpy as np
-colour = tool('milan-colour')
+colour = m.load_script('milan-colour')
 spots = np.array([(x, y) for x in range(5) for y in range(4)], float)/10
 bend = colour.spline(spots, np.stack([12+30*spots[:, 0], -8+0*spots[:, 0]], 1), .004)
 assert np.abs(bend(np.array([[.15, .25]]))-[16.5, -8]).max() < .01, 'warp bends a straight shift'

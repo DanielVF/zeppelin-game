@@ -1,15 +1,7 @@
-import {chromium} from 'playwright'
-import {spawn} from 'node:child_process'
 import assert from 'node:assert/strict'
+import {withApp} from './harness.mjs'
 
-const server=spawn(process.execPath,['server.mjs'],{env:{...process.env,PORT:'0'}})
-let browser
-try{
- const url=await new Promise(resolve=>server.stdout.on('data',line=>{
-   const match=/http:\/\/localhost:\d+/.exec(line)
-   if(match)resolve(match[0])
- }))
- browser=await chromium.launch({executablePath:process.env.CHROMIUM,args:['--disable-gpu']})
+await withApp(async({browser,url})=>{
  const page=await browser.newPage()
  page.setDefaultTimeout(30000)
  page.on('pageerror',e=>console.error(e))
@@ -90,7 +82,4 @@ try{
  assert.ok(await page.isChecked('#elevatorStick .invert'))
  assert.equal(await page.inputValue('#rudderAxis'),JSON.stringify(['webcam','Red']))
  console.log('Webcam controls passed')
-}finally{
- await browser?.close()
- server.kill()
-}
+},{python:false,args:['--disable-gpu']})

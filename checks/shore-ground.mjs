@@ -1,13 +1,8 @@
 import assert from 'node:assert/strict'
-import {chromium} from 'playwright'
-import {createServer} from 'vite'
+import {withVite} from './harness.mjs'
 
-const server=await createServer({server:{host:'127.0.0.1',port:0,hmr:false}})
-await server.listen()
-const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']})
-try{
- const page=await browser.newPage()
- await page.goto(server.resolvedUrls.local[0]+'src/landscape.js')
+await withVite(async({page,url})=>{
+ await page.goto(url+'src/landscape.js')
  const black=await page.evaluate(async()=>{
    const T=await import('/node_modules/three/build/three.module.js')
    const {hillsideMaterial}=await import('/src/landscape.js')
@@ -39,4 +34,4 @@ try{
    return dark
  })
  assert.equal(black,0,'Sunlit ground should have no black pixels at walking height')
-}finally{await browser.close();await server.close()}
+})

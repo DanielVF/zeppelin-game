@@ -2,6 +2,7 @@ import * as T from 'three'
 import {atmosphere} from './optics.js'
 import {windAir} from './weather.js'
 import {windAt} from './wind.js'
+import {clamp,smooth} from './math.js'
 
 const {abs,cos,exp,floor,hypot,max,min,round,sin}=Math
 const step=.5, windTicks=6, plumeRange=2350, maxSources=28
@@ -14,11 +15,6 @@ const styles={
   works:{span:72,interval:step,rise:8,radius:3.6,spread:.78,density:.98,tone:.06,band:[-2,-1,2300,3300]},
   complex:{span:104,interval:2,rise:8,radius:11,spread:.92,density:.98,tone:.06,band:[2300,3300,9500,12500]},
   steamer:{span:35,interval:step,rise:4.4,radius:1.5,spread:.67,density:.44,tone:.41}
-}
-const clamp=x=>min(1,max(0,x))
-function smooth(x){
-  x=clamp(x)
-  return x*x*(3-2*x)
 }
 
 // Share of a banded plume visible at an apparent distance in metres.

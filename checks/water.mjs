@@ -1,16 +1,10 @@
-import {chromium} from 'playwright'
-import {createServer} from 'vite'
 import assert from 'node:assert/strict'
+import {withVite} from './harness.mjs'
 
 // Measure motion on the rendered lake without camera movement or changing light.
-const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']})
-const server=await createServer({server:{port:0}})
-try{
-  await server.listen()
-  const page=await browser.newPage()
-  page.on('console',m=>{if(m.type()==='error')console.error(m.text())})
+await withVite(async({page,url})=>{
   await page.route('**/water-test',route=>route.fulfill({contentType:'text/html',body:'<body></body>'}))
-  await page.goto(server.resolvedUrls.local[0]+'water-test')
+  await page.goto(url+'water-test')
   const results=await page.evaluate(async()=>{
     const T=await import('/node_modules/three/build/three.module.js')
     const {lakeMaterial}=await import('/src/landscape.js')
@@ -120,7 +114,4 @@ try{
   }
   assert.ok(results.residual>.1)
   assert.ok(results.visibility[0]<-2&&results.visibility[1]>2)
-}finally{
-  await server.close()
-  await browser.close()
-}
+},{logErrors:true})

@@ -4,10 +4,9 @@ import {windVeil} from './breeze.js'
 import {terrainHeight,noise} from './terrain.js'
 import {windAt} from './wind.js'
 import {windAir} from './weather.js'
+import {clamp,smooth} from './math.js'
 
 const {min,max,round,hypot,floor}=Math
-const clamp=x=>max(0,min(1,x))
-const smooth=x=>{const u=clamp(x);return u*u*(3-2*u)}
 const mix=(a,b,f)=>a+(b-a)*f
 const cell=150,size=160,span=cell*size
 const step=cell*8

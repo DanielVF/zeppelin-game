@@ -1,6 +1,6 @@
 // The simulation uses town-local metres and flight time. A route's point(s,lane)
 // maps a position along it and a fractional lane (0 = front) onto the pavement.
-const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v))
+import {clamp,rng} from '../math.js'
 const mix=(a,b,t)=>a+(b-a)*t
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
 const pick=(list,r)=>list[Math.floor(r()*list.length)]
@@ -128,7 +128,7 @@ function stroll(p,dt,random){
 }
 
 export function makeCrowd(config,seed){
-  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+  const random=rng(seed)
   const people=Array.from({length:config.total},(_,i)=>resident(i,config.paths[i%config.paths.length],config,random))
   const groups=new Map()
   for(const p of people){

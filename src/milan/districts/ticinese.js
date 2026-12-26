@@ -1,39 +1,19 @@
 // Bespoke models for this district, authored like landmarks.js. A tile places
 // them as {m:'ticinese/name',e,n,a,...props}. The third argument has add(draw), shown only up close.
 // Churches: origin at the middle of the west front, x runs to the apse, z to its right.
+import {gable,lean,prism,ring} from './shapes.js'
 const {sin,cos,PI}=Math
 const brick='#a9684c',stone='#d3bd9b',pale='#e3d3b6',plaster='#cfae84',tile='#87513f',dark='#2b2826',lead='#83877f',granite='#c3bbad'
 
-const gable=({b},c,x0,x1,half,y,rise,wall,z=0)=>{
-  for(const s of [-1,1])b.face(c,[x0,y,z+s*(half+.4)],[x1,y,z+s*(half+.4)],[x1,y+rise,z],[x0,y+rise,z])
-  for(const x of [x0+.05,x1-.05])b.face(wall,[x,y,z-half],[x,y,z+half],[x,y+rise,z])
-}
 // Ridge across the nave, for transepts and chapels.
 const cross=({b},c,x,half,z0,z1,y,rise,wall)=>{
   for(const s of [-1,1])b.face(c,[x+s*(half+.3),y,z0],[x+s*(half+.3),y,z1],[x,y+rise,z1],[x,y+rise,z0])
   for(const z of [z0,z1])b.face(wall,[x-half,y,z],[x+half,y,z],[x,y+rise,z])
 }
-const lean=({b},c,x0,x1,z0,y0,z1,y1)=>b.face(c,[x0,y0,z0],[x1,y0,z0],[x1,y1,z1],[x0,y1,z1])
-const prism=({b},c,x,y,z,r,h,n,top=r,a=PI/n,cap)=>{
-  const at=(i,q,v)=>[x+q*cos(a+i*2*PI/n),v,z+q*sin(a+i*2*PI/n)]
-  for(let i=0;i<n;i++){
-    b.face(c,at(i,r,y),at(i+1,r,y),at(i+1,top,y+h),at(i,top,y+h))
-    if(cap)b.face(cap,[x,y+h,z],at(i,top,y+h),at(i+1,top,y+h))
-  }
-}
-// Openings around a polygon, a little proud of each face.
-const ring=(k,x,y,z,r,n,w,h,a=PI/n)=>{
-  const d=r*cos(PI/n)+.08
-  for(let i=0;i<n;i++){
-    const t=a+(i+.5)*2*PI/n
-    const at=(s,v)=>[x+d*cos(t)-s*sin(t),v,z+d*sin(t)+s*cos(t)]
-    k.b.face(dark,at(-w/2,y),at(w/2,y),at(w/2,y+h),at(0,y+h+w*.45),at(-w/2,y+h))
-  }
-}
 const apse=(k,x,z,r,h,wall)=>{
   prism(k,wall,x,-1,z,r,h+1,16,r,0)
   prism(k,stone,x,h-.7,z,r+.3,.7,16,r+.3,0,stone)
-  ring(k,x,h*.45,z,r,16,1,h*.25,0)
+  ring(k,x,h*.45,z,r,16,1,h*.25,1,0)
   prism(k,tile,x,h,z,r+.5,r*.42,16,.2,0)
 }
 // Square bell tower with string courses, paired openings and a spire.
@@ -172,7 +152,7 @@ function miracoli(k,props,near){
   ring(k,59.5,35.5,0,1.8,8,.6,2)
   prism(k,lead,59.5,38.4,0,2.2,2,8,.1,PI/8)
   prism(k,brick,68,-1,0,13.5,11,20,13.5,0)
-  ring(k,68,3.6,0,13.5,20,1.5,3.6,0)
+  ring(k,68,3.6,0,13.5,20,1.5,3.6,1,0)
   prism(k,stone,68,9.4,0,13.9,.6,20,13.9,0,stone)
   prism(k,tile,68,10,0,13.9,3.4,20,7.4,0)
   prism(k,brick,68,10,0,7.4,8,16,7.4,0)

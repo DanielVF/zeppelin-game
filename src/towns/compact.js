@@ -1,6 +1,7 @@
 import settlements from '../settlements.js'
 import {elevation} from '../elevation.js'
 import {riverAt} from '../rivers.js'
+import {rng} from '../math.js'
 
 // Two object towns. The church and one other building are modelled from
 // photographs. Shared courts and houses are packed around them, nearest first.
@@ -28,8 +29,7 @@ export function compact(name,{angle=Math.PI/2,seed,church,other,shift=[0,0],side
     }
     return true
   }
-  let k=seed
-  const random=()=>((k=Math.imul(k,1664525)+1013904223>>>0)/4294967296)
+  const random=rng(seed)
 
   const nave=boxOf(church),annex=boxOf(other),front=nave[2]
   const pitch=15,start=side>0?nave[1]+7:nave[0]-7-5*pitch

@@ -1,13 +1,7 @@
-import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
-const server=spawn(process.env.PYTHON || process.execPath, [process.env.PYTHON ? 'server.py' : 'server.mjs'],{env:{...process.env,PORT:'0'}})
-const url=await new Promise(resolve=>server.stdout.on('data',line=>{
- const match=/http:\/\/localhost:\d+/.exec(line)
- if(match)resolve(match[0])
-}))
-const b=await chromium.launch({executablePath:process.env.CHROMIUM,args:['--disable-gpu','--disable-dev-shm-usage']})
-try{
+import {withApp} from './harness.mjs'
+
+await withApp(async({browser:b,url})=>{
  const p=await b.newPage({viewport:{width:1200,height:760}})
  // Exercise controls without loading the terrain renderer.
  await p.addInitScript(()=>{
@@ -59,7 +53,4 @@ try{
  await p.click('#captainMode')
  await mode(true)
  console.log('Wheel drag, station switch, direct releases and captain control passed.')
-}finally{
- await b.close()
- server.kill()
-}
+})

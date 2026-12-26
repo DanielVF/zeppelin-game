@@ -6,8 +6,8 @@ import {scenario,weatherAt,transmission,windAir} from './weather.js'
 import {flightState,advance} from './flight.js'
 import {windAt} from './wind.js'
 import {terrainHeight,sights,havens,destination,departure,region} from './terrain.js'
+import {clamp} from './math.js'
 const rad=Math.PI/180
-const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
 const wrap=x=>(x%360+360)%360
 // Body axes are forward, starboard and down. Positive pitch raises the
 // nose, positive roll lowers starboard, positive yaw turns clockwise.

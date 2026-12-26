@@ -37,10 +37,7 @@ Image.MAX_IMAGE_PIXELS = None
 
 
 def overlay():
-    spec = importlib.util.spec_from_file_location('overlay', m.ROOT/'scripts/milan-overlay.py')
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    return m.load_script('milan-overlay')
 
 
 def stage(name):
