@@ -1,6 +1,6 @@
 // Bespoke models for this district, authored like landmarks.js. A tile places
 // them as {m:'magenta/name',e,n,a,...props}. The third argument has add(draw): draw(kit) is then shown only up close.
-import {gable,lean,prism,ring} from './shapes.js'
+import {gable,lean,prism,ring} from '../shapes.js'
 const {sin,cos,PI}=Math
 const brick='#a9684c',stone='#d3bd9b',pale='#e3d3b6',plaster='#cfae84',tile='#87513f',dark='#2b2826',lead='#83877f'
 // Round apse with stone bands and a low half cone.

@@ -1,3 +1,4 @@
+import {pointScale,pointGLSL} from './pointLights.js'
 import * as T from 'three'
 import {shipShaded} from './shipShade.js'
 import {Assembly} from './assembly.js'
@@ -56,18 +57,20 @@ function halos(positions){
   const geometry=new T.BufferGeometry()
   geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3))
   return new T.Points(geometry,new T.ShaderMaterial({
-    uniforms:{power:{value:0}},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    uniforms:{pointScale,power:{value:0}},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
     vertexShader:`
       #include <common>
       #include <logdepthbuf_pars_vertex>
+      ${pointGLSL}
       varying float fade;
       void main(){
         vec4 p=modelViewMatrix*vec4(position,1.);
         gl_Position=projectionMatrix*p;
         #include <logdepthbuf_vertex>
         float apparent=-p.z/max(1.,projectionMatrix[1][1]*.55);
-        gl_PointSize=clamp(2200./max(1.,apparent),3.,64.);
-        fade=1.-smoothstep(900.,4000.,apparent);
+        float dimming;
+        gl_PointSize=pointSize(clamp(2200./max(1.,apparent),3.,64.),3.,dimming);
+        fade=dimming*(1.-smoothstep(900.,4000.,apparent));
       }`,
     fragmentShader:`
       #include <logdepthbuf_pars_fragment>

@@ -1,6 +1,7 @@
 import * as T from 'three'
 import stars from './stars.js'
 import {horizontal} from './astronomy.js'
+import {pointScale,pointGLSL} from './pointLights.js'
 
 // One vertex per catalogue entry. Keep the points behind clouds and
 // mountains, but in front of the sky sphere in both the sky and lake pass.
@@ -10,10 +11,11 @@ export function starfield(scene,light){
  geometry.setAttribute('position',coords)
  geometry.setAttribute('photometry',new T.Float32BufferAttribute(stars.flatMap(s=>s.slice(2,4)),2))
  const material=new T.ShaderMaterial({
-   uniforms:light,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+   uniforms:{...light,pointScale},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
    vertexShader:`
      #include <common>
      #include <logdepthbuf_pars_vertex>
+     ${pointGLSL}
      attribute vec2 photometry;
      uniform vec3 moonDir;
      uniform float moonlight,daylight,twilight;
@@ -31,7 +33,9 @@ export function starfield(scene,light){
        // brightest and limits their film bloom.
        float flux=pow(10.,-.2*(photometry.x-3.));
        radiance=color*1.16*flux/(1.+.2*flux)*extinction*visibility*glare*smoothstep(.006,.01,distance(d,moonDir));
-       gl_PointSize=4.2+7.*brilliance;
+       float dimming;
+       gl_PointSize=pointSize(4.2+7.*brilliance,3.5,dimming);
+       radiance*=dimming;
        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
        #include <logdepthbuf_vertex>
      }`,

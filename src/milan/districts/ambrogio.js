@@ -1,6 +1,6 @@
 // Bespoke models for this district, authored like landmarks.js. A tile places
 // them as {m:'ambrogio/name',e,n,a,...props}. The third argument has add(draw): draw(kit) is then shown only up close.
-import {gable,lean,prism,ring} from './shapes.js'
+import {gable,lean,prism,ring} from '../shapes.js'
 const {sin,cos,PI,abs,hypot,atan2}=Math
 const brick='#a96f52',stone='#cdb798',pale='#e3d3b6',plaster='#d5b48a',tile='#87513f',dark='#2b2826',lead='#83877f'
 const campanile=(k,x,z,size,h,c,stages)=>{

@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {readdirSync} from 'node:fs'
 import {Mesh,MeshBasicMaterial,Vector3,InstancedMesh} from 'three'
 import {Mesher,pack,lattice} from '../src/milan/mesher.js'
 import {crowns} from '../src/milan/fabric.js'
@@ -132,4 +133,14 @@ test('a tile with every kind of feature builds, and disposing releases all it ow
   buildTile([-6,-109],500,{models:[{m:'a/none',e,n}]},material,{},{})
   console.error=error
   assert.match(seen[0],/a\/none/)
+})
+
+// The city loads every module in this folder and reads its models. One without
+// them stops all the tiles, so shared helpers belong in src/milan.
+test('every module in the districts folder exports models',async()=>{
+  const folder=new URL('../src/milan/districts/',import.meta.url)
+  for(const file of readdirSync(folder)){
+    const {models}=await import(new URL(file,folder))
+    assert.equal(typeof models,'object',file)
+  }
 })

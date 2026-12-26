@@ -1,7 +1,11 @@
 import {canRoll,clamp,travel} from './plate.js'
 export const helm={x:.59,z:-.31}
-export const engine={x:1.64,z:1.65,distance:1.27}
+export const engine={x:1.64,y:-.14,z:1.65,distance:1.27}
 export const elevator={x:-engine.x,z:engine.z}
+// Seated at the helm, look out over the dials. The frame ends six tenths of
+// the way down the wheel.
+export const helmSeat={back:1.19,pitch:-12}
+export const seatFov=72
 
 // Face the controls after leaving a console, or forward after leaving navigation.
 export const stationExits={
@@ -47,6 +51,14 @@ export function walkBridge(view,keys,seconds,tripod){
    if(inside||clear(bridgeX,view.bridgeZ))view.bridgeX=bridgeX
    if(inside||clear(view.bridgeX,bridgeZ))view.bridgeZ=bridgeZ
  }
+}
+
+// Step up close to something on the wall and look straight at it.
+export function closeUp({at:[x,y,z],turn},distance=.5){
+ const {bridgeX,bridgeZ}=bridgePosition(x+distance*Math.sin(turn),z+distance*Math.cos(turn))
+ const dx=x-bridgeX,dz=z-bridgeZ
+ // The captain looks six degrees below level when `pitch` is zero.
+ return {bridgeX,bridgeZ,zoom:2.6,yaw:Math.atan2(dx,-dz)*180/Math.PI,pitch:Math.atan2(y,Math.hypot(dx,dz))*180/Math.PI+6}
 }
 
 // Look over the photographer's shoulder. Shorten the boom at the bulkheads

@@ -1,7 +1,7 @@
 // Bespoke models for this district, authored like landmarks.js. A tile places
 // them as {m:'ticinese/name',e,n,a,...props}. The third argument has add(draw), shown only up close.
 // Churches: origin at the middle of the west front, x runs to the apse, z to its right.
-import {gable,lean,prism,ring} from './shapes.js'
+import {gable,lean,prism,ring} from '../shapes.js'
 const {sin,cos,PI}=Math
 const brick='#a9684c',stone='#d3bd9b',pale='#e3d3b6',plaster='#cfae84',tile='#87513f',dark='#2b2826',lead='#83877f',granite='#c3bbad'
 

@@ -1,7 +1,7 @@
 // Bespoke models for this district, authored like landmarks.js. A tile places
 // them as {m:'ospedale/name',e,n,a,...props}. x runs forward from the front, z to its right.
 // The third argument has add(draw): draw(kit) is then shown only up close.
-import {gable,lean,prism,ring} from './shapes.js'
+import {gable,lean,prism,ring} from '../shapes.js'
 const {sin,cos,PI,abs,floor,max,sqrt,round}=Math
 const brick='#a96f52',edge='#c98f70',stone='#cdb798',pale='#e8dabf',plaster='#d9bf97',tile='#87513f',dark='#2b2826',lead='#83877f',iron='#2f3a3c',bronze='#30372f'
 

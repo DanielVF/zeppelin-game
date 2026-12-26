@@ -5,8 +5,10 @@ import {engineBound,axisNames} from './flightControls.js'
 import {gamepadControls} from './gamepad.js'
 import {sandboxPanel} from './sandboxPanel.js'
 import {enginePower,enginePresets} from './bridgeStations.js'
-import {walkBridge,stationExits} from './bridgeWalk.js'
+import {walkBridge,stationExits,closeUp} from './bridgeWalk.js'
+import {flightLog,recorders} from './recorders.js'
 import {captainPanel} from './captain.js'
+import {captainMotion} from './captainMotion.js'
 import {presets} from './weather.js'
 import {openWeather} from './weatherPanel.js'
 import {moonAt,observer} from './astronomy.js'
@@ -38,10 +40,18 @@ function stopWalking(){
  $('#walkStick span').style.transform=''
 }
 const entrance={bridgeX:0,bridgeZ:4.02,yaw:0,pitch:-5,zoom:1}
-const view={...entrance,station:1,external:false}
-let returnPose=entrance,pickStation,gesture
+// `lamps` are the two dome lamps, dark until switched on.
+const view={...entrance,station:1,external:false,lamps:[false,false]}
+// `leaning` is where the captain stood before stepping up to a recorder.
+let returnPose=entrance,pickStation,gesture,leaning
+const log=flightLog()
+const stance=()=>{const {bridgeX,bridgeZ,yaw,pitch,zoom}=view;return {bridgeX,bridgeZ,yaw,pitch,zoom}}
+function stepBack(){
+ if(leaning)Object.assign(view,leaning)
+ leaning=view.reading=undefined
+}
 const chart=initChart($('#chart'),send,view)
-let state,prev,stamp,worker,net,mode='solo',code='',status='',lastPanel='',lastRadio='',manual=0
+let state,prev,stamp,worker,net,ink=[],mode='solo',code='',status='',lastPanel='',lastRadio='',manual=0
 const me=()=>state?.crew[mode==='guest'?net.id:'host']
 const owns=()=>me()?.station===view.station
 const owner=k=>Object.values(state.crew).find(p=>p.station===k)
@@ -54,10 +64,11 @@ function send(c){
 const act=(type,value=0)=>send({type,value})
 const mountGamepad=gamepadControls(()=>state,me,send)
 const bridge=captainPanel(view,act)
+const motion=captainMotion(),reduceMotion=matchMedia('(prefers-reduced-motion: reduce)')
 const photo=photographer(view,canvas,()=>setGlass(false))
 function saveFlight(){
  if(!state||mode==='guest')return
- const hash=checkpoint(state,view)
+ const hash=checkpoint(state,{...view,...leaning})
  if(hash!==location.hash)history.replaceState(history.state,'',hash)
 }
 function solo(saved,firstFlight=false){
@@ -67,6 +78,12 @@ function solo(saved,firstFlight=false){
  mode='solo';code='';status=''
  worker=new Worker(new URL('./host.worker.js',import.meta.url),{type:'module'})
  worker.onmessage=e=>{
+  if(e.data.ink){
+    ink=e.data.ink
+    delete e.data.ink
+    chart.ink(ink)
+    if(mode==='host')net.share(ink)
+  }
   const changed=!state||JSON.stringify(state.weather)!==JSON.stringify(e.data.weather)||state.worldStart!==e.data.worldStart||state.mission!==e.data.mission||state.paused!==e.data.paused||state.end!==e.data.end||
     Math.floor(state.time)!==Math.floor(e.data.time)||state.time>e.data.time
   receive(e.data)
@@ -78,6 +95,7 @@ function solo(saved,firstFlight=false){
 function connect(){
  return createNetwork({
    onState:s=>{if(mode==='guest')receive(s)},
+   onInk:marks=>chart.ink(marks),
    onCommand:(id,c)=>{if(c&&typeof c.type==='string'&&!['join','leave'].includes(c.type))host(id,c)},
    onJoin:(id,name)=>host(id,{type:'join',name}),onLeave:id=>host(id,{type:'leave'}),
    onStatus:text=>{status=text;if(mode==='guest')update();if($('#status'))$('#status').textContent=text}
@@ -89,6 +107,7 @@ function stationBound(){
 function receive(s){
  const generation=me()?.gen
  prev=state;state=s;stamp=performance.now()
+ log.add(s)
  if(stationBound()||(view.station===2&&generation!==me()?.gen)){
    releaseAxis()
    if(gesture?.item?.wheel)gesture=null
@@ -104,6 +123,7 @@ function receive(s){
    resetView()
  }
  if(!prev||Math.abs(prev.east-s.east)>100||Math.abs(prev.north-s.north)>100||prev.mission!==s.mission||prev.time>s.time||s.time-prev.time>.5)prev=s
+ motion.sample(prev,s)
  update()
 }
 const meter=frameMeter($('#fps'),$('#timings'))
@@ -131,6 +151,7 @@ function render(t){
       s[key]=prev[key]+a*(state[key]-prev[key])
   }
   s.heading=prev.heading+a*((state.heading-prev.heading+540)%360-180)
+  if(!reduceMotion.matches)s.sway=motion.pose(view,a)
   if(view.station===1&&!view.sky){
    walkBridge(view,walking,seconds,view.rig)
    if(view.binoculars)bridge.sight(s.heading+view.yaw)
@@ -140,7 +161,7 @@ function render(t){
   const visible=!photo.reviewing&&canvas.clientWidth&&(view.station!==5||view.side)
   if(visible&&!draw){
      try {
-       draw=createWorld(canvas,{getOverlay,placeGlasses:bridge.place,
+       draw=createWorld(canvas,{getOverlay,placeGlasses:bridge.place,wallChart:chart.wall,flightLog:log,
          bindPicker:pick=>pickStation=pick,bindSurface:sample=>surface=sample})
      }
      catch(error){
@@ -171,7 +192,7 @@ const pad=(n,w=2)=>String(Math.floor(n)).padStart(w,'0')
 const deg=x=>pad(Math.round(x)%360,3)+'°'
 const escape=t=>String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 function text(sel,v){const el=$(sel);if(el&&el.textContent!==String(v))el.textContent=v}
-function resetView(){photo.escape();stopWalking();chart.leave();bridge.reset();view.sky=false;Object.assign(view,view.station===1?entrance:{bridgeX:0,bridgeZ:0,yaw:0,pitch:0,zoom:1})}
+function resetView(){leaning=view.reading=undefined;photo.escape();stopWalking();chart.leave();bridge.reset();view.sky=false;Object.assign(view,view.station===1?entrance:{bridgeX:0,bridgeZ:0,yaw:0,pitch:0,zoom:1})}
 function setGlass(active){
  stopWalking()
  gesture=null
@@ -183,13 +204,15 @@ function select(k){
  if(view.glass)setGlass(false)
  if(view.station===5&&k===1)returnPose={...returnPose,yaw:stationExits[5].yaw}
  if(view.station===1&&!view.sky){
-   const {bridgeX,bridgeZ,yaw,pitch,zoom}=view
-   returnPose={bridgeX,bridgeZ,yaw,pitch,zoom}
+   stepBack()
+   returnPose=stance()
  }
  releaseAxis()
  gesture=null;canvas.style.cursor='';canvas.title=''
  view.station=k;view.external=k===6;resetView()
  if(k===1)Object.assign(view,returnPose)
+ // Finish a line in progress while still at the chart table.
+ if(k!==5)chart.show(false)
  // The previous claim may still be in flight when Escape is pressed.
  if(state&&(mode!=='guest'||net.connected))act('claim',k)
  lastPanel='';update()
@@ -227,7 +250,14 @@ stick.onlostpointercapture=()=>{
  stick.firstElementChild.style.transform=''
 }
 // Publish only changed poses, at the same cadence as flight snapshots.
-let sharedPose
+let sharedPose,sharedChart
+setInterval(()=>{
+ if(!state||view.station!==5||!owns()||(mode==='guest'&&!net.connected)){sharedChart=undefined;return}
+ const pose=chart.pose(),{flightId}=state,key=JSON.stringify([flightId,pose])
+ if(!pose||key===sharedChart)return
+ sharedChart=key
+ send({type:'chartView',flightId,view:pose})
+},100)
 setInterval(()=>{
  if(!state||mode==='solo'||(mode==='guest'&&!net.connected)){sharedPose=undefined;return}
  const pose=JSON.stringify(view.shore)
@@ -364,7 +394,7 @@ function update(){
    if(el!==document.activeElement)el.value=value
    text('#power'+i,(value<0?'Astern ':value>0?'Ahead ':'')+Math.abs(value)+'%'+(i?' · '+Math.round(s.temp[i-1])+'°C':''))
  })
- if(k===4)for(const {id} of enginePresets)$('#'+id).disabled=!owns()||engineBound(s.bindings,-1)
+ if(k===4&&!controls.hidden)for(const {id} of enginePresets)$('#'+id).disabled=!owns()||engineBound(s.bindings,-1)
  if(k===5)chart(s,owns())
  const assigned=[k===1||k===2?rudder&&'Rudder · '+escape(s.crew[rudder.id].name):null,
    k===1||k===3?elevator&&'Elevator · '+escape(s.crew[elevator.id].name):null].filter(Boolean)
@@ -515,7 +545,7 @@ $('#crew').onclick=()=>{
    net=connect()
    try{
     if(guest){await net.join(room,name);delete view.shore;worker.terminate();worker=null;mode='guest';code=room;act('claim',view.station);dialog.close()}
-    else{code=await net.host();mode='host';$('#crew').click()}
+    else{code=await net.host();mode='host';net.share(ink);$('#crew').click()}
    }catch(e){net.close();text('#status',e.message);if($('#host'))$('#host').disabled=$('#join').disabled=false}
  }
  $('#host').onclick=()=>open(false);$('#join').onclick=()=>open(true)
@@ -578,7 +608,7 @@ canvas.onpointermove=e=>{
    canvas.style.cursor=item?(button?'pointer':item.wheel?'ew-resize':'ns-resize'):seated()?'default':''
    if(!item)canvas.title=''
    else if(view.station===7)canvas.title='Look through the ground glass · Enter'
-   else if(view.station===1)canvas.title=item.station===7?'Click to use the camera':names[item.station]+' · '+item.station
+   else if(view.station===1)canvas.title=item.station===7?'Click to use the camera':item.hint??names[item.station]+' · '+item.station
    else if(item.helm)canvas.title=item.helm==='centre'?'Centre rudder':'Adjust rudder by 5°'
    else if(item.preset)canvas.title=item.preset.label
    else if(item.wheel)canvas.title='Drag left or right to steer'
@@ -615,6 +645,15 @@ canvas.onpointermove=e=>{
  view.yaw-=e.movementX*.25*sensitivity
  view.pitch=Math.max(view.station===1&&!view.sky?-80:-60,Math.min(view.external?48:90,view.pitch+e.movementY*.2*sensitivity))
 }
+// Everything in the cabin does something when clicked.
+function use({station,recorder,lamp}){
+ if(lamp!=null)view.lamps=view.lamps.map((on,i)=>on!==(i===lamp))
+ else if(recorder!=null){
+   if(leaning)return stepBack()
+   leaning=stance()
+   Object.assign(view,closeUp(recorders[recorder]),{reading:recorder})
+ }else select(station)
+}
 canvas.onlostpointercapture=canvas.onpointerup=e=>{
  if(gesture?.id!==e.pointerId)return
  const {item,drag}=gesture
@@ -622,11 +661,11 @@ canvas.onlostpointercapture=canvas.onpointerup=e=>{
  if(!item||drag||e.type!=='pointerup')return
  const end=hit(e)
  if(view.station===7&&end?.station===7)setGlass(true)
- else if(view.station===1&&end?.station===item.station)select(item.station)
+ else if(view.station===1&&end?.hint===item.hint&&end?.station===item.station)use(item)
  else if(view.station===2&&item.helm&&end?.helm===item.helm)helmCommand(item.helm)
  else if(view.station===4&&item.preset&&end?.preset===item.preset)send({type:'power',index:-1,value:item.preset.value})
 }
-canvas.ondblclick=()=>{if(view.station!==7&&view.station!==onshore)resetView()}
+canvas.ondblclick=e=>{if(view.station!==7&&view.station!==onshore&&!hit(e))resetView()}
 canvas.onwheel=e=>{if(view.station!==onshore&&view.station!==7&&view.station!==3&&!seated())view.zoom=Math.max(.65,Math.min(3,view.zoom*Math.exp(-e.deltaY*.001)))}
 onkeydown=e=>{
  if(dialog.open||e.repeat||e.defaultPrevented)return
@@ -637,6 +676,7 @@ onkeydown=e=>{
    }
    if(view.station!==1)leaveStation()
    else if(view.binoculars)bridge.toggle()
+   else stepBack()
    return
  }
  if(e.target.matches('input:not([type=range]),select'))return
@@ -658,6 +698,7 @@ onkeydown=e=>{
    }
    return
  }
+ if(['w','a','s','d','b'].includes(key))stepBack()
  if((view.station===1||view.station===7)&&!view.sky&&['w','a','s','d'].includes(key))walking.add(key)
  if(key==='b'&&view.station===1&&!view.sky)bridge.toggle()
  if(key==='v'&&view.station!==5&&view.station!==7)$('#camera').click()

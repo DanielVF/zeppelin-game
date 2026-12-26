@@ -3,7 +3,10 @@ import {conditions} from './conditions.js'
 import {estates} from './towns/plans.js'
 import {railways} from './railways.js'
 import {lines,banks} from './rivers.js'
+import peaks from './peaks.js'
 import {station,instruments} from './instruments.js'
+import {inkMarkup,pencilPoints,restoreMark} from './chartInk.js'
+import {chartPainter} from './wallChart.js'
 import { destination, dock, mandello, varenna, departure, home, havens, sights, landmarks, lakes, terrainHeight, region } from './terrain.js';
 
 const w = 420;
@@ -82,6 +85,12 @@ function drawContours() {
     paths.push('<path d="' + segments.join('') + '" opacity="' + (level < 400 ? '.44' : '.65') + '"/>');
   }
   return paths.join('');
+}
+
+function drawPeaks() {
+  return peaks.map(([east,north]) =>
+    `<path transform="translate(${coordinate(east,north)})" d="M0 -1.5L1.3 .75H-1.3Z"><title>Peak · ${Math.round(terrainHeight(east,north))} m</title></path>`
+  ).join('');
 }
 
 function drawEstates() {
@@ -165,6 +174,34 @@ function drawSightLines(plot) {
   }).join('');
 }
 
+// Everything the crew has worked out so far, on the table or on the wall.
+function drawFlight(world, state) {
+  const get = (selector) => world.querySelector(selector);
+  const {mission} = state, target = destination(state);
+  get('.diversion').style.display = mission === 2 ? '' : 'none';
+  get('.arrival').style.display = mission === 0 ? 'none' : '';
+  get('.arrival').setAttribute('transform', 'translate(' + coordinate(target.east, target.north) + ')');
+  get('.departure').setAttribute('transform', 'translate(' + coordinate(...(mission === 0 ? [state.spawn.east, state.spawn.north] : departure(mission))) + ')');
+  const lines = get('.chart-bearings'), plot = state.plot ?? [];
+  const bearings = plot.map(({ i, b }) => i + ':' + b).join(',');
+  if (lines.dataset.plot !== bearings) {
+    lines.dataset.plot = bearings;
+    lines.innerHTML = drawSightLines(plot);
+  }
+  for (const [marker, point] of [['.chart-waypoint', state.waypoint], ['.chart-fix', state.fix?.point]]) {
+    get(marker).style.display = point ? '' : 'none';
+    if (point) get(marker).setAttribute('transform', 'translate(' + coordinate(...point) + ')');
+  }
+}
+
+const southern = state => state.mission === 0 && state.spawn.north < -20000 ? state.spawn : undefined;
+// Pan and zoom that fit a flight on the paper.
+function fitted(mission, south) {
+  if (mission === 3) return {x: 150, y: -185, zoom: 1};
+  if (south) return {x: -south.east * scale, y: h / 2 - (11 + (mapNorth - south.north) * scale), zoom: 1};
+  return {x: w * .225, y: 130, zoom: .55};
+}
+
 export function initChart(element, send, view) {
   const lake = drawLake();
   // Sight commands and saved bearings use the original simulation index.
@@ -195,6 +232,7 @@ export function initChart(element, send, view) {
         <path fill-rule="evenodd" d="${lake}" fill="url(#water-lines)"/>
 
         <g fill="none" stroke="#ac9061" stroke-width=".38">${drawContours()}</g>
+        <g class="peaks" fill="#6f4a2a">${drawPeaks()}</g>
         ${drawRailways()}
         <rect transform="translate(${coordinate(region.west,region.north)})"
           width="${(region.east-region.west)*scale}" height="${(region.north-region.south)*scale}"
@@ -223,7 +261,7 @@ export function initChart(element, send, view) {
         <g class="chart-waypoint" style="display:none" fill="#a25135">
           <path d="M0 -6L6 0L0 6L-6 0Z" stroke="#eee2c1" stroke-width="1.3"/>
         </g>
-        <g class="ink" fill="none" stroke="#283247" stroke-linecap="round" stroke-linejoin="round"></g>
+        <g class="ink" fill="none" stroke="#283247" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"></g>
         <circle class="tip" hidden fill="#922e1c" r="2"/>
       </g>
     </svg>
@@ -249,19 +287,15 @@ export function initChart(element, send, view) {
   const map = get('.paper-map');
   const world = get('.chart-world');
   const time = get('.chart-clock');
-  const lines = get('.chart-bearings');
   const reading = get('.chart-reading');
   const landmark = get('select');
   const share = get('[data-chart=share]');
   const sight = get('[data-chart=sight]');
   const clear = get('[data-chart=clear]');
-  const waypoint = get('.chart-waypoint');
-  const fix = get('.chart-fix');
   const diversion = get('.diversion');
   let target=dock;
-  const origin = get('.departure');
   const offset = { x: 0, y: 0 };
-  let zoom=1,mission,southernStart
+  let zoom=1,mission,southernStart,atWork=false
   const towns = get('.towns'), estateLayer = get('.estates');
   layoutSites(towns, estateLayer, zoom);
   document.fonts.ready.then(() => layoutSites(towns, estateLayer, zoom));
@@ -284,7 +318,46 @@ export function initChart(element, send, view) {
     for(const button of element.querySelectorAll('button[data-tool]'))button.setAttribute('aria-pressed',button.dataset.tool===name)
   }
   // Keep completed marks in chart order across both station and sight changes.
-  const marks=new Set()
+  const marks=new Map(),erased=new Set()
+  function addMark(data,shared=false){
+    const node=document.createElementNS(map.namespaceURI,'g')
+    node.innerHTML=inkMarkup(data,scale)
+    node.dataset.id=data.id
+    if(data.kind!=='time'){
+      // A wider invisible stroke keeps thin marks easy to erase at any zoom.
+      const hit=node.firstChild.cloneNode()
+      hit.setAttribute('stroke','transparent')
+      hit.setAttribute('stroke-width','14')
+      hit.setAttribute('vector-effect','non-scaling-stroke')
+      node.append(hit)
+    }
+    marks.set(data.id,{data,node,sent:shared,shared})
+    ink.append(node)
+  }
+  // Marks belong to the ship's chart once the navigator has made them. Those
+  // made by a visitor stay private until they take the station.
+  function shareInk(){
+    if(atWork)for(const mark of marks.values())if(!mark.sent){
+      mark.sent=true
+      send({type:'ink',mark:mark.data})
+    }
+  }
+  function receiveInk(list){
+    const present=new Set()
+    for(const data of list.map(restoreMark)){
+      if(!data)continue
+      present.add(data.id)
+      const mark=marks.get(data.id)
+      if(mark)mark.sent=mark.shared=true
+      else if(!erased.has(data.id))addMark(data,true)
+    }
+    for(const id of erased)if(!present.has(id))erased.delete(id)
+    for(const [id,mark] of marks)if(mark.shared&&!present.has(id)){
+      mark.node.remove()
+      marks.delete(id)
+    }
+    wallInk++
+  }
   function show(visible){
     if(visible===!element.hidden)return
     if(!visible&&drag){
@@ -294,8 +367,9 @@ export function initChart(element, send, view) {
       if(map.hasPointerCapture(id))map.releasePointerCapture(id)
     }
     element.hidden=!visible
+    atWork=false
     if(visible){
-      ink.replaceChildren(...marks)
+      ink.replaceChildren(...[...marks.values()].map(m=>m.node))
       fit()
     }
   }
@@ -312,14 +386,10 @@ export function initChart(element, send, view) {
   }
   new ResizeObserver(fit).observe(map)
   function resize(change,center={x:w/2,y:h/2}){
-    const race=mission===3
-    const next=change===0?(race||southernStart?1:.55):Math.max(.35,Math.min(4,zoom*1.5**change))
-    offset.x=change===0?(race?150:w*(1-next)/2):center.x-(center.x-offset.x)*next/zoom
-    offset.y=change===0?(race?-185:130):center.y-(center.y-offset.y)*next/zoom
-    if(change===0&&southernStart){
-      offset.x=w/2-(w/2+southernStart.east*scale)*next
-      offset.y=h/2-(11+(mapNorth-southernStart.north)*scale)*next
-    }
+    const best=change===0&&fitted(mission,southernStart)
+    const next=best?best.zoom:Math.max(.35,Math.min(4,zoom*1.5**change))
+    offset.x=best?best.x:center.x-(center.x-offset.x)*next/zoom
+    offset.y=best?best.y:center.y-(center.y-offset.y)*next/zoom
     zoom=next
     layoutSites(towns, estateLayer, zoom);
     fit()
@@ -327,7 +397,6 @@ export function initChart(element, send, view) {
   }
   element.querySelectorAll('[data-zoom]').forEach(b=>b.onclick=()=>resize(+b.dataset.zoom))
   map.addEventListener('wheel',e=>{e.preventDefault();if(!drag)resize(-Math.sign(e.deltaY),pointer(e))},{passive:false})
-  let currentPlot;
   let enabled;
   let drag;
 
@@ -361,47 +430,42 @@ export function initChart(element, send, view) {
     return new DOMPoint(event.clientX, event.clientY).matrixTransform(map.getScreenCTM().inverse());
   }
 
+  const newMark=()=>Math.floor(Math.random()*Number.MAX_SAFE_INTEGER)
   // Ink uses chart coordinates so measurements stay attached to the paper.
   function local(p){return [(p.x-offset.x)/zoom,(p.y-offset.y)/zoom]}
   function erase(e){
-    const mark=document.elementFromPoint(e.clientX,e.clientY)?.closest('.ink > g')
-    if(marks.delete(mark))mark.remove()
-  }
-  function plot(point){
-    const [x,y]=local(point)
-    const {a,b,mark,mode}=drag
-    const dx=x-a,dy=y-b
-    if(mode==='Dividers'){
-      const radius=Math.hypot(dx,dy), metres=radius/scale
-      const distance=metres<1000?Math.round(metres)+' m':(metres/1000).toFixed(2)+' km'
-      mark.innerHTML=`<circle cx="${a}" cy="${b}" r="${radius}"/>
-        <circle cx="${a}" cy="${b}" r="${1/zoom}" fill="currentColor"/>
-        ${drag.done?'':`<path d="M${a} ${b}L${x} ${y}" stroke-dasharray="3 2"/>`}
-        <text x="${x+4/zoom}" y="${y-4/zoom}" font-size="${9/zoom}">${distance}</text>`
-    }else if(mode==='Bearing'){
-      // Chart north is up. Keep the lettering upright even on westbound lines.
-      const degrees=(Math.atan2(dx,-dy)*180/Math.PI+360)%360
-      const rotation=degrees-90
-      const length=Math.hypot(dx,dy)*zoom
-      const flip=dx<0?180:0
-      mark.innerHTML=`<path d="M${a} ${b}L${x} ${y}"/>
-        <g transform="translate(${a} ${b}) rotate(${rotation}) scale(${1/zoom})">
-          <circle r="1.7" fill="#283247"/>
-          <path d="M${length} 0l-6 -3v6Z" fill="#283247"/>
-          <text transform="translate(${length/2} 0) rotate(${flip})" y="${length<36?-5:3.3}"
-            text-anchor="middle" font-size="10">${bearing(degrees)}</text>
-        </g>`
-    }else if(mode==='Angle'){
-      const {u,v}=drag
-      const length=dx*u+dy*v
-      const endX=a+length*u,endY=b+length*v
-      mark.firstChild.setAttribute('d',`M${a} ${b}L${endX} ${endY}`)
-      tip.setAttribute('cx',endX)
-      tip.setAttribute('cy',endY)
-    }else{
-      drag.path+='L'+x+' '+y
-      mark.firstChild.setAttribute('d',drag.path)
+    const node=document.elementFromPoint(e.clientX,e.clientY)?.closest('.ink > g')
+    const id=Number(node?.dataset.id),mark=marks.get(id)
+    if(!mark||mark.shared&&!atWork)return
+    if(mark.sent){
+      erased.add(id)
+      send({type:'erase',id})
     }
+    marks.delete(id)
+    node.remove()
+  }
+  const fine=x=>Math.round(x*100)/100
+  function plot(point){
+    let [x,y]=local(point)
+    const {a,b,data,mark}=drag
+    if(data.kind==='pencil'){
+      const {points}=data
+      // Leave out points closer together than the lead is wide.
+      if(Math.hypot(x-points.at(-2),y-points.at(-1))*zoom<.7)return
+      points.push(fine(x),fine(y))
+      if(points.length>2*pencilPoints)data.points=points.filter((_,i)=>i%4<2)
+    }else{
+      if(data.kind==='angle'){
+        const {u,v}=drag,length=(x-a)*u+(y-b)*v
+        x=a+length*u
+        y=b+length*v
+        tip.setAttribute('cx',x)
+        tip.setAttribute('cy',y)
+      }
+      data.x=fine(x)
+      data.y=fine(y)
+    }
+    mark.innerHTML=inkMarkup(data,scale,true)
   }
   map.onpointerdown=e=>{
     if(!e.isPrimary||drag||![0,1].includes(e.button))return
@@ -419,9 +483,9 @@ export function initChart(element, send, view) {
     const angle=desk.angle*Math.PI/180
     drag.u=Math.sin(angle)
     drag.v=-Math.cos(angle)
-    drag.path='M'+a+' '+b
+    const at={a:fine(a),b:fine(b)}
+    drag.data={id:newMark(),...(mode==='Pencil'?{kind:'pencil',points:[at.a,at.b,at.a,at.b]}:{kind:mode.toLowerCase(),...at,...(mode!=='Angle'&&{z:zoom})})}
     drag.mark=document.createElementNS(map.namespaceURI,'g')
-    drag.mark.innerHTML='<path/>'
     ink.append(drag.mark)
     if(mode==='Angle'){
       tip.removeAttribute('hidden')
@@ -455,26 +519,14 @@ export function initChart(element, send, view) {
     finish()
   }
   function commit(point){
-    if(drag.mode==='Timestamp'){
-      const mark=document.createElementNS(map.namespaceURI,'g')
-      mark.setAttribute('transform',`translate(${drag.a} ${drag.b}) scale(${1/zoom})`)
-      mark.innerHTML=`<circle r="1.6" fill="#283247" pointer-events="all"/>
-        <text x="5" y="-6" font-size="10">${drag.stamp}</text>`
-      ink.append(mark)
-      marks.add(mark)
-    }else if(drag.mode==='Bearing'&&Math.hypot(point.x-drag.start.x,point.y-drag.start.y)<2){
-      drag.mark.remove()
-    }else if(drag.mark){
-      drag.done=true
-      if(point!==drag.last||drag.mode==='Dividers')plot(point)
-      // A wider invisible stroke keeps thin marks easy to erase at any zoom.
-      const hit=drag.mark.firstChild.cloneNode()
-      hit.setAttribute('stroke','transparent')
-      hit.setAttribute('stroke-width','14')
-      hit.setAttribute('vector-effect','non-scaling-stroke')
-      drag.mark.append(hit)
-      marks.add(drag.mark)
+    const {mode,data,mark,start}=drag
+    if(mode==='Timestamp')addMark({id:newMark(),kind:'time',a:fine(drag.a),b:fine(drag.b),z:zoom,text:drag.stamp})
+    else if(mark){
+      if(point!==drag.last)plot(point)
+      mark.remove()
+      if(mode!=='Bearing'||Math.hypot(point.x-start.x,point.y-start.y)>=2)addMark(data)
     }
+    shareInk()
   }
   map.onlostpointercapture=e=>{
     if(drag?.id!==e.pointerId)return
@@ -499,7 +551,7 @@ export function initChart(element, send, view) {
   clear.addEventListener('click', () => send({ type: 'clear', value: 0 }));
 
   function update(state, canControl) {
-    const south=state.mission===0&&state.spawn.north< -20000?state.spawn:undefined
+    const south=southern(state)
     const moved=south?.east!==southernStart?.east||south?.north!==southernStart?.north
     if(mission!==state.mission||moved){
       southernStart=south
@@ -510,11 +562,12 @@ export function initChart(element, send, view) {
     }
     const local = conditions(state.worldTime)
     desk.update(state, local.hour)
-    diversion.style.display=state.mission===2?'':'none';
-    get('.arrival').style.display=mission===0?'none':''
     target=destination(state)
-    get('.arrival').setAttribute('transform','translate('+coordinate(target.east,target.north)+')')
-    origin.setAttribute('transform','translate('+coordinate(...(mission===0?[state.spawn.east,state.spawn.north]:departure(mission)))+')');
+    drawFlight(world,state)
+    // The host may have missed marks made while the station changed hands.
+    if(canControl&&!atWork)for(const mark of marks.values())mark.sent=mark.shared
+    atWork=canControl
+    shareInk()
     enabled = canControl && !state.paused && !state.end;
     landmark.disabled = !enabled;
     sight.disabled = !enabled;
@@ -522,15 +575,6 @@ export function initChart(element, send, view) {
     clear.disabled = !enabled || (!state.waypoint && !state.plot?.length);
     time.textContent = local.clock;
     const plot = state.plot ?? [];
-    const nextPlot = plot.map(({ i, b }) => i + ':' + b).join(',');
-    if (nextPlot !== currentPlot) {
-      currentPlot = nextPlot;
-      lines.innerHTML = drawSightLines(plot);
-    }
-    for (const [marker, point] of [[waypoint, state.waypoint], [fix, state.fix?.point]]) {
-      marker.style.display = point ? '' : 'none';
-      if (point) marker.setAttribute('transform', 'translate(' + coordinate(...point) + ')');
-    }
     const last = plot.at(-1);
     const notes = [];
     if(state.waypoint)notes.push('Ground '+Math.round(terrainHeight(...state.waypoint))+' m')
@@ -546,5 +590,35 @@ export function initChart(element, send, view) {
     if(state.sightIssue)notes.unshift(state.sightIssue)
     reading.textContent = notes.join(' · ') || 'Sight two landmarks to plot a fix.';
   };
-  return Object.assign(update,{show,leave:desk.leave,sight:desk.sight})
+  // The navigator's window on the map: pan, zoom and visible width.
+  function pose(){
+    if(!map.clientHeight)return
+    return [fine(offset.x),fine(offset.y),zoom,fine(h*map.clientWidth/map.clientHeight)]
+  }
+  let wallInk=0,wall
+  // A copy of the map for the bridge wall. It follows the navigator, whatever
+  // this player has done to their own view.
+  function openWall(){
+    const copy=world.cloneNode(true),ledger=copy.querySelector('.ink')
+    const paint=chartPainter(map,get('.rose'),{size:[w,h],scale})
+    let lettered,inked
+    return (ctx,state)=>{
+      const south=southern(state),start=state.mission===3||south?fitted(state.mission,south):{x:0,y:0,zoom:1}
+      const seen=state.chartView??[start.x,start.y,start.zoom,w]
+      if(lettered!==seen[2])layoutSites(copy.querySelector('.towns'),copy.querySelector('.estates'),lettered=seen[2])
+      if(inked!==wallInk){
+        inked=wallInk
+        ledger.innerHTML=[...marks.values()].filter(m=>m.shared).map(m=>'<g>'+inkMarkup(m.data,scale)+'</g>').join('')
+      }
+      drawFlight(copy,state)
+      paint(ctx,copy,seen)
+    }
+  }
+  let fonts=0
+  document.fonts.ready.then(()=>fonts++)
+  return Object.assign(update,{show,pose,ink:receiveInk,leave:desk.leave,sight:desk.sight,wall:{
+    // Changes whenever the wall chart needs repainting.
+    key:s=>JSON.stringify([s.chartView,s.mission,s.mission===0&&s.spawn,s.divert,s.haven,s.waypoint,s.plot,s.fix?.point,wallInk,fonts]),
+    paint:(ctx,state)=>(wall??=openWall())(ctx,state)
+  }})
 }

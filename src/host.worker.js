@@ -2,6 +2,7 @@ import {onshore,restoreShore} from './onshore.js'
 import {createFlightControls} from './flightControls.js'
 import {validPreset} from './sandbox.js'
 import {validWeather} from './weather.js'
+import {chartTable} from './chartInk.js'
 import {validTime} from './conditions.js'
 import {missionPlans,start,step,operate,hullWind} from './simulation'
 function newFlight(mission=0,spawn){
@@ -9,7 +10,7 @@ function newFlight(mission=0,spawn){
  flight.speedTarget??=Math.round(flight.speed*3.6)
  return flight
 }
-const controls=createFlightControls()
+const controls=createFlightControls(),table=chartTable()
 let flightId=0,sequence=0,s=newFlight(),crew={},generation=0
 function release(p){
  if(!p)return
@@ -26,6 +27,7 @@ function replaceFlight(flight){
  s=flight
  flightId++
  controls.reset(s)
+ table.turn()
  for(const a of Object.values(crew)){delete a.shore;a.gen=++generation}
 }
 function restart(mission){
@@ -37,7 +39,13 @@ function restart(mission){
    s.worldStart=anchor
  }
 }
-function publish(){syncClock();postMessage({...s,flightId,crew,bindings:controls.bindings,tick:++sequence,generation})}
+let inked
+function publish(){
+ syncClock()
+ const ink=table.marks
+ postMessage({...s,flightId,crew,bindings:controls.bindings,chartView:table.view,tick:++sequence,generation,...(ink!==inked&&{ink})})
+ inked=ink
+}
 onmessage=({data:{id,c}})=>{
  let p=crew[id]
  if(c.type==='join'&&!p&&Object.keys(crew).length<6){
@@ -56,6 +64,10 @@ onmessage=({data:{id,c}})=>{
  }
  else if(c.type==='shore'){
    if(c.flightId===flightId)p.shore=restoreShore(c.value)
+   return
+ }
+ else if(['chartView','ink','erase'].includes(c.type)){
+   if(p.station===5&&(c.type!=='chartView'||c.flightId===flightId))table.command(c)
    return
  }
  else if(c.type==='claim')claim(p,c.value)

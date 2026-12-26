@@ -7,8 +7,8 @@ import {addPeople} from './towns/people.js'
 import {addBarges} from './barges.js'
 import {farmTile,cascina,finish} from './farms.js'
 import {detailRadius} from './nesso.js'
-import {helm,engine,elevator,tripodEye} from './bridgeWalk.js'
-import {bridgeEye,createBridge} from './gondola.js'
+import {helm,helmSeat,engine,elevator,seatFov,tripodEye} from './bridgeWalk.js'
+import {bridgeEye,captainGaze,helmGaze,createBridge} from './gondola.js'
 import {addRailways} from './trains.js'
 import {createSmoke} from './smoke.js'
 import {woodland,forestRenderer,forestDetailLayer} from './forest.js'
@@ -24,6 +24,7 @@ import {riverRaster,texels} from './rivers.js'
 import {landscapeTile} from './shore.js'
 import {instanceHaze,hillsideMaterial,lakeMaterial,settlementMaterial} from './landscape.js'
 import {shipUniforms,castShip} from './shipShade.js'
+import {pointScale} from './pointLights.js'
 import {cloudUniforms} from './cloudShade.js'
 import {createTownShadows} from './townShadows.js'
 import {townAt} from './towns/plans.js'
@@ -557,6 +558,7 @@ export function lake(scene,light,reflectedClouds,background=false){
     scene.scale.y=-1
     const planes=renderer.clippingPlanes
     renderer.clippingPlanes=belowSurface
+    pointScale.value=height/size.y
     for(const [level,{target,material}] of mirrors){
       if(!water.children.some(m=>m.material===material&&frustum.intersectsBox(m.geometry.boundingBox)))continue
       configureSceneTarget(target,fields.length?undefined:Math.min(4,renderer.capabilities.maxSamples))
@@ -574,6 +576,7 @@ export function lake(scene,light,reflectedClouds,background=false){
       }
     }
     scene.position.y=0
+    pointScale.value=1
     shipUniforms.upright.value.set(1,0)
     renderer.clippingPlanes=planes
     renderer.setRenderTarget(null)
@@ -589,7 +592,7 @@ export function flightRenderer(canvas){
   return new T.WebGLRenderer({canvas,antialias:true,alpha:false,logarithmicDepthBuffer:true})
 }
 
-export function createWorld(canvas,{preview=false,getOverlay,placeGlasses,bindPicker,bindSurface,profile,onScenery,smokeWind}={}) {
+export function createWorld(canvas,{preview=false,getOverlay,placeGlasses,wallChart,flightLog,bindPicker,bindSurface,profile,onScenery,smokeWind}={}) {
   let bridge,develop
   const stepOffset=new T.Vector3()
   const renderer=flightRenderer(canvas)
@@ -662,7 +665,8 @@ export function createWorld(canvas,{preview=false,getOverlay,placeGlasses,bindPi
     const weatherKey=JSON.stringify(state.weather)
     const fields=maps(state,weatherKey)
     const overlay=rig?undefined:getOverlay?.(state)
-    const frame=[shore?.east,shore?.north,shore?.height,shore?.yaw,shore?.pitch,state.bob,JSON.stringify(poses),positioning,view.loupe?.x,view.loupe?.y,view.exposing,view.rig&&Object.values(view.rig).join(),overlay,fields,weatherKey,vegetation.version,lakeView.windVersion,air.second,view.station,view.sky,captain,state.target,state.freeHelm,state.rudder,state.rudderAngle,state.elevatorAngle,state.throttle?.join(),view.bridgeX,view.bridgeZ,view.binoculars,port,(port||captain)&&state.elevator,(port||captain)&&state.freePitch,(port||captain)&&state.ballast.join(),(port||captain)&&state.gas.join(),width,height,east,north,alt,heading,pitch,roll,time,speed,state.mission,state.mooring,view.external,view.yaw,view.pitch,view.zoom,view.side]
+    const frame=[shore?.east,shore?.north,shore?.height,shore?.yaw,shore?.pitch,state.bob,JSON.stringify(poses),positioning,view.loupe?.x,view.loupe?.y,view.exposing,(captain||positioning)&&wallChart?.key(state),view.rig&&Object.values(view.rig).join(),overlay,fields,weatherKey,vegetation.version,lakeView.windVersion,air.second,view.station,view.sky,captain,state.target,state.freeHelm,state.rudder,state.rudderAngle,state.elevatorAngle,state.throttle?.join(),view.bridgeX,view.bridgeZ,view.binoculars,view.lamps?.join(),view.reading,port,(port||captain)&&state.elevator,(port||captain)&&state.freePitch,(port||captain)&&state.ballast.join(),(port||captain)&&state.gas.join(),width,height,east,north,alt,heading,pitch,roll,time,speed,state.mission,state.mooring,view.external,view.yaw,view.pitch,view.zoom,view.side]
+    frame.push(!!state.sway,state.flightId)
     if(!preview&&!view.exposing&&previousFrame&&frame.every((v,i)=>v===previousFrame[i]))return
     meter?.begin(renderer)
     milanScenery(viewerEast,viewerNorth)
@@ -682,8 +686,11 @@ export function createWorld(canvas,{preview=false,getOverlay,placeGlasses,bindPi
     scene.fog.density=.000173*light.hazeScale.value
     trains(time,air.darkness,state.mission)
     const yaw=(heading+(view.yaw||0))*rad,tilt=(view.pitch||0)*rad
-    ship.visible=!port&&(view.external||!!view.side||!!shore)
-    camera.near=shore||view.side ? .12 : 1
+    // From inside the control car, look out past its own shell at the hull,
+    // the engines and the struts overhead.
+    const {controlCar}=ship.userData,aboard=!preview&&!view.external&&!view.side&&!shore
+    if(controlCar)controlCar.visible=!aboard
+    camera.near=shore||view.side ? .12 : aboard ? .3 : 1
     if(!view.external||preview||port||view.side||captain||seat)followTime=undefined
     if(preview){
       camera.position.set(east,alt,-north)
@@ -728,18 +735,18 @@ export function createWorld(canvas,{preview=false,getOverlay,placeGlasses,bindPi
       camera.zoom=1
     }else if(captain||seat){
       const {forward,down,length}=frontGondola
-      if(seat===engine)stepOffset.set(engine.x-engine.distance,0,engine.z)
-      else if(seat===helm)stepOffset.set(helm.x,0,helm.z+1.19)
-      else bridgeEye(stepOffset,view)
+      if(seat===engine)stepOffset.set(engine.x-engine.distance,engine.y-.03,engine.z)
+      else if(seat===helm)stepOffset.set(helm.x,0,helm.z+helmSeat.back)
+      else bridgeEye(stepOffset,view,state.sway)
       camera.position.set(0,-down+.78,-forward-length/2+1.35).add(stepOffset).applyQuaternion(ship.quaternion).add(ship.position)
-      camera.rotation.set(max(-PI/2+.001,tilt+pitch*rad-.105),-yaw,-roll*rad,'YXZ')
-      camera.fov=72
+      camera.fov=seatFov
       if(seat){
-        if(seat===engine)camera.rotation.set(0,-PI/2,0,'YXZ')
-        else camera.rotation.set(-23*rad,0,0,'YXZ')
-        camera.quaternion.premultiply(ship.quaternion)
+        if(seat===engine){
+          camera.rotation.set(0,-PI/2,0,'YXZ')
+          camera.quaternion.premultiply(ship.quaternion)
+        }else helmGaze(camera,heading)
         camera.zoom=seat===engine?min(1.25,camera.aspect*.86):min(1.48,camera.aspect*1.26)
-      }
+      }else captainGaze(camera,ship,heading,view,state.sway)
       if(view.binoculars)camera.zoom*=5
     }else if(view.external){
       // Track cruise motion immediately, but let drift, heave and yaw move
@@ -804,7 +811,9 @@ export function createWorld(canvas,{preview=false,getOverlay,placeGlasses,bindPi
     meter?.stage("Lake reflections",true)
     // The half-resolution mirror retains the skyline and shaded canopy.
     camera.layers.disable(forestDetailLayer)
+    if(controlCar)controlCar.visible=true
     reflect(renderer,camera,state,air,fields,weatherKey)
+    if(controlCar)controlCar.visible=!aboard
     camera.layers.enable(forestDetailLayer)
     for(const t of tiles.values())for(const tree of t.trees??[])tree.visible=t.showTrees
     meter?.stage("World",true)
@@ -814,15 +823,15 @@ export function createWorld(canvas,{preview=false,getOverlay,placeGlasses,bindPi
     if((captain||seat||positioning)&&!view.binoculars){
       meter?.stage("Bridge",true)
       if(!bridge){
-        bridge=createBridge()
+        bridge=createBridge(wallChart,flightLog)
         bindPicker?.(bridge.pick)
       }
-      bridge.render(renderer,camera,ship,ambient,captain?placeGlasses:null,stepOffset,state,view.rig)
+      if(bridge.render(renderer,camera,{ship,sky:light,air,lamps:view.lamps,reading:view.reading},captain?placeGlasses:null,stepOffset,state,view.rig,positioning))previousFrame=undefined
     }
     if(port){
       meter?.stage("Altitude station",true)
       altitude??=createAltitude()
-      altitude(renderer,state,w,h,camera,sun,ambient)
+      if(altitude(renderer,state,w,h,{ship,sky:light,air,lamps:view.lamps}))previousFrame=undefined
     }
     meter?.end(renderer)
     profile?.(renderer.info,camera)

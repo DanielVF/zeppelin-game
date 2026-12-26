@@ -37,7 +37,7 @@ function readMessage(data) {
   }
 }
 
-export function createNetwork({ onJoin, onLeave, onCommand, onState, onStatus } = {}) {
+export function createNetwork({ onJoin, onLeave, onCommand, onState, onInk, onStatus } = {}) {
   const peers = new Map();
   let mode;
   let socket;
@@ -52,6 +52,12 @@ export function createNetwork({ onJoin, onLeave, onCommand, onState, onStatus } 
   let reconnectUntil = 0;
   let hasJoined = false;
   let terminalReason;
+  let ink;
+
+  // Chart marks change rarely and must all arrive, unlike flight snapshots.
+  function sendInk(peer) {
+    if (ink && peer.ready && peer.ink !== ink && sendChannel(peer.control, { type: 'ink', marks: ink })) peer.ink = ink;
+  }
 
   function status(message) {
     onStatus?.(message);
@@ -82,6 +88,7 @@ export function createNetwork({ onJoin, onLeave, onCommand, onState, onStatus } 
     clearTimeout(peer.timeout);
     if (mode === 'host') {
       onJoin?.(peer.id, peer.name);
+      sendInk(peer);
     } else {
       hasJoined = true;
       reconnectUntil = 0;
@@ -132,6 +139,7 @@ export function createNetwork({ onJoin, onLeave, onCommand, onState, onStatus } 
         }
         onCommand?.(peer.id, message.command);
       }
+      if (message.type === 'ink' && channel === peer.control && mode === 'guest' && Array.isArray(message.marks)) onInk?.(message.marks);
       if (message.type === 'snapshot' && mode === 'guest') {
         const generation = message.snapshot?.viewGeneration ?? message.snapshot?.generation;
         const tick = message.snapshot?.tick;
@@ -369,6 +377,10 @@ export function createNetwork({ onJoin, onLeave, onCommand, onState, onStatus } 
         return sendChannel(channel, { type: 'command', command, sequence: ++participant.axisSequence });
       }
       return sendChannel(channel, { type: 'command', command });
+    },
+    share(marks) {
+      ink = marks;
+      for (const peer of peers.values()) sendInk(peer);
     },
     broadcast(snapshot, recipientId) {
       const recipients = recipientId === undefined ? peers.values() : [peers.get(recipientId)];

@@ -1,7 +1,7 @@
 // Bespoke models for this district, authored like landmarks.js. A tile places
 // them as {m:'genova/name',e,n,a,...props}. The third argument has add(draw): draw(kit) is then shown only up close.
 import {drawBarge,length,beam} from '../../bargeModel.js'
-import {gable} from './shapes.js'
+import {gable} from '../shapes.js'
 const {sin,cos,PI}=Math
 const brick='#a9684c',stone='#d3bd9b',pale='#e3d3b6',plaster='#d2b078',tile='#87513f',dark='#2b2826'
 const wood='#7a5b40',plank='#a98a62',iron='#3a4142'

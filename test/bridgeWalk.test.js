@@ -2,7 +2,10 @@ import {Vector3} from 'three'
 import {bridgeEye} from '../src/gondola.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {bridgePosition,walkBridge,stationExits} from '../src/bridgeWalk.js'
+import {bridgePosition,walkBridge,stationExits,closeUp,helmSeat,seatFov} from '../src/bridgeWalk.js'
+import {recorders} from '../src/recorders.js'
+import {head,sill,wallFront} from '../src/cabinShell.js'
+import {helm} from '../src/bridgeWalk.js'
 import {checkpoint,restore} from '../src/checkpoint.js'
 import {start} from '../src/simulation.js'
 
@@ -65,5 +68,28 @@ test('station exits leave room to step back into the aisle',()=>{
    const view={...pose}
    walkBridge(view,new Set('s'),.4)
    assert.ok(Math.abs(Math.hypot(view.bridgeX-pose.bridgeX,view.bridgeZ-pose.bridgeZ)-.64)<1e-8)
+ }
+})
+
+test('the helm looks out of the window, with six tenths of the wheel in the frame',()=>{
+ const rad=Math.PI/180,edge=Math.atan(Math.tan(seatFov*rad/2)/1.48)/rad
+ const slope=(y,z)=>Math.atan2(y,helm.z+helmSeat.back-z)/rad
+ // The wheel hangs .195 m aft of the stand. Its rim is .2315 m from the hub.
+ const across=y=>slope(y,helm.z+.195),rim=[-.735+.2315,-.735-.2315]
+ const cut=rim[0]+.6*(rim[1]-rim[0])
+ assert.ok(Math.abs(across(cut)-(helmSeat.pitch-edge))<.6)
+ const [low,high]=[slope(sill,wallFront),slope(head,wallFront)]
+ const seen=(Math.min(high,helmSeat.pitch+edge)-low)/(high-low)
+ assert.ok(seen>.85,`${seen}`)
+})
+
+test('stepping up to a recorder faces it from inside the bridge',()=>{
+ for(const recorder of recorders){
+   const {bridgeX,bridgeZ,yaw,pitch}=closeUp(recorder),[x,y,z]=recorder.at
+   assert.deepEqual(bridgePosition(bridgeX,bridgeZ),{bridgeX,bridgeZ})
+   const dx=x-bridgeX,dz=z-bridgeZ,a=yaw*Math.PI/180
+   assert.ok(Math.abs(Math.hypot(dx,dz)-.5)<1e-9)
+   assert.ok(Math.sin(a)*dx-Math.cos(a)*dz>.499)
+   assert.ok(pitch>30&&pitch<50)
  }
 })

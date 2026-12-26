@@ -1,6 +1,8 @@
 import {clamp} from './math.js'
 // Dimensions in bridge coordinates. The tripod feet sweep a 90 cm circle.
-export const parked={bridgeX:-.95,bridgeZ:3.12,yaw:0,pitch:-7}
+export const parked={bridgeX:-1.7,bridgeZ:3.4,yaw:-90,pitch:-7}
+// Where it used to stand. Links saved with it there move to the new place.
+const formerly={bridgeX:-.95,bridgeZ:3.12,yaw:0,pitch:-7}
 // The front element overhangs the tripod. At the travel stop there is
 // 4 cm between the glass and the window, with the feet still inside.
 export const lensReach=.42
@@ -34,6 +36,7 @@ export const exposure=r=>50/times[r.shutter]*(8/stops[r.iris])**2
 export function restoreRig(saved){
  const r={...initialRig}
  if(!saved)return r
+ if(Object.entries(formerly).every(([k,v])=>saved[k]===v))saved={...saved,...parked}
  if(lenses.includes(saved.lens))r.lens=saved.lens
  for(const [k,[a,b]] of Object.entries(limits))if(Number.isInteger(saved[k]))r[k]=clamp(saved[k],a,b)
  if(Number.isFinite(saved.yaw))r.yaw=saved.yaw%360

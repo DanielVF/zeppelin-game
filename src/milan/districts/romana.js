@@ -1,6 +1,6 @@
 // Bespoke models for this district, authored like landmarks.js. A tile places
 // them as {m:'romana/name',e,n,a,...props}. The third argument has add(draw), shown only up close.
-import {gable} from './shapes.js'
+import {gable} from '../shapes.js'
 const {sin,cos,PI}=Math
 const stone='#c9b797',pale='#dccaa8',band='#a8977a',plaster='#d0b184',tile='#87513f',dark='#2b2826',iron='#3b3a38',wood='#6e4634'
 

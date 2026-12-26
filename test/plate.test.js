@@ -2,13 +2,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {walkBridge,tripodEye} from '../src/bridgeWalk.js'
-import {lensFov,lensPosition,initialRig,exposure,focusDistance,blurScale,tiltSlope,orthoWeights,restoreRig} from '../src/plate.js'
+import {lensFov,lensPosition,initialRig,exposure,focusDistance,blurScale,tiltSlope,orthoWeights,restoreRig,canRoll} from '../src/plate.js'
+import {sidePosts} from '../src/cabinShell.js'
 import {checkpoint,restore} from '../src/checkpoint.js'
 import {start} from '../src/simulation.js'
 
 test('tripod stops short of the walls and helm, leaving an aisle to the aft windows',()=>{
- const r={...initialRig,station:7}
- assert.ok(r.bridgeX<-.5&&r.bridgeZ>3)
+ const r={...initialRig,station:7,bridgeX:-.95,bridgeZ:3.12,yaw:0}
  const move=(key,dt)=>walkBridge(r,new Set(key),dt)
  move('w',5)
  assert.ok(r.bridgeZ>=-.89&&r.bridgeZ<-.8)
@@ -18,6 +18,20 @@ test('tripod stops short of the walls and helm, leaving an aisle to the aft wind
  assert.ok(r.bridgeZ>3.9&&r.bridgeZ<=4.01)
  move('d',5)
  assert.ok(r.bridgeX>1.7&&r.bridgeX<=1.8)
+})
+test('the camera waits at the back on the port side, looking out between two posts',()=>{
+ const lens=lensPosition(initialRig)
+ assert.equal(initialRig.yaw,-90)
+ assert.ok(initialRig.bridgeZ>2.95&&canRoll(initialRig.bridgeX,initialRig.bridgeZ))
+ assert.ok(lens.x> -2.26&&lens.x< -2)
+ // The whole of a wide plate clears the uprights.
+ const spread=(2.26+lens.x)*Math.tan(lensFov({lens:120})*Math.PI/360)*18/13
+ for(const post of sidePosts)assert.ok(Math.abs(lens.z-1.65-post)>spread+.05)
+})
+test('links saved with the camera in its former place bring it to the new one',()=>{
+ const before={bridgeX:-.95,bridgeZ:3.12,yaw:0,pitch:-7}
+ assert.deepEqual(restoreRig({...initialRig,...before,iris:4}),{...initialRig,iris:4})
+ assert.equal(restoreRig({...initialRig,...before,yaw:3}).bridgeX,-.95)
 })
 test('the parked tripod blocks the captain on foot',()=>{
  const player={bridgeX:initialRig.bridgeX,bridgeZ:4.02,yaw:0}
@@ -61,7 +75,7 @@ test('flight links restore the rig and never reopen a transient print',()=>{
 
 test('the front element can reach within four centimetres of each window wall',()=>{
  for(const yaw of [-90,0,90]){
-   const rig={...initialRig,station:7,bridgeZ:3.24,pitch:0,yaw}
+   const rig={...initialRig,station:7,bridgeX:-.95,bridgeZ:3.24,pitch:0,yaw}
    walkBridge(rig,new Set('w'),8)
    const lens=lensPosition(rig)
    const gap=yaw?2.26-Math.abs(lens.x):lens.z+1.35

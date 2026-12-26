@@ -1,10 +1,19 @@
 import {cabAltitude} from './cab.js'
 import {clamp} from './math.js'
+import {elevator as bench} from './bridgeWalk.js'
 import * as T from 'three'
+import {cabin,look} from './cabinMaterials.js'
+import {printed} from './cabinShader.js'
+import {gather} from './cabinBatch.js'
+import {lightCabin} from './cabinLight.js'
+import {builder,sheet,vec} from './cabinParts.js'
+import {floorHeight,sideWall} from './cabinShell.js'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 
 const rad=Math.PI/180
-const ivory='#fff1c9', black='#141b19', brass='#c9a065', steel='#8a9588'
+// How each enamel and metal on the panel takes the light.
+const finishes={'#8f9896':{metal:.85,rough:.36},'#a9b1b0':{metal:.85,rough:.4},'#bd9354':{metal:.92,rough:.3},'#141b19':{rough:.32},'#5c3a22':{rough:.3,wear:.45}}
+const ivory='#fff1c9', black='#141b19', brass='#bd9354', steel='#8f9896', edge='#a9b1b0'
 const rateLimit=2
 const rateAngle=v=>clamp(v,-rateLimit,rateLimit)*45*rad/rateLimit
 const valve=i=>78+i*34
@@ -164,33 +173,32 @@ function engraving(c){
 
 // A separate near-field pass keeps small mechanical parts out of the lake
 // reflection and independent of the landscape camera's depth range.
-export function createAltitude(mount){
+export function createAltitude(mount,moves){
  const room=new T.Scene(),eye=new T.PerspectiveCamera(45,1,5,6000)
  const panel=new T.Group()
  room.add(panel)
- const materials=new Map()
+ const materials=new Map(),movers=[]
+ moves??=(part,casts=false)=>(movers.push([part,casts]),part)
  function mesh(parent,geometry,color,x,y,z){
-   if(!materials.has(color)){
-     const props=typeof color==='string'?{color}:{map:color,emissiveMap:color,emissive:0xffe3b2,emissiveIntensity:.31}
-     materials.set(color,new T.MeshPhongMaterial({...props,shininess:32,specular:typeof color==='string'?0x665742:0x161711}))
-   }
+   if(!materials.has(color))materials.set(color,typeof color==='string'?look('panel',color,{rough:.45,wear:.15,...finishes[color]}):
+     printed('panel face',color,[.66,1.12,.7]))
    const m=new T.Mesh(geometry,materials.get(color))
    parent.add(m);m.position.set(x,-y,z)
    return m
  }
- const cube=new T.BoxGeometry(),disc=new T.CylinderGeometry(1,1,1,64).rotateX(Math.PI/2)
+ const cube=new T.BoxGeometry(),[disc,small]=[64,18].map(n=>new T.CylinderGeometry(1,1,1,n).rotateX(Math.PI/2))
  function box(p,x,y,z,w,h,d,color,r=0){
    const m=mesh(p,r?new RoundedBoxGeometry(w,h,d,2,r):cube,color,x,y,z)
    if(!r)m.scale.set(w,h,d)
    return m
  }
  function round(p,x,y,z,r,d,color){
-   const m=mesh(p,disc,color,x,y,z)
+   const m=mesh(p,r<20?small:disc,color,x,y,z)
    m.scale.set(r,r,d)
    return m
  }
  function ring(p,x,y,z,r,t,color,arc=Math.PI*2){
-   return mesh(p,new T.TorusGeometry(r,t,12,96,arc),color,x,y,z)
+   return mesh(p,new T.TorusGeometry(r,t,t<5?6:12,72,arc),color,x,y,z)
  }
  function pivot(x,y,z){
    const g=new T.Group();panel.add(g);g.position.set(x,-y,z);return g
@@ -199,28 +207,34 @@ export function createAltitude(mount){
    round(panel,x,y,z,8,7,steel)
    box(panel,x,y,z+4,12,2,1,black).rotation.z=Math.sin(x+y)*2
  }
- // Port window mullions, sill and console legs behind the instrument case.
- for(const side of [-1,1]){
-   const x=side*1030
-   box(room,x,0,-530,97,5300,130,'#172825',14)
-   box(room,x,0,-456,48,5300,22,'#765239',7)
-   for(const edge of [-1,1])box(room,x+edge*37,0,-461,6,5300,10,brass)
-   for(let y=-900;y<=900;y+=144)round(room,x,y,-442,9,8,brass)
-   box(panel,750+side*630,1020,-100,104,800,128,black,14)
+ // Seen alone, the panel stands in front of the same port wall as on the
+ // bridge. The wall is built in metres, the panel in millimetres.
+ const wall=new T.Group()
+ if(!mount){
+   const frame=builder(),bars=builder()
+   const inside=new T.Matrix4().makeRotationY(-Math.PI/2).setPosition(1.65,.53,1.64)
+   frame.within(inside,()=>bars.within(inside,()=>sideWall(frame,bars,-1)))
+   frame.finish(wall);bars.finish(wall)
+   wall.scale.setScalar(1000)
+   room.add(wall)
  }
- box(room,0,1440,-550,9500,1700,175,'#283631')
- box(room,0,594,-518,9500,72,256,'#744328',16)
- box(room,0,562,-394,9500,12,12,brass)
- box(panel,750,475,-80,1550,1000,140,'#30221a',28)
- box(panel,750,475,-31,1530,980,52,brass,16)
- box(panel,750,475,-18,1516,966,34,'#233029',11)
+ const legs=builder(),stand=new T.Group(),foot=floorHeight+.53
+ for(const x of [-.61,.61]){
+   legs.girder(cabin.aluminium,vec(x,foot,-.135),vec(x,.42,-.135),vec(0,0,1),{width:.084,depth:.06,pitch:.095,cross:true})
+   legs.box(cabin.aluminium,x,foot+.004,-.105,.15,.008,.15)
+ }
+ stand.position.set(750,-475,0);stand.scale.setScalar(1000)
+ panel.add(legs.finish(stand))
+ box(panel,750,475,-70,1540,990,112,'#4a5250',22)
+ box(panel,750,475,-26,1534,984,44,edge,12)
+ box(panel,750,475,-19,1512,962,32,'#2b302e',9)
  mesh(panel,new T.PlaneGeometry(1500,950),texture(1500,950,engraving),750,475,0)
  for(const x of [19,1481])for(let y=24;y<950;y+=82)screw(x,y,4)
  for(const x of [56,474,520,978,1026,1444])for(const y of [401,892])screw(x,y,4)
  const needles=new T.Group()
  room.add(needles)
  function needle(x,y,length){
-   const arm=new T.Group()
+   const arm=moves(new T.Group())
    needles.add(arm)
    arm.position.set(x,-y,0)
    box(arm,0,-length*.34,0,6,length*1.28,4,ivory,2)
@@ -230,52 +244,55 @@ export function createAltitude(mount){
  }
  for(const x of [188,1312]){
    ring(panel,x,225,6,127,13,black)
-   ring(panel,x,225,17,114,4,brass)
+   ring(panel,x,225,17,114,4,edge)
    ring(panel,x,225,12,136,3,steel)
    for(const dx of [-89,89])for(const dy of [-89,89])screw(x+dx,225+dy,20)
  }
  const altitude=needle(188,225,101),speed=needle(1312,225,101),rate=needle(455,225,113)
  box(rate,0,-119,0,2.5,18,2,ivory)
- const bubble=pivot(919,-110,7)
+ const bubble=moves(pivot(919,-110,7))
  box(bubble,0,386,0,56,22,14,'#69804a',7)
  const valves=[]
  for(let i=0;i<12;i++){
    const x=valve(i)
-   round(panel,x,624,6,11,9,brass)
+   round(panel,x,624,6,11,9,edge)
    round(panel,x,624,12,8,7,'#7f2715')
-   valves.push(box(panel,x,716,17,28,37,32,black,6))
+   valves.push(moves(box(panel,x,716,17,28,37,32,black,6)))
  }
  function wheel(x,y,r,thickness){
    const g=pivot(x,y,37)
    for(let i=0;i<4;i++)box(g,0,0,0,r*2,thickness,thickness,steel,3).rotation.z=i*Math.PI/4
    ring(g,0,0,0,r,thickness,steel)
-   round(g,0,0,0,r*.16,36,brass)
+   round(g,0,0,0,r*.16,36,edge)
    round(g,0,0,20,r*.10,18,black)
    return g
  }
  wheel(277,798,46,6)
- const elevator=pivot(628,670,37)
- ring(panel,628,670,37,188,13,steel,Math.PI).rotation.z=-Math.PI/2
+ const elevator=moves(pivot(628,670,37),true)
+ // The drilled rim runs on behind the housing, so its ends stay hidden.
+ const reach=118*rad,rim=new T.Shape().absarc(0,0,203,-reach,reach).absarc(0,0,173,reach,-reach,true)
+ for(let i=-12;i<=12;i++)rim.holes.push(new T.Path().absarc(188*Math.cos(i*9*rad),188*Math.sin(i*9*rad),6,0,Math.PI*2))
+ mesh(elevator,sheet(rim,[],10,40),steel,0,0,-5)
  for(let i=-2;i<=2;i++){
    const spoke=new T.Group()
    elevator.add(spoke);spoke.rotation.z=i*30*rad
    box(spoke,94,0,0,188,14,14,steel,4)
  }
- round(elevator,0,0,0,33,33,brass)
+ round(elevator,0,0,0,33,33,edge)
  round(elevator,0,0,18,24,22,black)
- for(const angle of [-.72,.09])ring(elevator,0,0,0,188,20,'#211911',.63).rotation.z=angle
+ for(const angle of [-.72,.09])ring(elevator,0,0,0,188,20,'#5c3a22',.63).rotation.z=angle
  // A contrasting grip marks the centre spoke as the wheel turns.
  round(elevator,188,0,17,17,21,brass)
  round(elevator,188,0,31,12,8,ivory)
  box(panel,575,669,71,98,404,32,'#657269',6)
  box(panel,618,669,93,22,410,20,steel,4)
  for(let i=0;i<10;i++)round(panel,563,492+i*39,91,15,9,black)
- const pointer=mesh(panel,new T.ConeGeometry(16,36,4).rotateZ(-Math.PI/2),ivory,878,670,10)
+ const pointer=moves(mesh(panel,new T.ConeGeometry(16,36,4).rotateZ(-Math.PI/2),ivory,878,670,10))
  const bars=[]
  for(let i=0;i<3;i++){
-   bars.push(box(panel,tank(i),600,4,41,1,6,'#bbd3ad'))
+   bars.push(moves(box(panel,tank(i),600,4,41,1,6,'#bbd3ad')))
    box(panel,tank(i),748,23,82,28,45,'#20251e',9)
-   box(panel,tank(i),748,46,65,4,3,brass)
+   box(panel,tank(i),748,46,65,4,3,edge)
  }
  function counter(x,y,w,h){
    const map=texture(w,h,()=>{})
@@ -292,15 +309,10 @@ export function createAltitude(mount){
    }
  }
  const total=counter(1234,862,285,38),metres=counter(188,268,78,25),units=counter(188,306,106,22)
- const daylight=new T.DirectionalLight(0xffeed3)
- const ambient=new T.HemisphereLight()
- room.add(daylight,ambient,new T.AmbientLight(0xffd9a1,.52))
  // Warm task lamps stay on independently of the outside light.
  for(const x of [310,1190]){
    box(panel,x,6,48,266,32,106,'#253029',11)
-   box(panel,x,24,72,231,8,44,ivory,3).material=new T.MeshBasicMaterial({color:0xffe1a2})
-   const lamp=new T.PointLight(0xffd699,78000,1220,1.85)
-   lamp.position.set(x,-28,239);if(!mount)panel.add(lamp)
+   box(panel,x,24,72,231,8,44,ivory,3).material=cabin.tube
  }
  function update(s){
    const height=cabAltitude(s)
@@ -329,23 +341,30 @@ export function createAltitude(mount){
    mount.add(panel,needles)
    return update
  }
- return (renderer,s,w,h,camera,sun,sky)=>{
+ const batch=gather(room,{frames:[wall,panel],movers})
+ // From the panel, standing alone, to its place on the bridge.
+ const site=new T.Matrix4().makeRotationY(Math.PI/2).scale(vec(.001,.001,.001)).setPosition(bench.x,-.53,bench.z)
+ const toRoom=new T.Matrix4()
+ return (renderer,s,w,h,outdoors)=>{
    const {scale,y}=panelSize(w,h)
    eye.aspect=w/h;eye.fov=2*Math.atan(h/(4000*scale))/rad;eye.updateProjectionMatrix()
    eye.position.z=2000
-   panel.position.set(-750,475+(h/2-y)/scale,0)
+   const lift=(h/2-y)/scale
+   panel.position.set(-750,475+lift,0)
    // Project the raised needles onto the engraved coordinates from the eye.
    const depth=14,shrink=(eye.position.z-depth)/eye.position.z
    needles.position.copy(panel.position).multiplyScalar(shrink)
    needles.position.z=depth
    needles.scale.setScalar(shrink)
-   daylight.position.copy(sun.position).applyQuaternion(camera.quaternion.clone().invert())
-   daylight.intensity=sun.intensity*.55
-   ambient.copy(sky);ambient.intensity*=.76
+   wall.position.y=lift
    update(s)
+   room.updateMatrixWorld()
+   toRoom.makeTranslation(0,-lift,0).premultiply(site)
+   const unfinished=lightCabin(renderer,{...outdoors,state:s},{scene:room,eye:eye.position,toRoom,moved:batch.follow()})
    renderer.autoClear=false
    renderer.clearDepth()
    renderer.render(room,eye)
    renderer.autoClear=true
+   return unfinished
  }
 }

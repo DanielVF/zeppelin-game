@@ -1,4 +1,6 @@
-import {frontGondola,cabBase} from './cab.js'
+import {pointScale,pointGLSL} from './pointLights.js'
+import {frontGondola,hullProfile} from './cab.js'
+import {addCabins} from './cabinExterior.js'
 import {population} from './towns/population.js'
 import {windSignals} from './windSignals.js'
 import {sailWake} from './sailWake.js'
@@ -75,9 +77,8 @@ function linen(){
 }
 
 function envelope(){
-  const profile=[[-75,.22],[-74.6,2],[-73.2,3.8],[-71,5.4],[-67,7.1],[-62,8.4],[-55,9.6],[-46,10.4],[-35,10.85],[-20,11],[0,11],[14,10.8],[25,10.3],[35,9.55],[44,8.45],[52,7.2],[60,5.6],[67,3.8],[72,2.05],[75,.5]]
   const p=[],uv=[],idx=[]
-  for(const [z,r] of profile){
+  for(const [z,r] of hullProfile){
     for(let i=0;i<=32;i++){
       const a=i*Math.PI/16-Math.PI/2
       const k=p.length/3
@@ -133,25 +134,6 @@ function empennage(b,g){
   return surfaces
 }
 
-function cockpit(b,z,length,y){
-  b.box(ink,0,y,z,4.55,3.55,length)
-  b.box(steel,0,y-cabBase.down,z,4,cabBase.height,length-.6)
-  b.box(brass,0,y-.32,z,4.7,.24,length+.25)
-  b.box(brass,0,y+1.8,z,4.7,.2,length+.3)
-  for(const side of [-1,1]) {
-    for(let k=1;k<length/1.65;k++){
-      const dz=z-length/2+k*1.65
-      b.box('#9dcace',side*2.28,y+.76,dz,.08,1.32,1.34)
-      b.box('#548290',side*2.33,y+.37,dz,.045,.49,1.32)
-    }
-    for(let x=-1.6;x<=1.6;x+=1.06)b.box('#a8d5df',x,y+.7,z+side*length/2,.86,1.5,.12)
-    for(let dz of [-length*.43,0,length*.43]){
-      for(let dx of [0,3]) b.rod(ink,.13,[side*2,y+1.9,z+dz],[side*(4+dx),-6,z+dz])
-    }
-    b.rod(ink,.065,[side*2,y+1,z-length/2],[side*4,-7,z-length/2-10])
-  }
-}
-
 export function createShip(){
   const g=new T.Group(), b=new Assembly()
   g.add(envelope())
@@ -160,8 +142,10 @@ export function createShip(){
   b.rod(ink,.11,[0,0,-78],[0,0,-75])
   b.rod(brass,.52,[0,0,74],[0,0,75.3])
   b.box(steel,0,-10.7,-5,1.25,1.1,77)
-  cockpit(b,-frontGondola.forward,frontGondola.length,-frontGondola.down)
-  cockpit(b,25,12,-13.6)
+  const front=new Assembly()
+  addCabins(b,front)
+  g.userData.controlCar=front.mesh()
+  g.add(g.userData.controlCar)
   for(let side of [1,-1]){
     for(let z=-38;z<30;z+=3) b.rod(steel,.09,[side*.55,-11.15,z],[side*3,-8,z+2])
     b.rod(ink,.08,[side*.51,-11.48,-38],[side*.51,-11.48,31])
@@ -496,12 +480,13 @@ function townLights(scene){
   const geometry=new T.BufferGeometry()
   geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3))
   geometry.setAttribute('threshold',new T.Float32BufferAttribute(threshold,1))
-  const uniforms={magnification:{value:1},darkness:{value:0},occupancy:{value:0}}
+  const uniforms={pointScale,magnification:{value:1},darkness:{value:0},occupancy:{value:0}}
   const material=new T.ShaderMaterial({
     uniforms,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
     vertexShader:`
       #include <common>
       #include <logdepthbuf_pars_vertex>
+      ${pointGLSL}
       attribute float threshold;
       uniform float occupancy,darkness,magnification;
       varying float brightness;
@@ -511,7 +496,9 @@ function townLights(scene){
         #include <logdepthbuf_vertex>
         float lit=threshold<0.?min(1.,occupancy*2.):smoothstep(threshold,threshold+.07,occupancy);
         brightness=darkness*lit*(1.-smoothstep(600.,5400.,-mv.z/magnification));
-        gl_PointSize=clamp(5600.*magnification/max(1.,-mv.z),3.,42.);
+        float dimming;
+        gl_PointSize=pointSize(clamp(5600.*magnification/max(1.,-mv.z),3.,42.),3.,dimming);
+        brightness*=dimming;
       }`,
     fragmentShader:`
       #include <logdepthbuf_pars_fragment>
