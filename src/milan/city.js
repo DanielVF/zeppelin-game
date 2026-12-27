@@ -174,7 +174,8 @@ export function createCity(scene,light,smoke,townShadows){
   // One box around all the tiles, which cover the trial areas too.
   const [i,j]=[0,1].map(k=>files.map(f=>f.at[k]))
   const area={west:Math.min(...i)*cellSize,east:(max(...i)+1)*cellSize,south:Math.min(...j)*cellSize,north:(max(...j)+1)*cellSize}
-  const shadows=townShadows&&createCityShadows(light,townShadows,area,streetHeight((area.west+area.east)/2,(area.south+area.north)/2))
+  const ground=streetHeight((area.west+area.east)/2,(area.south+area.north)/2)
+  const shadows=townShadows&&createCityShadows(light,townShadows,area,ground)
   townShadows?.grow()
   for(const t of trials){
     scene.add(t.group)
@@ -213,18 +214,20 @@ export function createCity(scene,light,smoke,townShadows){
     shade(renderer,camera,all){return shadows?.update(renderer,camera,all,shown)??false},
     update(viewer,detail,overlay){
       material.setOverlay(overlay)
-      const show=(t,d)=>{
-        t.group.visible=shown&&d<15000
-        t.near.visible=d<1700
+      const show=(t,distance)=>{
+        t.group.visible=shown&&distance<15000*detail.zoom
+        // A tile directly below a high flight can be kilometres from the eye.
+        const d=hypot(distance,viewer.y-ground)/detail.zoom
+        t.near.visible=d<1100
         for(const o of t.group.children)if(o.isInstancedMesh){
-          o.visible=o.userData.far===(d>1100)
-          if(o.userData.far)o.geometry=o.userData.shapes[d>3200?2:1]
+          o.visible=o.userData.far===(d>350)
+          if(o.userData.far)o.geometry=o.userData.shapes[d>2300?3:d>900?2:1]
         }
       }
-      for(const t of trials)show(t,max(0,hypot(viewer.x-t.ox,viewer.z+t.on)-t.radius*.55)/detail.zoom)
+      for(const t of trials)show(t,max(0,hypot(viewer.x-t.ox,viewer.z+t.on)-t.radius*.55))
       if(shown)stream.update(viewer.x,-viewer.z,city.perFrame,city.budget)
       for(const {tile,distance} of stream.slots)if(tile){
-        show(tile,distance/detail.zoom)
+        show(tile,distance)
         if(distance>=city.range)tile.group.visible=false
       }
     }

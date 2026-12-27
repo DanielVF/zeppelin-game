@@ -51,10 +51,19 @@ test('works plume reverses with the wind and keeps its slot among nearer trains'
     smoke.addSource({kind:'works',seed:3,east:0,north:0,alt:40})
     smoke.update(0,1,undefined,new Vector3(0,100,-1500))
     const {geometry}=scene.children[0],c=geometry.attributes.center,t=geometry.attributes.shade
-    let sum=0,n=0
-    for(let i=0;i<geometry.instanceCount;i++)if(t.getX(i)<.1){sum+=c.getX(i);n++}
-    assert.ok(n>100)
-    return sum/n
+    // The merged billows should still represent 72 seconds of half-second
+    // emissions and keep the densely sampled core at the chimney.
+    let sum=0,emissions=0,drawn=0,core=0
+    for(let i=0;i<geometry.instanceCount;i++)if(t.getX(i)<.1){
+      const weight=t.getZ(i)
+      sum+=c.getX(i)*weight
+      emissions+=weight
+      drawn++
+      if(weight===1&&Math.abs(c.getX(i))<50)core++
+    }
+    assert.ok(emissions>140&&emissions<150)
+    assert.ok(drawn<72&&core>=16)
+    return sum/emissions
   }
   assert.ok(centre(6)>80)
   assert.ok(centre(-6)<-80)

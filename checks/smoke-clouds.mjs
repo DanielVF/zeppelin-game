@@ -25,7 +25,7 @@ await withVite(async({page,url,errors})=>{
     mesh.geometry.instanceCount=1
     const {center,shape,shade}=mesh.geometry.attributes
     shape.setXYZW(0,20,20,0,0)
-    shade.setXY(0,.01,1)
+    shade.setXYZ(0,.01,1,1)
     function sample(height,blocked=false){
       wall.visible=blocked
       mesh.visible=height>0

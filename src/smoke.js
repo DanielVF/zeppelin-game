@@ -23,6 +23,23 @@ export function plumeShare(kind,apparent){
   return smooth((apparent-a)/(b-a))*(1-smooth((apparent-c)/(d-c)))
 }
 
+// Wide billows overlap dozens of their neighbours in light winds. Transfer
+// the optical depth to every second, fourth, then eighth emission as they
+// expand. Choose survivors by birth tick so they never flicker between frames.
+function worksWeight(puff,age){
+  if(age<=8)return 1
+  const speed=hypot(puff.velocity.east,puff.velocity.north)
+  const width=age*min(1,8/max(1,speed))
+  let weight=1
+  for(let stride=2;stride<=8;stride*=2){
+    const fade=smooth((width-4*stride)/(2*stride))
+    if(!fade)break
+    if(puff.tick%stride)return weight*(1-fade)
+    weight*=1+fade
+  }
+  return weight
+}
+
 function hash(seed){
   let h=Math.imul(seed^(seed>>>16),0x45d9f3b)
   h=Math.imul(h^(h>>>16),0x45d9f3b)
@@ -52,7 +69,7 @@ function smokeGeometry(capacity){
   const base=new T.PlaneGeometry(2,2)
   const geometry=new T.InstancedBufferGeometry().copy(base)
   base.dispose()
-  for(const [name,size] of [['center',3],['shape',4],['shade',2]]){
+  for(const [name,size] of [['center',3],['shape',4],['shade',3]]){
     geometry.setAttribute(name,new T.InstancedBufferAttribute(new Float32Array(capacity*size),size).setUsage(T.DynamicDrawUsage))
   }
   return geometry
@@ -65,12 +82,13 @@ export function smokeMaterial(uniforms,cloudShader=""){
     vertexShader:`
       #include <common>
       #include <logdepthbuf_pars_vertex>
-      varying vec3 plumePoint;
+      ${atmosphere}
+      varying vec3 veil,ink;
       attribute vec3 center;
       attribute vec4 shape;
-      attribute vec2 shade;
+      attribute vec3 shade;
       varying vec2 disk;
-      varying vec2 appearance;
+      varying vec2 density;
       varying float pattern;
       void main(){
         vec4 mvPosition=modelViewMatrix*vec4(center,1.);
@@ -79,17 +97,22 @@ export function smokeMaterial(uniforms,cloudShader=""){
         gl_Position=projectionMatrix*mvPosition;
         #include <logdepthbuf_vertex>
         disk=position.xy;
-        appearance=shade;
+        density=shade.yz;
         pattern=shape.w;
-        plumePoint=(modelMatrix*vec4(center,1.)).xyz;
+        // Haze is affine in colour and identical across a billboard.
+        vec3 p=(modelMatrix*vec4(center,1.)).xyz;
+        float d=distance(cameraPosition,p);
+        vec3 tint=shade.x*vec3(1.,.965,.918)*mix(.055,1.,daylight);
+        veil=haze(vec3(0.),p,d);
+        ink=haze(tint,p,d)-veil;
       }`,
     fragmentShader:`
       #include <logdepthbuf_pars_fragment>
-      ${atmosphere}
+      ${cloudShader?atmosphere:""}
       ${cloudShader}
-      varying vec3 plumePoint;
+      varying vec3 veil,ink;
       varying vec2 disk;
-      varying vec2 appearance;
+      varying vec2 density;
       varying float pattern;
       float hash(vec2 p){
         return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);
@@ -102,15 +125,16 @@ export function smokeMaterial(uniforms,cloudShader=""){
       }
       void main(){
         #include <logdepthbuf_fragment>
+        float r2=dot(disk,disk);
+        if(r2>=1.)discard;
         vec2 cell=disk*3.5+12.*pattern;
         float turbulence=.7*billow(cell)+.3*billow(cell*2.3-3.);
-        float body=1.-smoothstep(.04,1.,dot(disk,disk)+.42*turbulence);
+        float body=1.-smoothstep(.04,1.,r2+.42*turbulence);
         float fadeEdge=1.-smoothstep(.68,1.,length(disk));
-        float tone=appearance.x*(.83+.35*turbulence+.15*disk.y);
-        vec3 color=vec3(tone,tone*.965,tone*.918)*mix(.055,1.,daylight);
-        float opacity=body*fadeEdge*appearance.y;
+        float opacity=body*fadeEdge*density.x;
         if(opacity<=0.)discard;
-        color=haze(color,plumePoint,distance(cameraPosition,plumePoint));
+        if(density.y!=1.)opacity=1.-pow(1.-min(1.,opacity),density.y);
+        vec3 color=veil+ink*(.83+.35*turbulence+.15*disk.y);
         ${cloudShader?'color=cloudedSmoke(color);':''}
         gl_FragColor=vec4(color,opacity);
         #include <tonemapping_fragment>
@@ -314,10 +338,13 @@ export function createSmoke(scene,{sampleWind=windAt,ambient=windAir,light,budge
       const {style,puffs,distance,outlet}=source
       const apparent=distance/(view?.zoom??1)
       const detail=style.band?plumeShare(source.kind,apparent):view?.binoculars?1:1-smooth((apparent-850)/(plumeRange-850))
+      if(!detail)continue
       let previous
       for(const puff of puffs){
         const age=(end-puff.tick)*step+remainder
         if(age>=style.span)continue
+        puff.weight=source.kind==='works'?worksWeight(puff,age):1
+        if(!puff.weight)continue
         const {phase,velocity}=puff
         const expansion=style.spread*age*(.76+.49*phase)
         puff.radius=style.radius+expansion
@@ -353,7 +380,7 @@ export function createSmoke(scene,{sampleWind=windAt,ambient=windAir,light,budge
       const angle=(puff.phase-.5)*2
       center.setXYZ(i,puff.drawX,puff.drawY,puff.drawZ)
       shape.setXYZW(i,puff.radius*(1+.65*trapping),puff.radius*(.82-.28*trapping),angle*(1-trapping),puff.phase)
-      shade.setXY(i,puff.tone,puff.opacity)
+      shade.setXYZ(i,puff.tone,puff.opacity,puff.weight??1)
     })
     for(const attribute of [center,shape,shade]){
       attribute.clearUpdateRanges()

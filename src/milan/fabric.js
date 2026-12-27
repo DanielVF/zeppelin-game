@@ -126,7 +126,7 @@ export function rails(kind,line,{ground,ox,on,y},step=Infinity){
   }
 }
 
-// Two shared crown shapes and one draw per tree class. The near and far
+// Shared crown shapes and one draw per tree class. The near and far
 // meshes share their instances.
 const greens=['#4c6f35','#5b7f3c','#44652f','#6a8a42','#557338','#3f5f34'].map(c=>new T.Color(c))
 const darks=['#2f4a33','#38553a'].map(c=>new T.Color(c))
@@ -217,8 +217,10 @@ export function crowns(){
   }
   const broad=[[-.3,.60,.16,.68,.24],[.36,.62,-.18,.64,.25],[.02,.76,.10,.60,.24]]
   const conifer=[[0,.34,0,.92,.24],[0,.58,0,.66,.24],[0,.80,0,.36,.20]]
+  // Keep the trunk and all three lobes into the middle distance, dropping
+  // the subdivisions once each lobe spans only a handful of pixels.
   // At several kilometres a crown spans only a few pixels. Keep the
   // canopy height and widen the diamond to compensate for its tapered sides.
-  return [[make(broad,1,true),make([[0,.67,0,.96,.33]],0,false),make([[0,.67,0,1.14,.33]],-1,false)],
-    [make(conifer,1,true),make([[0,.55,0,.72,.45]],0,false),make([[0,.55,0,.85,.45]],-1,false)],[fronds()]]
+  return [[make(broad,1,true),make(broad,0,true),make([[0,.67,0,.96,.33]],0,false),make([[0,.67,0,1.14,.33]],-1,false)],
+    [make(conifer,1,true),make(conifer,0,true),make([[0,.55,0,.72,.45]],0,false),make([[0,.55,0,.85,.45]],-1,false)],[fronds()]]
 }

@@ -154,7 +154,7 @@ export function createCityShadows(light,towns,area,ground){
       const {fine,shapes}=caster.userData
       // Railings and lamps are thinner than a texel in all but the first map.
       caster.visible=!fine||!map.level
-      if(shapes)caster.geometry=shapes[map.texel<.3?0:map.texel<1.2?1:2]
+      if(shapes)caster.geometry=shapes[map.texel<.15?0:map.texel<.3?1:map.texel<1.2?2:3]
     }
     atlas.viewport.set(map.x,map.y,mapSize,mapSize)
     atlas.scissor.copy(atlas.viewport)
