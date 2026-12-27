@@ -112,5 +112,5 @@ export const townShadeGLSL=`
 // A sampler without a value reads texture unit 0. If the depth map is there,
 // WebGL refuses to draw, so also give the wind maps a value for scenes
 // without towns, clouds or wind.
-export const emptySamplers=()=>({townDepth:{value:null},townCells:{value:null},cloudSun:{value:null},
+export const emptySamplers=()=>({roofDepth:{value:null},townDepth:{value:null},townCells:{value:null},cloudSun:{value:null},
   leafWind:{value:null},farLeafWind:{value:null}})

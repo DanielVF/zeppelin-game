@@ -82,11 +82,11 @@ export const landmarks=towns.map(([name,east,north,population])=>{
 })
 // Existing sight indices in saved flights must stay stable. The first sixteen
 // estates follow the original towns. Later ones go after them, and the
-// two object towns of the plain after those.
+// two object towns of the plain after those. The castles come last.
 const added=landmarks.findIndex(t=>t.name==='Nesso')
 const plain=landmarks.findIndex(t=>t.name==='Busto Arsizio')
-export const sights=[...landmarks.slice(0,added),...estates.slice(0,16),...landmarks.slice(added,plain),...estates.slice(16),
-  ...landmarks.slice(plain)]
+export const sights=[...landmarks.slice(0,added),...estates.slice(0,16),...landmarks.slice(added,plain),...estates.slice(16,17),
+  ...landmarks.slice(plain),...estates.slice(17)]
 function hash(i,j){
   let v = Math.imul(i,374761393)+Math.imul(j,668265263)
   v=Math.imul(v^(v>>>13),1274126177)

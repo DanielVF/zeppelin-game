@@ -6,9 +6,11 @@ import {windSignals} from './windSignals.js'
 import {sailWake} from './sailWake.js'
 import {Assembly} from './assembly.js'
 import {rng} from './math.js'
-import {plans} from './towns/plans.js'
+import {plans,townAt} from './towns/plans.js'
 import {buildTown} from './towns/build.js'
+import {tileRoof} from './towns/roofs.js'
 import {TownAssembly} from './towns/surfaces.js'
+import {maxLanterns} from './towns/material.js'
 import larioDetails from './towns/lario-details.js'
 import leccoDetails from './towns/lecco-details.js'
 import northDetails from './towns/north-details.js'
@@ -26,6 +28,7 @@ import eastEstates from './towns/estates-east-details.js'
 import bellagioEstates from './towns/estates-bellagio-details.js'
 import westEstates from './towns/estates-west-details.js'
 import monzaEstates from './towns/estates-monza-details.js'
+import castles from './towns/castles-details.js'
 import plainWest from './towns/plain-west-details.js'
 import plainCanal from './towns/plain-canal-details.js'
 import plainNorth from './towns/plain-north-details.js'
@@ -197,24 +200,12 @@ export function createShip(){
   return g
 }
 
-function roof(b,x,y,z,w,h,d,color){
-  const start=b.p.length
-  const p=[x-w/2,y,z-d/2],q=[x+w/2,y,z-d/2],r=[x+w/2,y,z+d/2],s=[x-w/2,y,z+d/2]
-  const u=[x,y+h,z-d*.33],v=[x,y+h,z+d*.33]
-  b.face(color,p,q,u)
-  b.face(color,q,r,v,u)
-  b.face(color,r,s,v)
-  b.face(color,s,p,u,v)
-  b.roof(start)
-  b.box('#874035',x,y-.32,z,w,.68,d)
-}
-
 function campanile(b,x,y,z,side,index){
   const top=y+43+index%3*5
   const tile=index%2?'#45887b':'#b44430'
   const cx=x+18*side
   b.wall(ivory,cx,y+6,z,22,32,45,y)
-  roof(b,cx,y+22,z,25,9,48,'#b44a32')
+  tileRoof(b,cx,y+22,z,24,47,9,'#b44a32',ivory)
   b.wall('#ead39f',cx,y+4,z,38,26,16,y)
   for(let dz of [-14,-8,8,14])b.box(steel,cx-side*11,y+14,z+dz,1,7,2)
   b.wall('#ffe3b4',x,(top+y)/2-4,z,10,top-y+8,10,y)
@@ -279,27 +270,40 @@ function village(site,index,rand,record){
       const x=site.east+row*25+rand()*4
       if(waterLevel(x,-z)!==null||inRiver(x,-z,13))continue
       if(Math.abs(z+plazaN)<37 && Math.abs(x-plazaX)<44)continue
+      if(townAt(x,-z)){
+        // Leave castle grounds clear without moving any other house.
+        for(let k=0;k<7;k++)rand()
+        continue
+      }
       const start=b.p.length
       const base=terrainHeight(x,-z)
       const h=10+Math.floor(rand()*4)*4
       const w=13+rand()*6,d=14+rand()*7
-      b.wall(pick(colors),x,base+h/2-7,z,w,h+14,d,base)
-      roof(b,x,base+h,z,w+1.4,3+rand()*3,d+1.5,pick(tiles))
+      const color=pick(colors),detail=rng(Math.floor(x*731+z*441))
+      b.wall(color,x,base+h/2-7,z,w,h+14,d,base)
+      tileRoof(b,x,base+h,z,w,d,2.7+rand()*2.1,pick(tiles),detail()<.45?color:null)
       if(rand()<.5){
         const east=x+w*.19,north=-z-4
         b.box('#efd0a1',east,base+h+3,-north,1.6,8,2)
         smokeSources.push({east,north,alt:base+h+7})
       }
-      for(let k=3;k<h;k+=5){
-        for(let u of [-.31,0,.31]){
-          const a=x-side*(w/2+.05),y=base+h-k
-          b.lights.push(a-side*.25,y-1.4,z+d*u,0,x+w*u,y-1.4,z+d/2+.3,0)
-          const opening=b.p.length
-          b.face(steel,[a,y,z+d*u-1],[a,y,z+d*u+1],[a,y-2.8,z+d*u+1],[a,y-2.8,z+d*u-1])
-          b.opening(opening)
-          const front=b.p.length
-          b.face(steel,[x+w*u-1,y,z+d/2+.05],[x+w*u+1,y,z+d/2+.05],[x+w*u+1,y-2.8,z+d/2+.05],[x+w*u-1,y-2.8,z+d/2+.05])
-          b.opening(front)
+      const levels=Math.round(h/4.6),pigment=detail()<.5?'#34574d':'#534439'
+      for(const sideWall of [true,false])for(const sign of [-1,1]){
+        for(let k=0;k<levels;k++)for(const u of [-.31,0,.31]){
+          const X=x+(sideWall?sign*(w/2+.1):w*u),Z=z+(sideWall?d*u:sign*(d/2+.1))
+          const entrance=sideWall&&sign===-side&&!u&&!k
+          const y=base+.85+k*h/levels
+          const shut=detail()<.24,r=shut?.96:1.58
+          const point=(a,v)=>[X+(sideWall?0:a),y+v,Z+(sideWall?a:0)]
+          if(entrance){
+            b.box('#623c2b',X,base+1.78,Z,.3,3.56,2.6)
+            b.box(ivory,X,base+3.62,Z,.5,.27,3.2)
+          }else{
+            const opening=b.p.length
+            b.face(pigment,point(-r,0),point(r,0),point(r,2.8),point(-r,2.8))
+            const room=b.opening(opening,false,shut)
+            if(room)b.lights.push(X+(sideWall?sign*.25:0),y+1.4,Z+(sideWall?0:sign*.25),-room)
+          }
         }
       }
       b.houseLights(start,x,base,z)
@@ -451,7 +455,7 @@ function boat(steamer){
 
 const details={Como:comoDetails,...resortDetails,...westDetails,...eastDetails,...tremezzoDetails,...larioDetails,...northDetails,...leccoDetails,
   ...inlandDetails,...southComoDetails,...erbaDetails,...brianzaDetails,
-  ...centralEstates,...eastEstates,...westEstates,...bellagioEstates,...monzaEstates,
+  ...centralEstates,...eastEstates,...westEstates,...bellagioEstates,...monzaEstates,...castles,
   ...plainWest,...plainCanal,...plainNorth,...plainSouth,...plainAdda}
 export function buildSettlements(scene,recorder,material,smoke,signals){
   const rand=rng(101)
@@ -472,7 +476,10 @@ export function buildSettlements(scene,recorder,material,smoke,signals){
 
 // Batch window centres and promenade lamps in world space once. A stable
 // threshold per window lets households go dark independently after dinner.
-function townLights(scene){
+function townLights(scene,light){
+  const globes=[],nearby=[]
+  light.lanterns={value:Array.from({length:maxLanterns},()=>new T.Vector3())}
+  light.lanternCount={value:0}
   const positions=[],threshold=[],point=new T.Vector3()
   scene.updateMatrixWorld()
   scene.traverse(mesh=>{
@@ -482,7 +489,12 @@ function townLights(scene){
       point.fromArray(lights,i).applyMatrix4(mesh.matrixWorld)
       const h=Math.sin(point.x*7+point.y*17+point.z*31)*43758
       positions.push(point.x,point.y,point.z)
-      threshold.push(lights[i+3]?-1:h-Math.floor(h))
+      // Positive marks a lamp. Textured windows supply their own negative
+      // threshold and untextured landmark lights use the world position.
+      const type=lights[i+3]
+      if(type>0)globes.push(point.clone())
+      // The integer part distinguishes an emissive pane from a point alone.
+      threshold.push(type>0?-1:type<0?1-type:h-Math.floor(h))
     }
     delete mesh.userData.lights
   })
@@ -503,7 +515,10 @@ function townLights(scene){
         vec4 mv=modelViewMatrix*vec4(position,1.);
         gl_Position=projectionMatrix*mv;
         #include <logdepthbuf_vertex>
-        float lit=threshold<0.?min(1.,occupancy*2.):smoothstep(threshold,threshold+.07,occupancy);
+        float room=fract(threshold);
+        float lit=threshold<0.?min(1.,occupancy*2.):smoothstep(room,room+.07,occupancy);
+        // Up close, let the emissive glass define the shape of the light.
+        if(threshold>1.)lit*=mix(.14,1.,smoothstep(110.,460.,-mv.z/magnification));
         brightness=darkness*lit*(1.-smoothstep(600.,5400.,-mv.z/magnification));
         float dimming;
         gl_PointSize=pointSize(clamp(5600.*magnification/max(1.,-mv.z),3.,42.),3.,dimming);
@@ -522,12 +537,24 @@ function townLights(scene){
   })
   const lamps=new T.Points(geometry,material)
   scene.add(lamps)
-  return (air,zoom)=>{
-    uniforms.magnification.value=zoom
+  return (air,detail)=>{
+    uniforms.magnification.value=detail?.zoom??1
+    light.lanternCount.value=0
     lamps.visible=!!air?.darkness&&air.occupancy>0
     if(!lamps.visible)return
     uniforms.darkness.value=air.darkness
     uniforms.occupancy.value=air.occupancy
+    if(!detail)return
+    // Local pools use the lamp positions already batched for the distant
+    // glows. Keep the cost bounded even in a view across several towns.
+    const eye=detail.position
+    nearby.length=0
+    for(const p of globes){
+      if(eye.distanceToSquared(p)<900**2&&detail.inFrame(p.x,-p.z,p.y,28))nearby.push(p)
+    }
+    if(nearby.length>maxLanterns)nearby.sort((a,b)=>eye.distanceToSquared(a)-eye.distanceToSquared(b))
+    light.lanternCount.value=Math.min(maxLanterns,nearby.length)
+    for(let i=0;i<light.lanternCount.value;i++)light.lanterns.value[i].copy(nearby[i])
   }
 }
 
@@ -539,10 +566,10 @@ export function addVillages(scene,water,material,smoke,light){
   }
   buildSettlements(scene,null,material,smoke,sites)
   const signals=windSignals(scene,sites,light)
-  const illuminate=townLights(scene)
+  const illuminate=townLights(scene,light)
   const moveFleet=addFleet(scene,water,smoke)
   const update=(time=0,viewer=0,mission=1,air,detail,weatherKey)=>{
-    illuminate(air,detail?.zoom??1)
+    illuminate(air,detail)
     if(detail)signals(time,detail,mission,air,weatherKey)
     moveFleet(time,viewer,mission,air,detail)
   }

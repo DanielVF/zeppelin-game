@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {townSkylight} from './towns/skylight.js'
 import {skylineMap} from './clouds.js'
 import {atlasSize,cellSize,cells,tiers,slotCount,citySlots} from './townShade.js'
 
@@ -125,10 +126,11 @@ export function createTownShadows(light,meshes){
   atlas.scissorTest=true
   const grid=new T.DataTexture(new Uint8Array(cells*cells*2),cells,cells,T.RGFormat)
   const skyline=skylineMap(light)
+  const sky=townSkylight(casters,sections)
   const slots=atlasSlots()
   const every=slotCount+citySlots
   const uniforms={
-    townDepth:{value:depth},townCells:{value:grid},townGrid:{value:new T.Vector4()},
+    ...sky.uniforms,townDepth:{value:depth},townCells:{value:grid},townGrid:{value:new T.Vector4()},
     townSlots:{value:Array.from({length:every},()=>new T.Matrix4())},
     townRects:{value:Array.from({length:every},()=>new T.Vector4())},
     cityShade:{value:0},
@@ -227,6 +229,7 @@ export function createTownShadows(light,meshes){
       renderer.setRenderTarget(null)
       allocated=true
     }
+    sky.update(renderer,eye)
     skyline.update(renderer,eye,second)
     const strength=T.MathUtils.smoothstep(sun.y,.01,.05)
     uniforms.townGrid.value.w=strength

@@ -7,6 +7,8 @@ import {park,drive} from '../src/towns/estates-monza.js'
 import {buildTown} from '../src/towns/build.js'
 import {surfaceMap} from '../src/towns/surfaces.js'
 import {townViews} from '../src/towns/views.js'
+import castles from '../src/towns/castles.js'
+import castleDetails from '../src/towns/castles-details.js'
 import starter from '../src/towns/starter.js'
 import comoDetails from '../src/towns/como-details.js'
 import westDetails from '../src/towns/west-details.js'
@@ -36,13 +38,13 @@ test('plans use chart names and quay faces line up with the physical shoreline',
 })
 
 test('estate bearings locate compact dry sites and preserve town indices',()=>{
-  assert.equal(estates.length,17)
+  assert.equal(estates.length,28)
   const nesso=landmarks.findIndex(t=>t.name==='Nesso')
   assert.ok(nesso>0)
   const plain=landmarks.findIndex(t=>t.name===twoObjectTowns[0])
   assert.deepEqual(landmarks.slice(plain).map(t=>t.name),twoObjectTowns)
   assert.deepEqual(sights,[...landmarks.slice(0,nesso),...estates.slice(0,16),...landmarks.slice(nesso,plain),
-    ...estates.slice(16),...landmarks.slice(plain)])
+    ...estates.slice(16,17),...landmarks.slice(plain),...estates.slice(17)])
   for(const {name,east,north} of estates){
     const plan=plans.get(name)
     assert.equal(townAt(east,north)?.name,name)
@@ -84,6 +86,33 @@ test('Villa Reale stands on level ground with an open axis from the avenue to th
     const [a,b]=drive[i]
     for(let t=0;t<=1;t+=.01)assert.ok(plan.trees.every(([x,z])=>Math.hypot(x-a-(c-a)*t,z-b-(d-b)*t)>5),'tree on the drive')
   })
+})
+
+test('castles stand at their mapped positions, inside grounds kept clear of other buildings',()=>{
+  // OpenStreetMap centres. Only Brivio moves, six metres back from the river.
+  const mapped={'Castel Baradello':[45.7942,9.0859],"Castello dell'Innominato":[45.8152,9.4266],
+    'Forte di Fuentes':[46.1477,9.4040],'Castello di Carimate':[45.70301,9.11565],'Castello di Brivio':[45.7415,9.4486],
+    'Castello di Monguzzo':[45.7758,9.2259],'Castello di Casiglio':[45.7942,9.2005],Castelgrande:[46.1929,9.0218],
+    'Castello di Montebello':[46.1912,9.0266],'Castello di Sasso Corbaro':[46.1881,9.0301],
+    'Castello Visconteo di Locarno':[46.1679,8.7933]}
+  assert.deepEqual(castles.map(c=>c.name),Object.keys(mapped))
+  assert.deepEqual(sights.slice(-castles.length).map(s=>s.name),Object.keys(mapped),'saved sight indices stay put')
+  for(const {name} of castles){
+    const plan=plans.get(name),[lat,lon]=mapped[name]
+    assert.ok(Math.hypot(plan.east-(lon-9.218)*77540,plan.north-(lat-45.945)*111150)<8,name+' is off its site')
+    const town=buildTown(plan,castleDetails[name])
+    const {geometry,position}=town.children.find(m=>m.name===name)
+    const p=geometry.attributes.position
+    assert.ok(p.count<25000,name+' has '+p.count+' vertices')
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i),z=p.getZ(i)
+      assert.ok(plan.footprint.some(([l,r,f,b])=>x>=l-1&&x<=r+1&&z>=f-1&&z<=b+1),name+' leaves its grounds at '+x+', '+z)
+    }
+    // Walls and towers all reach down into the hillside.
+    const {min,max}=new Box3().setFromBufferAttribute(p)
+    assert.ok(max.y+position.y>terrainHeight(plan.east,plan.north)+3,name)
+    assert.ok(min.y+position.y<terrainHeight(plan.east,plan.north),name)
+  }
 })
 
 test('two object towns pair a church with one other building among shared houses',()=>{

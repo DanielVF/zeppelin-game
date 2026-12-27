@@ -10,9 +10,15 @@ Shorelines and place points © [OpenStreetMap contributors](https://www.openstre
 
 ## Villas and castles
 
-Seventeen standalone sites appear on the navigation chart as small terracotta houses. Zoom to 3× or closer to see names. Each site is available in the navigator’s sight list, the town survey and the building index. Villa Olmo and Villa d’Este remain part of Como and Cernobbio respectively.
+Twenty-eight standalone sites appear on the navigation chart as small terracotta houses. Zoom to 3× or closer to see names. Each site is available in the navigator’s sight list, the town survey and the building index. Villa Olmo and Villa d’Este remain part of Como and Cernobbio respectively.
 
-The modelling notes link to photographs, postcards and prints for the [western shore](estates-west.md), [central lake](estates-central.md) and [eastern and northern shores](estates-east.md). The [Villa Reale di Monza](estates-monza.md) stands inland, on the way to Milan. Positions follow the simplified shoreline and leave room for nearby town models. Where a plan starts at the quay, its local `marker` coordinates place the chart symbol and bearing target on the building.
+The modelling notes link to photographs, postcards and prints for the [western shore](estates-west.md), [central lake](estates-central.md) and [eastern and northern shores](estates-east.md). The [Villa Reale di Monza](estates-monza.md) stands inland, on the way to Milan. [Eleven more castles](castles.md) follow their mapped outlines from Lake Maggiore to the Adda. Positions follow the simplified shoreline and leave room for nearby town models. Where a plan starts at the quay, its local `marker` coordinates place the chart symbol and bearing target on the building.
+
+## Seasonal studies for town materials
+
+The [1903 view of Varenna](varenna.md) guides the silhouette. The [green-season waterfront](https://www.pexels.com/photo/town-varenna-on-lake-como-in-italy-7946861/) and [Howard Litherland’s autumn ferry view](https://www.howardlitherland.com/php_photos/italy-lake-como-varenna-21.php) informed the alternating closed shutters and tall windows, narrow balconies, striped shop awnings and flowers. The game exaggerates the width of the tile ridges and pale sills to keep them visible from the gondola.
+
+[Spring rooftops in Bergamo](https://commons.wikimedia.org/wiki/File:May_when_the_rooftops_glowed_-_Flickr_-_sagesolar.jpg) show how gables, hipped roofs and patches of different firing colours break up a block. [Alessandro Michelazzi’s winter photographs in Varenna](https://alessandromichelazzi.com/como-lake-winter-silence-story-photo/) informed the sparse crowns and subdued planting at the water’s edge. The renderer generates the textures locally. No photographs ship with the models.
 
 ## Como waterfront
 

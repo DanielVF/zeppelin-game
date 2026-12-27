@@ -85,7 +85,7 @@ The report separates renderer setup, frame submission, completion including a on
 
 Browse the [Building index](http://localhost:9341/buildings.html) to find existing models by name, town, type or source file. Select a thumbnail to rotate the model, check its dimensions or save a PNG.
 
-Open [Town survey](http://localhost:9341/towns.html) to inspect a settlement without starting a flight. Choose a town, switch viewpoints and adjust zoom. Press **H** to hide the controls for a screenshot. The [town building guide](TOWN-BUILDING.md) covers the reusable scenery tools and the source checkout.
+Open [Town survey](http://localhost:9341/towns.html) to inspect a settlement without starting a flight. Choose a town, season and time of day, then switch viewpoints and adjust zoom. The URL preserves these choices. Try [Varenna on an autumn afternoon](http://localhost:9341/towns.html?town=Varenna&view=water&season=autumn&period=afternoon). Press **H** to hide the controls for a screenshot. The [town building guide](TOWN-BUILDING.md) covers the reusable scenery tools and the source checkout.
 
 Steam trains serve 16 stations on Lecco–Bellano–Colico, Varese–Porto Ceresio and Saronno–Como. The navigation chart marks the tracks and stations. Select **Station** or **Night train** in the town survey to see a scheduled stop. Try the [Varenna viaduct](http://localhost:9341/towns.html?town=Varenna&view=viaduct) for the mountain railway. See the [historical and photographic references](data/README.md#railways).
 

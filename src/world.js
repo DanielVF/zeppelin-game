@@ -411,7 +411,7 @@ function hills(scene,water,light,preview) {
 function lighting(scene,sun,ambient){
   const moonLamp=new T.DirectionalLight(0xc4d7ff,0)
   scene.add(moonLamp)
-  const light={facadeLight:{value:0},hazeScale:{value:1},moonDir:{value:new T.Vector3()},moonlight:{value:0},moonRadius:{value:0},sunDir:{value:new T.Vector3()},daylight:{value:1},twilight:{value:0},
+  const light={homeLight:{value:new T.Vector2()},facadeLight:{value:0},hazeScale:{value:1},moonDir:{value:new T.Vector3()},moonlight:{value:0},moonRadius:{value:0},sunDir:{value:new T.Vector3()},daylight:{value:1},twilight:{value:0},
     hazeColor:{value:scene.fog.color},tint:{value:new T.Color()},seasonTint:{value:new T.Color()},autumn:{value:0},winter:{value:0},snowline:{value:0}}
   const mix=(out,night,day,dusk,a)=>out.set(night).lerp(new T.Color(day),a.daylight).lerp(new T.Color(dusk),a.twilight*.72)
   function update(a,site){
@@ -424,6 +424,7 @@ function lighting(scene,sun,ambient){
     light.moonlight.value=glow
     moonLamp.position.copy(light.moonDir.value)
     moonLamp.intensity=.54*glow
+    light.homeLight.value.set(a.darkness,a.occupancy)
     light.facadeLight.value=a.darkness*Math.min(1,a.occupancy*2)
     light.daylight.value=daylight
     light.twilight.value=twilight
@@ -510,7 +511,7 @@ function atmosphere(scene,light) {
 export function lake(scene,light,reflectedClouds,background=false){
   const mirrors=new Map()
   const frustum=new T.Frustum(),projection=new T.Matrix4()
-  let previousFields
+  let previousFields,previousSecond
   const last=new T.PerspectiveCamera()
   let lastTime=-Infinity
   const flow=lakeWind(background)
@@ -532,7 +533,9 @@ export function lake(scene,light,reflectedClouds,background=false){
   const belowSurface=[new T.Plane(new T.Vector3(0,-1,0),0)]
   const reflect=(renderer,camera,state,air,fields,weatherKey)=>{
     const {time}=state
-    if(fields!==previousFields)lastTime=-Infinity
+    // The survey changes the sun and foliage without advancing flight time.
+    if(fields!==previousFields||previousSecond!==air.second)lastTime=-Infinity
+    previousSecond=air.second
     previousFields=fields
     const rain=fields.find(f=>f.kind==='rain'&&f.base<5&&f.rain>0)
     uniforms.shower.value=rain?.texture??null

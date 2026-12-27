@@ -16,6 +16,7 @@ import eastEstates from './estates-east.js'
 import bellagioEstates from './estates-bellagio.js'
 import westEstates from './estates-west.js'
 import monzaEstates from './estates-monza.js'
+import castles from './castles.js'
 import plainWest from './plain-west.js'
 import plainCanal from './plain-canal.js'
 import plainNorth from './plain-north.js'
@@ -35,7 +36,7 @@ export function localPoint(plan,east,north){
 }
 
 const estateGroups={'estates-central':centralEstates,'estates-east':eastEstates,'estates-west':westEstates,
-  'estates-bellagio':bellagioEstates,'estates-monza':monzaEstates}
+  'estates-bellagio':bellagioEstates,'estates-monza':monzaEstates,castles}
 export const estates=Object.values(estateGroups).flat().map(plan=>({
   name:plan.name,...worldPoint(plan,...(plan.marker??[0,0]))
 }))

@@ -95,6 +95,13 @@ const film=`
    float peak=max(exposed.r,max(exposed.g,exposed.b));
    exposed=mix(exposed,vec3(value),smoothstep(1.02,1.75,peak)*.68);
    c=mix(c,exposed,smoothstep(0.,.44,daylight));
+   // Retain a little cool skylight in the toe of the daylight curve.
+   // Warm the sunlit midtones, with neutral whites above the shoulder.
+   float tone=luma(c);
+   vec3 split=mix(vec3(.91,.99,1.06),vec3(1.053,1.008,.936),smoothstep(.04,.62,tone));
+   vec3 graded=mix(vec3(tone),c,.942)*split;
+   graded+=vec3(.0015,.0025,.004)*(1.-smoothstep(.0,.19,tone));
+   c=mix(c,graded,daylight*(1.-smoothstep(.68,1.,tone)));
    vec2 edge=coord*2.-1.;
    c*=1.-.095*dot(edge,edge);
    gl_FragColor=vec4(c,1.);

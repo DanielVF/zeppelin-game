@@ -9,7 +9,7 @@
 import {writeFileSync} from 'node:fs'
 import {deflateSync,crc32} from 'node:zlib'
 import * as T from 'three'
-import {landmarks,terrainHeight,waterLevel} from '../src/terrain.js'
+import {sights,terrainHeight,waterLevel} from '../src/terrain.js'
 import {plans,planSources,townAt,worldPoint} from '../src/towns/plans.js'
 import {population} from '../src/towns/population.js'
 import {buildTown} from '../src/towns/build.js'
@@ -38,7 +38,7 @@ if(spec.length){
   eye=new T.Vector3(e.east,base+height,-e.north)
   look=new T.Vector3(p.east,base+(o.aim??14),-p.north)
 }else{
-  const v=townViews(landmarks.find(l=>l.name===name))[view]
+  const v=townViews(sights.find(l=>l.name===name))[view]
   if(!v){console.error('No view '+view);process.exit(1)}
   eye=new T.Vector3(v.east,v.alt,-v.north)
   look=new T.Vector3(...v.target)

@@ -88,12 +88,14 @@ function sanGiorgio({b,plot,slab,finish,arch,panel,shadow,marble,cross}){
   const base=site.min-site.max-2
   const ashlar='#d1c7b7',trim='#a79584',roof='#625e5b'
   // Raised nave and two lean-to aisle roofs.
-  slab(ashlar,0,base,0,11,15-base,38)
+  slab(ashlar,0,base,0,11,15-base,38,true)
   for(const s of [-1,1]){
     const a=s*5.5,c=s*12
-    slab(ashlar,s*8.5,base,0,6,8-base,38)
+    slab(ashlar,s*8.5,base,0,6,8-base,38,true)
+    const pitch=b.p.length
     b.face(roof,[0,18,-19.6],[0,18,19.6],[s*5.9,15,19.6],[s*5.9,15,-19.6])
     b.face(roof,[a,11,-19.6],[a,11,19.6],[c,8,19.6],[c,8,-19.6])
+    b.roof(pitch)
     for(const z of [-19,19]){
       b.face(ashlar,[0,15,z],[0,18,z],[a,15,z])
       b.face(ashlar,[a,8,z],[a,11,z],[c,8,z])
@@ -118,7 +120,11 @@ function sanGiorgio({b,plot,slab,finish,arch,panel,shadow,marble,cross}){
 
   // The clock tower projects beside the right-hand portal.
   const x=15,z=-15
-  slab('#b8b4aa',x,base,z,7,40-base,7)
+  slab('#c6bbae',x,base,z,7,40-base,7,true)
+  for(const dx of [-3.28,3.28])for(const dz of [-3.28,3.28]){
+    slab(trim,x+dx,0,z+dz,.7,39,.7)
+  }
+  for(const y of [10,18])panel(shadow,x,y,z-3.6,.62,2.2)
   for(const y of [5,28,31,39,40])b.box(trim,x,y,z,8,.58,8)
   roundel(x,24,-18.59,2,marble)
   for(let i=0;i<12;i++){
@@ -135,24 +141,32 @@ function sanGiorgio({b,plot,slab,finish,arch,panel,shadow,marble,cross}){
     arch(x+s*3.58,32,z,3.7,6,true)
     for(const t of [-1,1])cone(x+s*3.3,40,z+t*3.3,.75,3.7,4,roof)
   }
+  const spire=b.p.length
   cone(x,40,z,3.25,15,12,'#ae553e')
+  b.roof(spire)
   cross(x,55,z)
   finish('San Giorgio',-102,site.max,98)
 }
 
-function rivaGrande({plot,slab,arch,hip,panel,balcony,finish,shadow}){
+function rivaGrande({b,plot,slab,arch,hip,panel,balcony,finish}){
   const {min,max}=plot(-125,-99,-16,-2)
   const base=min-max-2
-  slab('#b8a795',0,base,0,26,5-base,14)
+  slab('#b8a795',0,base,0,26,5-base,14,true)
   slab('#c35340',0,5,0,26,11,14)
   hip(0,16,0,26,14,3,'#b97455')
   for(const x of [-8,0,8]){
     arch(x,0,-7.1,5,4.7)
     for(const y of [5.6,11]){
-      panel(shadow,x,y,-7.1,2.6,3.6)
-      for(const s of [-1,1])panel('#43635b',x+2*s,y,-7.1,1.2,3.6)
+      const opening=b.p.length
+      panel('#386253',x,y,-7.1,4.6,3.6)
+      b.opening(opening)
       if(y===5.6||!x)balcony(x,y,-7.1,5.5)
     }
+  }
+  for(const s of [-1,1])for(const z of [-3.5,3.5])for(const y of [6,11]){
+    const opening=b.p.length
+    panel('#386253',s*13.1,y,z,3.4,3.2,true)
+    b.opening(opening)
   }
   finish('Riva Grande arcades',-112,max,-9)
 }

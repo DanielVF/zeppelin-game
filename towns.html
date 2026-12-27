@@ -24,7 +24,10 @@ body.clean header,body.clean footer{display:none}
 <body>
 <canvas aria-label="Town scenery"></canvas>
 <header><b>Town survey</b>
-<select aria-label="Town"></select><nav aria-label="Camera views"></nav>
+<select aria-label="Town"></select>
+<select id="season" aria-label="Season"></select>
+<select id="period" aria-label="Time of day"></select>
+<nav aria-label="Camera views"></nav>
 <label>Zoom <input type="range" min=".5" max="4" step=".01" value="1"></label>
 <a href="/buildings.html">Buildings</a><a href="/">Flight</a></header>
 <footer><output>Preparing scenery…</output> · H hides controls</footer>

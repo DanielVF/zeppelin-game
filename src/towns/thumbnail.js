@@ -1,4 +1,6 @@
 import * as T from 'three'
+import {surfaceMap} from './surfaces.js'
+import {applyFinishes} from './material.js'
 
 // Render into one shared WebGL context, then copy each view to its card.
 export function createThumbnailRenderer(){
@@ -6,7 +8,10 @@ export function createThumbnailRenderer(){
   renderer.shadowMap.enabled=true
   const scene=new T.Scene()
   const camera=new T.OrthographicCamera(-1,1,1,-1,.01,2000)
-  const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,flatShading:true})
+  const material=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,flatShading:true})
+  const map=surfaceMap()
+  material.onBeforeCompile=shader=>applyFinishes(shader,map)
+  material.defaultAttributeValues={finish:[0,0,0,0]}
   const sun=new T.DirectionalLight('#fff4df',2.25)
   sun.castShadow=true
   sun.shadow.mapSize.set(1024,1024)
@@ -20,6 +25,7 @@ export function createThumbnailRenderer(){
     const geometry=new T.BufferGeometry()
     geometry.setAttribute('position',new T.BufferAttribute(entry.positions.slice(),3))
     geometry.setAttribute('color',new T.BufferAttribute(entry.colors,3))
+    if(entry.finish)geometry.setAttribute('finish',new T.BufferAttribute(entry.finish,4))
     geometry.computeBoundingBox()
     const center=geometry.boundingBox.getCenter(new T.Vector3())
     const size=geometry.boundingBox.getSize(new T.Vector3())

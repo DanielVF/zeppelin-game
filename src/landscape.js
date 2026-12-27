@@ -6,7 +6,9 @@ import * as T from 'three'
 import {dimSun} from './shipShade.js'
 import {townShadeGLSL,emptySamplers} from './townShade.js'
 import {limestoneMap} from './limestone.js'
+import {skylightGLSL} from './towns/skylight.js'
 import {surfaceMap} from './towns/surfaces.js'
+import {applyFinishes} from './towns/material.js'
 import {elevation} from './elevation.js'
 import {texel,texels} from './rivers.js'
 import {nextSeed,rng} from './math.js'
@@ -109,17 +111,19 @@ export function instanceHaze(shader,light){
 
 // Apply the same atmospheric path as the hillside, before output encoding.
 export function settlementMaterial(light){
-  const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,flatShading:true,fog:false})
+  const material=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,flatShading:true,fog:false,alphaToCoverage:true})
+  material.defaultAttributeValues={finish:[0,0,0,0],treeSway:[0,0,0],uplight:[0,0]}
   const finishes=surfaceMap()
   material.onBeforeCompile=shader=>{
-    Object.assign(shader.uniforms,light,{surfaceMap:{value:finishes}})
+    Object.assign(shader.uniforms,light)
     shader.vertexShader=`
       ${foliageGLSL}
       varying vec3 townPoint;
+      varying vec3 crownNormal;
       attribute vec3 treeSway;
       attribute vec2 uplight;
-      attribute vec4 finish;
-      varying vec4 surface;
+      uniform float autumn,winter;
+      uniform vec3 seasonTint;
       varying vec3 facade;
       uniform sampler2D skyline;
       uniform vec2 skylineCentre,upright;
@@ -127,14 +131,32 @@ export function settlementMaterial(light){
       varying float hillSun;
     `+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
+      // In winter leave just the terracotta window boxes.
+      if(finish.z==0.&&finish.w==16.){
+        vColor.rgb=mix(vColor.rgb,vec3(.21,.098,.028),autumn*.67);
+        if(winter>.45)transformed=vec3(0.);
+      }
+      crownNormal=vec3(0.);
       if(treeSway.z>0.){
         vec2 root=(modelMatrix*vec4(treeSway.x,0.,treeSway.y,1.)).xz;
         vec3 flow=foliageFlow(root);
         vec2 sway=bendAt(root,flow,2.3)*treeSway.z;
         transformed.xz+=vec2(dot(modelMatrix[0].xz,sway),dot(modelMatrix[2].xz,sway));
+        if(vColor.g>vColor.r){
+          // Deciduous crowns follow the surrounding woodland. The darker
+          // slender evergreens keep their colour through the winter.
+          float leaf=fract(dot(root,vec2(.071,.117)));
+          float deciduous=step(.13,vColor.g);
+          vec3 oak=mix(vec3(.3,.066,.013),vec3(.62,.315,.04),leaf);
+          vec3 foliage=mix(vColor.rgb*seasonTint,oak,autumn*deciduous);
+          vec3 dormant=mix(vColor.rgb*.62,vec3(.13,.091,.059),deciduous);
+          vColor.rgb=mix(foliage,dormant,winter);
+          vec2 limb=position.xz-treeSway.xy;
+          crownNormal=normalMatrix*vec3(limb.x,5.*(sqrt(treeSway.z)-.53),limb.y);
+          surface=vec4((limb+position.y*vec2(.47,.83))*.42,0.,-1.-winter*deciduous);
+        }
         vColor.rgb*=1.+.38*flow.z;
       }
-      surface=finish*vec4(1./256.,1./256.,1.,1./16.);
       facade=vec3(position.x+position.z,uplight*vec2(.1,.01));
       townPoint=(modelMatrix*vec4(transformed,1.)).xyz;
       // Look up shade at the real building, not its image in the lake.
@@ -144,29 +166,15 @@ export function settlementMaterial(light){
       hillSun=mix(1.,smoothstep(-20.,12.,sunPoint.y+15.-ridgeShade),
         1.-smoothstep(.42,.5,max(abs(ridgeOffset.x),abs(ridgeOffset.y))));
     `)
-    shader.fragmentShader=atmosphere+townShadeGLSL+`
+    shader.fragmentShader=atmosphere+townShadeGLSL+skylightGLSL+`
       varying vec3 townPoint,facade,sunPoint;
       varying float hillSun;
       uniform float facadeLight;
-      uniform highp sampler2DArray surfaceMap;
-      varying vec4 surface;
       vec2 townLight(vec3 normal,float clear){
         vec3 n=(vec4(normal,0.)*viewMatrix).xyz*vec3(1.,upright.x,1.);
         return townGrid.w>0.?townLit(sunPoint,n,clear)*vec2(hillSun*shipSun(sunPoint),1.):vec2(1.);
       }
-    `+dimSun(shader.fragmentShader,'townLight(normal,clearSun)','sunPoint').replace('#include <color_fragment>',`
-      #include <color_fragment>
-      float finishLight=texture(surfaceMap,surface.xyz).r;
-      if(surface.z>3.5)finishLight*=3.;
-      if(abs(surface.z-1.)<.5){
-        // Staining near the footing and the shadow below the cornice.
-        float damp=1.-smoothstep(.2,3.,surface.y*14.+3.*(finishLight-.5));
-        float soffit=1.-smoothstep(0.,2.3,surface.w);
-        finishLight*=1.-.33*damp-.42*soffit;
-      }
-      // Layer zero is neutral grey (128) on all unmarked geometry.
-      diffuseColor.rgb*=255./128.*finishLight;
-    `).replace('#include <opaque_fragment>',`
+    `+dimSun(shader.fragmentShader,'townLight(nonPerturbedNormal,clearSun)','sunPoint').replace('#include <opaque_fragment>',`
       // Low fixtures cast widening pools up the plaster. Keep the original
       // albedo so shutters, arches and stone trim remain distinct.
       if(facade.z*facadeLight>0.){
@@ -180,6 +188,7 @@ export function settlementMaterial(light){
       outgoingLight=haze(outgoingLight,townPoint,distance(cameraPosition,townPoint));
       #include <opaque_fragment>
     `)
+    applyFinishes(shader,finishes,true)
   }
   return material
 }
@@ -234,6 +243,7 @@ export function hillsideMaterial(light){
       uniform float forestZoom,autumn;
       ${foliageGLSL}
       ${townShadeGLSL}
+      ${skylightGLSL}
       uniform sampler2D canopy,crowns,limestone;
       // Project onto both vertical planes. The beds dip along the lake
       // regardless of which side of the headland faces the viewer.
@@ -362,7 +372,8 @@ export function hillsideMaterial(light){
         light*=.94+.29*fold+.18*(brush-.5);
 
         // Citrus meadows, olive groves and cool cypress woods.
-        vec3 grass=mix(vec3(.22,.36,.067),vec3(.65,.60,.165),band(.64,1.-field));
+        vec3 grass=mix(vec3(.139,.208,.056),vec3(.43,.368,.124),band(.64,1.-field));
+        grass*=.65+.42*brush+.28*grove;
         float forest=smoothstep(.16,.79,woodland.x+.34*(brush-.5)+.24*(grove-.5));
         float conifer=woodland.y;
         vec3 woods=mix(vec3(.105,.208,.042),vec3(.014,.083,.049),.7*conifer+.3*patchwork);
@@ -555,6 +566,11 @@ export function hillsideMaterial(light){
         vec2 town=min(townLit(p,normalize(N),clear),cityLit(p,normalize(N),-1.,clear));
         beam*=1.-.81*(1.-mix(town.y,town.x,clear));
         shade*=1.-.6*(1.-clear)*(1.-town.y);
+        if(street>.01){
+          float sky=openSky(p,normalize(N));
+          shade*=1.-.74*street*(1.-sky);
+          beam*=1.-.36*street*(1.-sky)*(1.-clear);
+        }
         float lit=mix(1.,sunlight*ship,clear);
         vec3 alpine=c*beam*(1.31+.57*twilight);
         vec3 night=c*tint*(.25+.7*light);
