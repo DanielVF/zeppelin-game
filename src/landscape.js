@@ -6,6 +6,7 @@ import * as T from 'three'
 import {dimSun} from './shipShade.js'
 import {townShadeGLSL,emptySamplers} from './townShade.js'
 import {limestoneMap} from './limestone.js'
+import {surfaceMap} from './towns/surfaces.js'
 import {elevation} from './elevation.js'
 import {texel,texels} from './rivers.js'
 import {nextSeed,rng} from './math.js'
@@ -109,13 +110,16 @@ export function instanceHaze(shader,light){
 // Apply the same atmospheric path as the hillside, before output encoding.
 export function settlementMaterial(light){
   const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,flatShading:true,fog:false})
+  const finishes=surfaceMap()
   material.onBeforeCompile=shader=>{
-    Object.assign(shader.uniforms,light)
+    Object.assign(shader.uniforms,light,{surfaceMap:{value:finishes}})
     shader.vertexShader=`
       ${foliageGLSL}
       varying vec3 townPoint;
       attribute vec3 treeSway;
       attribute vec2 uplight;
+      attribute vec4 finish;
+      varying vec4 surface;
       varying vec3 facade;
       uniform sampler2D skyline;
       uniform vec2 skylineCentre,upright;
@@ -130,6 +134,7 @@ export function settlementMaterial(light){
         transformed.xz+=vec2(dot(modelMatrix[0].xz,sway),dot(modelMatrix[2].xz,sway));
         vColor.rgb*=1.+.38*flow.z;
       }
+      surface=finish*vec4(1./256.,1./256.,1.,1./16.);
       facade=vec3(position.x+position.z,uplight*vec2(.1,.01));
       townPoint=(modelMatrix*vec4(transformed,1.)).xyz;
       // Look up shade at the real building, not its image in the lake.
@@ -143,11 +148,25 @@ export function settlementMaterial(light){
       varying vec3 townPoint,facade,sunPoint;
       varying float hillSun;
       uniform float facadeLight;
+      uniform highp sampler2DArray surfaceMap;
+      varying vec4 surface;
       vec2 townLight(vec3 normal,float clear){
         vec3 n=(vec4(normal,0.)*viewMatrix).xyz*vec3(1.,upright.x,1.);
         return townGrid.w>0.?townLit(sunPoint,n,clear)*vec2(hillSun*shipSun(sunPoint),1.):vec2(1.);
       }
-    `+dimSun(shader.fragmentShader,'townLight(normal,clearSun)','sunPoint').replace('#include <opaque_fragment>',`
+    `+dimSun(shader.fragmentShader,'townLight(normal,clearSun)','sunPoint').replace('#include <color_fragment>',`
+      #include <color_fragment>
+      float finishLight=texture(surfaceMap,surface.xyz).r;
+      if(surface.z>3.5)finishLight*=3.;
+      if(abs(surface.z-1.)<.5){
+        // Staining near the footing and the shadow below the cornice.
+        float damp=1.-smoothstep(.2,3.,surface.y*14.+3.*(finishLight-.5));
+        float soffit=1.-smoothstep(0.,2.3,surface.w);
+        finishLight*=1.-.33*damp-.42*soffit;
+      }
+      // Layer zero is neutral grey (128) on all unmarked geometry.
+      diffuseColor.rgb*=255./128.*finishLight;
+    `).replace('#include <opaque_fragment>',`
       // Low fixtures cast widening pools up the plaster. Keep the original
       // albedo so shutters, arches and stone trim remain distinct.
       if(facade.z*facadeLight>0.){

@@ -1,5 +1,5 @@
 import {paveStreet} from './street.js'
-import {Assembly} from '../assembly.js'
+import {TownAssembly} from './surfaces.js'
 import * as T from 'three'
 import {terrainHeight,waterLevel} from '../terrain.js'
 import {worldPoint} from './plans.js'
@@ -28,7 +28,7 @@ export function buildTown(plan,details={},record,crowd=plan.crowd){
     const {east,north}=worldPoint(plan,x,z)
     return terrainHeight(east,north)
   }
-  const b=new Assembly()
+  const b=new TownAssembly()
   const smokeSources=[],outlets=[],signals=[],hoists=[]
   function hoist(x,y,z,length,kind='flag',pole=0){
     if(pole)slab(iron,x,y-pole,z,.28,pole+.22,.28)
@@ -67,8 +67,9 @@ export function buildTown(plan,details={},record,crowd=plan.crowd){
     outlets.length=0
     b.clear()
   }
-  function slab(c,x,y,z,w,h,d){
-    b.box(c,x,y+h/2,z,w,h,d)
+  function slab(c,x,y,z,w,h,d,masonry=false){
+    if(masonry)b.wall(c,x,y+h/2,z,w,h,d)
+    else b.box(c,x,y+h/2,z,w,h,d)
   }
   function panel(c,x,y,z,w,h,side=false){
     const a=side?0:w/2,d=side?w/2:0
@@ -90,10 +91,12 @@ export function buildTown(plan,details={},record,crowd=plan.crowd){
     const u=[x-a+r,y+h,z-f+r],v=[x+a-r,y+h,z+f-r]
     if(a>f)u[2]=v[2]=z
     else u[0]=v[0]=x
+    const start=b.p.length
     b.face(c,p,q,...(a>f?[v,u]:[u]))
     b.face(c,q,s,...(a>f?[v]:[v,u]))
     b.face(c,s,t,...(a>f?[u,v]:[v]))
     b.face(c,t,p,...(a>f?[u]:[u,v]))
+    b.roof(start)
     b.box('#884434',x,y-.25,z,2*a,.55,2*f)
   }
   function smokeOutlet(x,y,z,kind='chimney',strength=1){
@@ -110,7 +113,7 @@ export function buildTown(plan,details={},record,crowd=plan.crowd){
   function house(x,y,z,w,d,floors,color=pick(walls),tile=pick(roofs),ornate=false,balconies=[]){
     const start=b.p.length
     const h=floors*4.6+1,top=y+h,roofHeight=Math.min(w,d)*.21
-    slab(color,x,y-9,z,w,h+9,d)
+    b.wall(color,x,y+(h-9)/2,z,w,h+9,d,y)
     hip(x,top,z,w,d,roofHeight,tile)
     b.box(stone,x,top-1,z,w+.45,.7,d+.45)
     if(ornate||random()<.42)chimney(x+w*.27,top,z,Math.max(5.2,roofHeight+1.2))
@@ -124,9 +127,13 @@ export function buildTown(plan,details={},record,crowd=plan.crowd){
           const X=x+(side?sign*(w/2+.08):u),Z=z+(side?u:sign*(d/2+.08))
           for(let j=0;j<floors;j++){
             const Y=y+1+4.6*j
-            if(!j&&(ornate||i===Math.floor(count/2)))arch(X,y,Z,3,4.35,side)
-            else {
+            const opening=b.p.length
+            if(!j&&(ornate||i===Math.floor(count/2))){
+              arch(X,y,Z,3,4.35,side)
+              b.opening(opening,true)
+            }else{
               panel(shutters,X,Y,Z,2.35,2.8,side)
+              b.opening(opening)
               b.lights.push(X+(side?sign*.25:0),Y+1.4,Z+(side?0:sign*.25),0)
               if(ornate)panel(marble,X,Y-.32,Z,2.9,.34,side)
             }
@@ -176,7 +183,7 @@ export function buildTown(plan,details={},record,crowd=plan.crowd){
       return
     }
     const x=(left+right)/2,w=right-left
-    slab('#a29480',x,-6,(front+back)/2,w,y+6,back-front)
+    slab('#a29480',x,-6,(front+back)/2,w,y+6,back-front,true)
     slab('#dbc5a3',x,y-.55,(front+back)/2,w+.2,.6,back-front+.3)
     b.box(stone,x,y,front,w,.65,1.6)
     if(w>55&&!opening)hoist(left+12,y+13,front+2,6,'flag',13)
@@ -243,7 +250,7 @@ export function buildTown(plan,details={},record,crowd=plan.crowd){
     const {min,max}=plot(left,right,front,back)
     const y=Math.max(ground(x,z)+1,minimum,max-6)
     const depth=Math.max(10,y-min+1)
-    slab('#c6af8d',x,y-depth,z,w+8,depth,d+8)
+    slab('#c6af8d',x,y-depth,z,w+8,depth,d+8,true)
     const count=Math.max(1,Math.round(w/(style.lotWidth??23)))
     for(const s of [-1,1]){
       for(let i=0;i<count;i++){
@@ -306,7 +313,7 @@ export function buildTown(plan,details={},record,crowd=plan.crowd){
     const site=plot(-width/2,width/2+(tower?9:0),-length/2,length/2,x,z,angle)
     y=Math.max(y,site.max)
     const base=Math.max(8,y-site.min+1)
-    slab(color,0,-base,0,width,height+base,length)
+    b.wall(color,0,(height-base)/2,0,width,height+base,length,0)
     hip(0,height,0,width,length,6,tile)
     pediment(height,-length/2-.1,width,6)
     arch(0,0,-length/2-.1,5,9)
@@ -320,7 +327,7 @@ export function buildTown(plan,details={},record,crowd=plan.crowd){
     }
     if(tower){
       const a=width/2+4
-      slab(color,a,-base,0,9,tower+base,9)
+      b.wall(color,a,(tower-base)/2,0,9,tower+base,9,0)
       for(const dy of [-9,-1])b.box(marble,a,tower+dy,0,10,1,10)
       for(const s of [-1,1])for(const u of [-2,2]){
         arch(a+u,tower-8,s*4.6,2.5,6)
@@ -349,7 +356,7 @@ export function buildTown(plan,details={},record,crowd=plan.crowd){
     const site=plot(x-width/2,x+width/2,z-depth/2,z+depth/2)
     const y=Math.max(base,site.max)
     if(details.terrace)details.terrace(kit,x,z,width,depth,site.min,y)
-    else if(y-site.min>9)slab(stone,x,site.min-1,z,width,y-site.min,depth)
+    else if(y-site.min>9)slab(stone,x,site.min-1,z,width,y-site.min,depth,true)
     house(x,y,z,width,depth,levels,color,tile,ornate,balconies)
   }
   for(const [x,z,r] of plan.trees??[])tree(x,ground(x,z),z,r)

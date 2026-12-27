@@ -4,7 +4,7 @@ import {bed,channel} from '../nesso.js'
 // Use the downhill face as a cellar and leave a narrow garden above the wall.
 function terrace({slab,arch,tree,random,ground},x,z,w,d,low,high){
   const front=z-d/2,top=high-1.2
-  slab('#938371',x,low-5,z-1,w+.65,top-low+5,d+3)
+  slab('#938371',x,low-5,z-1,w+.65,top-low+5,d+3,true)
   slab('#cfb999',x,top,front-1.3,w+1,.44,3.3)
   if(high-ground(x,front-2)>5){
     arch(x,high-5.5,front-2.55,2.5,3.8)
@@ -16,7 +16,7 @@ function gardens({ground,slab,tree,random,arch}){
   // Follow the waterfront with short runs of masonry and stone steps.
   for(const [x,front,back,w,h,steps] of nessoQuays){
     const z=(front+back)/2,d=back-front
-    slab('#a7967c',x,-2,z,w,h+2,d)
+    slab('#a7967c',x,-2,z,w,h+2,d,true)
     slab('#d3c3a3',x,h,z,w+.15,.38,d+.3)
     if(steps){
       for(let i=0;i<14;i++)slab('#ad9e88',x-w*.25,-1,front-.2-i*.45,2.3,1+h*(14-i)/14,.5)

@@ -5,6 +5,7 @@ import {landmarks,sights,terrainHeight,waterLevel} from '../src/terrain.js'
 import {estates,worldPoint,localPoint,plans,townAt,twoObjectTowns} from '../src/towns/plans.js'
 import {park,drive} from '../src/towns/estates-monza.js'
 import {buildTown} from '../src/towns/build.js'
+import {surfaceMap} from '../src/towns/surfaces.js'
 import {townViews} from '../src/towns/views.js'
 import starter from '../src/towns/starter.js'
 import comoDetails from '../src/towns/como-details.js'
@@ -121,6 +122,38 @@ test('rotated local positions agree with Three.js, and the starter is repeatable
     assert.ok(attr.position.array.every(Number.isFinite))
     assert.deepEqual(attr.color.array,repeat.getObjectByName(mesh.name).geometry.attributes.color.array)
   }
+})
+
+test('village finishes share the existing batches and stay off the trees',()=>{
+  const map=surfaceMap(),{width,height,depth,data}=map.image
+  assert.ok(map.generateMipmaps)
+  assert.ok(data.byteLength<=128*1024)
+  assert.deepEqual(data,surfaceMap().image.data)
+  assert.ok(data.subarray(0,width*height).every(v=>v===128))
+  const town=buildTown(starter)
+  const layers=new Set()
+  let bending=0
+  for(const {geometry} of town.children){
+    const {position,finish,normal,treeSway}=geometry.attributes
+    assert.equal(finish.count,position.count)
+    assert.ok(finish.array.byteLength+normal.array.byteLength<=12*position.count)
+    for(let i=0;i<position.count;i++){
+      const layer=finish.getZ(i)
+      layers.add(layer)
+      assert.equal(layer,finish.getZ(i-i%3))
+      if(treeSway?.getZ(i)>0){
+        bending++
+        assert.equal(layer,0)
+      }
+      // Each opening uses one complete image, including the fan of an arch.
+      if(layer===4||layer===5){
+        assert.ok(finish.getX(i)>=0&&finish.getX(i)<=256)
+        assert.ok(finish.getY(i)>=0&&finish.getY(i)<=256)
+      }
+    }
+  }
+  assert.ok(bending>0)
+  assert.deepEqual(layers,new Set(Array.from({length:depth},(_,i)=>i)))
 })
 
 test('submerged plots are rejected before construction',()=>{

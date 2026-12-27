@@ -8,6 +8,7 @@ import {Assembly} from './assembly.js'
 import {rng} from './math.js'
 import {plans} from './towns/plans.js'
 import {buildTown} from './towns/build.js'
+import {TownAssembly} from './towns/surfaces.js'
 import larioDetails from './towns/lario-details.js'
 import leccoDetails from './towns/lecco-details.js'
 import northDetails from './towns/north-details.js'
@@ -197,12 +198,14 @@ export function createShip(){
 }
 
 function roof(b,x,y,z,w,h,d,color){
+  const start=b.p.length
   const p=[x-w/2,y,z-d/2],q=[x+w/2,y,z-d/2],r=[x+w/2,y,z+d/2],s=[x-w/2,y,z+d/2]
   const u=[x,y+h,z-d*.33],v=[x,y+h,z+d*.33]
   b.face(color,p,q,u)
   b.face(color,q,r,v,u)
   b.face(color,r,s,v)
   b.face(color,s,p,u,v)
+  b.roof(start)
   b.box('#874035',x,y-.32,z,w,.68,d)
 }
 
@@ -210,11 +213,11 @@ function campanile(b,x,y,z,side,index){
   const top=y+43+index%3*5
   const tile=index%2?'#45887b':'#b44430'
   const cx=x+18*side
-  b.box(ivory,cx,y+6,z,22,32,45)
+  b.wall(ivory,cx,y+6,z,22,32,45,y)
   roof(b,cx,y+22,z,25,9,48,'#b44a32')
-  b.box('#ead39f',cx,y+4,z,38,26,16)
+  b.wall('#ead39f',cx,y+4,z,38,26,16,y)
   for(let dz of [-14,-8,8,14])b.box(steel,cx-side*11,y+14,z+dz,1,7,2)
-  b.box('#ffe3b4',x,(top+y)/2-4,z,10,top-y+8,10)
+  b.wall('#ffe3b4',x,(top+y)/2-4,z,10,top-y+8,10,y)
   for(let h of [-13,0,9,10])b.box(h===9?'#93503b':ivory,x,top+h,z,12,1,12)
   for(let s of [-1,1]){
     for(let u of [-2,2]){
@@ -236,7 +239,7 @@ function campanile(b,x,y,z,side,index){
 const cypress = new T.OctahedronGeometry(.5,0)
 function village(site,index,rand,record){
   const {north,side}=site
-  const b=new Assembly(),smokeSources=[]
+  const b=new TownAssembly(),smokeSources=[]
   const colors=site.name==='Varenna'?['#c95135','#efac38','#e97548','#ffe1ad','#b24934']:['#fff0ce','#fab274','#ffdb95','#f9e0b6','#eca683','#fff3df','#ffcc96']
   const tiles=['#bc462c','#aa4734','#c96339','#d77043','#984334']
   const pick=a=>a[Math.floor(rand()*a.length)]
@@ -280,7 +283,7 @@ function village(site,index,rand,record){
       const base=terrainHeight(x,-z)
       const h=10+Math.floor(rand()*4)*4
       const w=13+rand()*6,d=14+rand()*7
-      b.box(pick(colors),x,base+h/2-7,z,w,h+14,d)
+      b.wall(pick(colors),x,base+h/2-7,z,w,h+14,d,base)
       roof(b,x,base+h,z,w+1.4,3+rand()*3,d+1.5,pick(tiles))
       if(rand()<.5){
         const east=x+w*.19,north=-z-4
@@ -291,8 +294,12 @@ function village(site,index,rand,record){
         for(let u of [-.31,0,.31]){
           const a=x-side*(w/2+.05),y=base+h-k
           b.lights.push(a-side*.25,y-1.4,z+d*u,0,x+w*u,y-1.4,z+d/2+.3,0)
+          const opening=b.p.length
           b.face(steel,[a,y,z+d*u-1],[a,y,z+d*u+1],[a,y-2.8,z+d*u+1],[a,y-2.8,z+d*u-1])
+          b.opening(opening)
+          const front=b.p.length
           b.face(steel,[x+w*u-1,y,z+d/2+.05],[x+w*u+1,y,z+d/2+.05],[x+w*u+1,y-2.8,z+d/2+.05],[x+w*u-1,y-2.8,z+d/2+.05])
+          b.opening(front)
         }
       }
       b.houseLights(start,x,base,z)

@@ -82,6 +82,8 @@ export default {
 
 Build one landmark around local zero and call `finish(name,x,y,z,angle)` to place it and start a fresh mesh. Use `slab` for a box measured from its base and `b.box` for one measured from its center. Use the supplied `random` and `pick` functions for repeatable variation. Custom geometry needs manual checks for dry foundations, overlaps and clearance.
 
+**Surface detail.** Village houses share a [small generated texture](src/towns/surfaces.js) for plaster, tiles, stone, shutters and doors. The `hip` helper applies roof tiles automatically. For cut stone on the sides of a foundation, use `slab(stone,0,-5,0,12,5,12,true)`. For plaster, use `b.wall(color,x,centerY,z,width,height,depth,entranceY)`. Set `entranceY` to the local street height so the weathering starts at the foot of the wall. Check the result in the town survey with the **Crowd** and **Gondola** cameras.
+
 **Shadows.** Everything built here casts and receives sun shadows without extra work. [townShadows.js](src/townShadows.js) splits towns into sections of up to 400 m and keeps one depth map from the sun for each nearby section. Maps are drawn again as the sun moves, not as the camera does, so town geometry must stay still. Attach decoration to the wall behind it with a gap of about 0.1 m, as `arch` does, to avoid stray shadow lines.
 
 ## Add residents
