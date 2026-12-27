@@ -108,6 +108,13 @@ const fieldUniforms=`
     }
     return weatherColumn(localMap,wideMap,area,farRegion[i],point);
   }
+  float clearance(int i,vec2 point,sampler2D localMap,sampler2D wideMap,bool generated){
+    vec3 area=region[i].xyz;
+    if(!generated)return weatherClearance(localMap,wideMap,area,farRegion[i],point);
+    vec2 offset=abs(point-area.xy)/area.z;
+    // The eye is near the middle of the grid, so a ray never comes back.
+    return max(offset.x,offset.y)>=.49?100000.:mapClearance(localMap,area,point);
+  }
 `
 // Height of the shadow cast by the surrounding skyline. Cache it in
 // world coordinates so every sample along a ray can test the same ridges.
@@ -132,6 +139,17 @@ const lighting=`
   uniform float daylight,twilight,moonlight,winter;
   uniform vec3 sunDir,hazeColor;
 `
+// Light reaching a droplet, shared by the banks and the rain near the eye.
+const cloudLight=`
+  uniform float occupancy;
+  vec3 cloudBeam(){return mix(vec3(.09,.14,.24)*moonlight,directColor(),daylight);}
+  vec3 cloudAmbient(){
+    return mix(vec3(.001,.002,.005)+vec3(.014,.023,.043)*moonlight,
+               mix(vec3(.235,.32,.47),vec3(.067,.126,.263),twilight),daylight);
+  }
+  vec3 rainGlint(){return cloudAmbient()+.7*cloudBeam()+vec3(.026,.012,.004)*occupancy;}
+`
+const marchSteps=48
 const trace=`
   ${depth}
   ${fieldUniforms}
@@ -148,7 +166,10 @@ const trace=`
   uniform sampler2D currents;
   uniform vec3 windRegion;
   uniform sampler2D lamps;
-  uniform float occupancy;
+  ${cloudLight}
+  // Falling drops, kept apart from the filtered volume, and the distance to
+  // the visible cloud weighted by its opacity.
+  float streaks=0.,cloudReach=0.,cloudWeight=0.;
 
   float grain(vec3 p){return textureLod(grain3,p/64.,0.).r-.5;}
 
@@ -180,15 +201,13 @@ const trace=`
     if(veil||fragment)end=min(end,12500.);
     if(end<=start)return;
     if(fragment)scale=region[i].w== -2.?55.:108.;
-    float steps=clamp(ceil((end-start)/max(5.,scale*.22)),10.,48.);
-    if(veil)steps=clamp(ceil((end-start)/220.),8.,48.);
-    float ds=(end-start)/steps;
+    float stride=veil?90.:max(7.,scale*.3);
+    float across=max(.001,length(ray.xz));
     vec3 lamp=mix(moonDir,sunDir,smoothstep(.02,.35,daylight));
     float mu=max(0.,dot(ray,lamp));
     float glow=.055/(1.065-mu)+.006/(1.006-mu);
-    vec3 beam=mix(vec3(.09,.14,.24)*moonlight,directColor(),daylight);
-    vec3 ambient=mix(vec3(.001,.002,.005)+vec3(.014,.023,.043)*moonlight,
-                     mix(vec3(.235,.32,.47),vec3(.067,.126,.263),twilight),daylight);
+    vec3 beam=cloudBeam();
+    vec3 ambient=cloudAmbient();
     vec3 distant=horizonColor(ray);
     vec3 sky=skyRadiance(ray);
     bool raining=!veil&&!fragment&&region[i].w>0.;
@@ -200,27 +219,39 @@ const trace=`
       if(wet>0.&&all(lessThan(abs(local-.5),vec2(.5)))){
         float nearRain=drops(i,ray,5.)*smoothstep(5.,6.,end);
         float farRain=drops(i,ray,13.)*smoothstep(13.,14.,end);
-        vec3 glint=ambient+.7*beam+vec3(.026,.012,.004)*occupancy;
-        result.rgb+=result.a*wet*glint*(.26*nearRain+.14*farRain);
+        streaks+=result.a*wet*(.26*nearRain+.14*farRain);
       }
     }
-    float curve=veil?0.:1.-smoothstep(0.,450.,start);
     vec2 along=lamp.xz*vec2(1.,-1.);
     float lowMist=1.-smoothstep(170.,700.,slab[i].y);
     float sunWeight=smoothstep(0.,.06,sunDir.y);
-    for(int k=0;k<48;k++){
-      if(float(k)>=steps||result.a<.008)break;
-      // Quadratic spacing near the eye resolves ropes inside a deep bank.
-      float fraction=(float(k)+jitter)/steps;
-      float dist=start+(end-start)*mix(fraction,fraction*fraction,curve);
-      float segment=ds*mix(1.,(2.*float(k)+1.)/steps,curve);
+    float cursor=start;
+    for(int k=0;k<${marchSteps};k++){
+      if(cursor>=end||result.a<.008)break;
+      // Short steps near the eye resolve ropes inside a deep bank. Lengthen
+      // them with distance, and as the samples run out, to reach the end.
+      float progress=float(k)/${marchSteps}.;
+      float hurry=(.3+progress)*(end-cursor)/float(${marchSteps}-k);
+      float pace=min(stride+.006*cursor,3.+.16*cursor);
+      float segment=min(end-cursor,max(pace,hurry*mix(smoothstep(0.,450.,cursor),1.,progress*progress)));
+      float dist=cursor+segment*jitter;
+      cursor+=segment;
       vec3 p=origin+ray*dist;
       vec2 point=p.xz*vec2(1.,-1.);
       vec3 profile=sampleProfile(i,point,localMap,wideMap,veil||fragment);
       float height=(profile.g-profile.r)*thickness;
-      if(profile.b<.001||height<=0.)continue;
+      if(profile.b<.001||height<=0.){
+        // Spend the samples where the cloud is.
+        cursor=max(cursor,dist+clearance(i,point,localMap,wideMap,veil||fragment)/across);
+        continue;
+      }
       float h=(p.y-slab[i].x-profile.r*thickness)/height;
-      if(h<-.13||h>1.13)continue;
+      if(h<-.13||h>1.13){
+        // Banks follow the ground. Allow for slopes of up to 45 degrees.
+        float gap=(max(-h,h-1.)-.13)*height;
+        cursor=max(cursor,dist+gap/(across+abs(ray.y)));
+        continue;
+      }
 
       if(veil){
         // Keep the body translucent with a rolling, feathered upper edge.
@@ -230,6 +261,8 @@ const trace=`
         float edge=1.-smoothstep(.56,1.06,h+curl*.24);
         float depth=profile.b*slab[i].z*segment*edge*(1.+curl*.36)*smoothstep(-.1,.06,h);
         float scatter=1.-exp(-depth);
+        cloudReach+=result.a*scatter*dist;
+        cloudWeight+=result.a*scatter;
         result.rgb+=result.a*scatter*(ambient*.73+distant*.48+beam*.13*glow);
         result.a*=1.-scatter;
         continue;
@@ -254,6 +287,8 @@ const trace=`
         float absorbed=1.-exp(-density*slab[i].z*segment);
         vec3 lit=ambient*(.64+.46*h)+beam*mountainSun(p)*(.22+.32*h+.16*curl+.45*glow);
         lit=mix(lit,distant,.76*smoothstep(2400.,11500.,dist));
+        cloudReach+=result.a*absorbed*dist;
+        cloudWeight+=result.a*absorbed;
         result.rgb+=result.a*absorbed*lit;
         result.a*=1.-absorbed;
         continue;
@@ -317,14 +352,15 @@ const trace=`
       light=mix(light,distant,.64*smoothstep(2400.,14700.,dist));
       light=mix(light,sky,smoothstep(14000.,24700.,dist));
       float absorbed=1.-exp(-optical);
+      cloudReach+=result.a*absorbed*dist;
+      cloudWeight+=result.a*absorbed;
       result.rgb+=result.a*absorbed*light;
       result.a*=1.-absorbed;
     }
   }
-  vec4 traceClouds(vec3 v,float z){
+  vec4 traceClouds(vec3 v,float z,float jitter){
     vec3 ray=normalize(v);
     float limit=min(26000.,z*length(v));
-    float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
     vec4 c=vec4(0.,0.,0.,1.);
     for(int k=0;k<6;k++){
       if(k>=count||c.a<.008)break;
@@ -356,9 +392,21 @@ const march=`
   ${lighting}
   ${scattering}
   ${trace}
+  uniform float phase;
+  layout(location=1) out highp vec4 trail;
+  // Any 4x4 block holds sixteen evenly spaced offsets. The composite covers
+  // exactly one block, so the pattern cancels. The phase moves every frame.
+  float tile(ivec2 p){
+    ivec2 a=p&1,b=(p>>1)&1;
+    int order=4*((a.x^a.y)*2+a.y)+(b.x^b.y)*2+b.y;
+    return (float(order)+.5)/16.;
+  }
   void main(){
     vec3 v=(unproject*vec4(coord*2.-1.,1.,1.)).xyz;
-    vec4 c=traceClouds(v,eyeDepth(coord));
+    float z=eyeDepth(coord);
+    vec4 c=traceClouds(v,z,fract(tile(ivec2(gl_FragCoord.xy))+phase));
+    float reach=cloudWeight>.001?cloudReach/cloudWeight:min(26000.,z*length(v));
+    trail=vec4(min(1.,streaks),reach,z,1.);
     // Preserve dark moonlit gradients in an 8-bit target.
     gl_FragColor=vec4(sqrt(max(c.rgb,vec3(0.))*.25),c.a);
   }`
@@ -404,13 +452,52 @@ const groundSun=`
     gl_FragColor=vec4(exp(-cloudDepth(vec3(p.x,max(ground,0.),p.y),sunDir)),0.,0.,1.);
   }`
 
+// Blend each frame with the last one, followed back to where the cloud was
+// on screen. A cloud's own drift between frames is far below one cell.
+const accumulate=`
+  varying vec2 coord;
+  uniform sampler2D volume,trail,pastVolume,pastTrail;
+  uniform mat4 unproject,pastView;
+  uniform vec3 origin;
+  uniform float fresh;
+  vec4 decode(vec4 c){return vec4(4.*c.rgb*c.rgb,c.a);}
+  void main(){
+    ivec2 cell=ivec2(gl_FragCoord.xy),edge=textureSize(volume,0)-1;
+    vec4 now=texelFetch(volume,cell,0);
+    vec4 here=texelFetch(trail,cell,0);
+    vec4 low=now,high=now;
+    for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
+      vec4 near=texelFetch(volume,clamp(cell+ivec2(i,j),ivec2(0),edge),0);
+      low=min(low,near);
+      high=max(high,near);
+    }
+    vec3 ray=normalize((unproject*vec4(coord*2.-1.,1.,1.)).xyz);
+    vec4 clip=pastView*vec4(origin+ray*here.g,1.);
+    vec2 uv=clip.xy/clip.w*.5+.5;
+    float keep=1.-fresh;
+    if(clip.w<=0.||any(greaterThan(abs(uv-.5),vec2(.5))))keep=0.;
+    if(keep>0.){
+      // Rays that stopped at a different surface saw a different cloud.
+      float z=texture2D(pastTrail,uv).b;
+      float change=abs(z-here.b)/max(2.,.1*min(z,here.b));
+      keep*=1.-smoothstep(.5,1.5,change);
+      vec4 past=clamp(texture2D(pastVolume,uv),low,high);
+      now=mix(decode(now),decode(past),keep);
+      now.rgb=sqrt(now.rgb*.25);
+    }
+    gl_FragColor=now;
+  }`
+
 const composite=`
   varying vec2 coord;
   ${lighting}
+  ${scattering}
+  ${cloudLight}
   ${depth}
   ${fieldUniforms}
-  uniform sampler2D sceneColor,volume;
+  uniform sampler2D sceneColor,volume,trail;
   uniform vec2 grid;
+  uniform bool rayDepth;
   ${extinction}
   vec3 shadow(vec3 color,float z){
     if(z>=15000.)return color;
@@ -427,24 +514,34 @@ const composite=`
   }
   void main(){
     vec2 cell=coord*grid-.5;
+    vec2 base=floor(cell+.5),part=cell+.5-base;
     float z=eyeDepth(coord);
     vec4 sum=vec4(0.);
-    float total=0.;
-    // Thin ridge condensations can occupy only one ray step. Filter the
-    // jitter over neighbouring rays while retaining hard terrain silhouettes.
-    for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
-      vec2 sampleCell=floor(cell+.5)+vec2(float(i),float(j));
-      vec2 uv=(sampleCell+.5)/grid;
-      vec2 f=1.-smoothstep(vec2(0.),vec2(1.5),abs(cell-sampleCell));
-      float dz=abs(eyeDepth(uv)-z)/max(2.,z*.08);
-      float weight=f.x*f.y/(1.+dz*dz);
+    float total=0.,rain=0.,rainTotal=0.;
+    // Slide a 4x4 box over the cells. The outer columns share one weight, so
+    // each of the sixteen ray offsets counts equally wherever the pixel lies.
+    // Retain hard terrain silhouettes.
+    for(int j=-2;j<=2;j++)for(int i=-2;i<=2;i++){
+      vec2 at=vec2(float(i),float(j));
+      vec2 uv=(base+at+.5)/grid;
+      vec2 f=mix(vec2(1.),1.-part,equal(at,vec2(-2.)))*mix(vec2(1.),part,equal(at,vec2(2.)));
+      vec4 ray=texture2D(trail,uv);
+      // An 8-bit target cannot hold the depth each ray was traced to.
+      float dz=abs((rayDepth?ray.b:eyeDepth(uv))-z)/max(2.,z*.08);
+      float solid=1./(1.+dz*dz);
+      float weight=f.x*f.y*solid;
       vec4 sampleCloud=texture2D(volume,uv);
       sampleCloud.rgb*=4.*sampleCloud.rgb;
       sum+=weight*sampleCloud;
       total+=weight;
+      // Raindrops are sharp and carry no jitter. Keep their filter tight.
+      vec2 tight=1.-smoothstep(vec2(0.),vec2(1.5),abs(part-.5-at));
+      rain+=tight.x*tight.y*solid*ray.r;
+      rainTotal+=tight.x*tight.y*solid;
     }
     // Thin nearby rigging may miss every reduced-resolution depth sample.
     vec4 cloud=total<.003?vec4(0.,0.,0.,1.):sum/total;
+    if(rainTotal>.003)cloud.rgb+=rainGlint()*rain/rainTotal;
     gl_FragColor=vec4(shadow(texture2D(sceneColor,coord).rgb,z)*cloud.a+cloud.rgb,1.);
     #include <colorspace_fragment>
   }`
@@ -480,16 +577,22 @@ export function createClouds(light,smoke){
       colorSpace:T.SRGBColorSpace,depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType)
     }),
     volume:new T.WebGLRenderTarget(1,1,{
-      depthBuffer:false,minFilter:T.NearestFilter,magFilter:T.NearestFilter
+      count:2,depthBuffer:false,minFilter:T.NearestFilter,magFilter:T.NearestFilter
     })
   })
   const main=targets()
   let reflection
+  // Only the main view accumulates. Each lake level shares one reflection
+  // buffer, so its last frame may show different water.
+  const history={frame:0,view:new T.Matrix4(),eye:new T.Vector3(),
+    spare:targets().volume,
+    blends:[0,1].map(()=>new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:false}))}
   const vectors=Type=>({value:Array.from({length:6},()=>new Type())})
   const u={
     centre:{value:horizon.centre},relief:{value:relief},ridge:{value:horizon.texture},
     ...light,...cloudUniforms,sceneDepth:{value:null},planes:{value:new T.Vector2()},
-    sceneColor:{value:null},volume:{value:null},grid:{value:new T.Vector2()},
+    sceneColor:{value:null},volume:{value:null},trail:{value:null},phase:{value:0},rayDepth:{value:false},
+    grid:{value:new T.Vector2()},
     origin:{value:new T.Vector3()},unproject:{value:new T.Matrix4()},grain3:{value:cloudNoise()},
     order:{value:new Int32Array(6)},currents:{value:null},windRegion:{value:new T.Vector3()},
     veilMap:{value:null},scudMap:{value:null},capMap:{value:null},
@@ -508,6 +611,14 @@ export function createClouds(light,smoke){
     return mesh
   }
   const clouds=pass(march),resolve=pass(composite)
+  const past={
+    volume:{value:null},trail:{value:null},pastVolume:{value:null},pastTrail:{value:null},
+    unproject:u.unproject,origin:u.origin,pastView:{value:history.view},fresh:{value:1}
+  }
+  const blend=new T.Mesh(clouds.geometry,new T.ShaderMaterial({
+    uniforms:past,vertexShader:quad,fragmentShader:accumulate,depthTest:false,depthWrite:false
+  }))
+  blend.frustumCulled=false
   let film
   const flat=new T.OrthographicCamera()
   const size=new T.Vector2()
@@ -520,8 +631,10 @@ export function createClouds(light,smoke){
       float z=1./gl_FragCoord.w;
       if(z>eyeDepth(uv))discard;
       vec3 v=(unproject*vec4(uv*2.-1.,1.,1.)).xyz;
-      vec4 cloud=traceClouds(v,z);
-      return color*cloud.a+cloud.rgb;
+      // Puffs are drawn at full size without a filter. Use a finer, fixed dither.
+      float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+      vec4 cloud=traceClouds(v,z,jitter);
+      return color*cloud.a+cloud.rgb+rainGlint()*streaks;
     }`)
   function load(fields,time){
     u.elapsed.value=time
@@ -568,19 +681,46 @@ export function createClouds(light,smoke){
     renderer.render(ground.pass,flat)
     renderer.setRenderTarget(null)
   }
+  // Average the moving dither over about ten frames. Start again after a cut,
+  // a seek or a change of weather.
+  function settle(renderer,camera,volume,layers,time){
+    const {spare,blends,eye,view}=history,{width,height}=volume
+    const cut=spare.width!==width||spare.height!==height||layers!==history.layers||
+      !(Math.abs(time-history.time)<1)||eye.distanceToSquared(u.origin.value)>30**2
+    history.run=cut?0:history.run+1
+    past.fresh.value=Math.max(.1,1/(history.run+1))
+    past.volume.value=volume.textures[0]
+    past.trail.value=volume.textures[1]
+    past.pastVolume.value=blends[0].texture
+    past.pastTrail.value=spare.textures[1]
+    blends[1].setSize(width,height)
+    renderer.setRenderTarget(blends[1])
+    renderer.render(blend,flat)
+    u.volume.value=blends[1].texture
+    blends.reverse()
+    history.spare=volume
+    main.volume=spare
+    spare.setSize(width,height)
+    view.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
+    eye.copy(u.origin.value)
+    Object.assign(history,{layers,time,frame:history.frame+1})
+  }
   function render(renderer,scene,camera,fields,time,mirror=null,meter,photo){
     if(mirror)size.set(mirror.width,mirror.height)
     else renderer.getDrawingBufferSize(size)
     const {opaque,volume}=mirror?(reflection??=targets()):main
     u.sceneDepth.value=opaque.depthTexture
     u.sceneColor.value=opaque.texture
-    u.volume.value=volume.texture
+    u.volume.value=volume.textures[0]
+    u.trail.value=volume.textures[1]
     const budget=420000*Math.min(1,3/Math.max(1,fields.length))
     const scale=mirror?.5:Math.min(1,Math.sqrt(budget/(size.x*size.y)))
     const hdr=renderer.extensions.has('EXT_color_buffer_float')
+    u.rayDepth.value=hdr
     if(hdr){
       opaque.texture.type=T.HalfFloatType
       opaque.texture.colorSpace=T.LinearSRGBColorSpace
+      for(const target of [volume,history.spare])for(const texture of target.textures)texture.type=T.HalfFloatType
     }
     // Canvas antialiasing only sees the final fullscreen quad. Multisample
     // the pass that draws geometry, including the reflected shoreline.
@@ -627,8 +767,11 @@ export function createClouds(light,smoke){
       u.origin.value.y=scene.position.y-u.origin.value.y
       for(const j of [1,5,9,13])u.unproject.value.elements[j]*=-1
     }
+    const steady=hdr&&!mirror
+    u.phase.value=steady?history.frame*.618034%1:0
     renderer.setRenderTarget(volume)
     renderer.render(clouds,flat)
+    if(steady)settle(renderer,camera,volume,fields.length,time)
     meter?.stage("Composite & film",true)
     if(mirror)renderer.setRenderTarget(mirror)
     else film.begin(renderer,size.x,size.y,opaque.texture.type)

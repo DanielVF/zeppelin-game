@@ -1,5 +1,6 @@
 // Visible condensation is diagnostic. It never feeds back into the wind or
 // consumes one of the three weather-editor layers.
+import {markClearance} from './clearance.js'
 import {windVeil} from './breeze.js'
 import {terrainHeight,noise} from './terrain.js'
 import {windAt} from './wind.js'
@@ -143,6 +144,7 @@ export function windCloudMaps(state){
    }
  }
  const active=layers.filter(l=>l.data.some((value,i)=>i%4===2&&value>0))
+ for(const l of active)markClearance(l.data,l.size)
  if(active.length&&flow)active[0].currents=flow.map
  return active
 }

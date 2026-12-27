@@ -1,4 +1,5 @@
 import {windCloudMaps} from './windClouds.js'
+import {markClearance} from './clearance.js'
 import {weatherAt,column} from './weather.js'
 
 // Keep small wisps near the ship while covering the full 26 km ray range
@@ -16,9 +17,8 @@ function grid(state,l,size,cell){
   data[p+2]=Math.round((c?.density??0)*255)
   data[p+1]=l.kind==='cumulus'&&data[p+2]===0?data[p]:
     Math.min(255,Math.round(((c?.top??l.top)-l.low)*range))
-  data[p+3]=255
  }
- return {data,size,east,north,span}
+ return {data:markClearance(data,size),size,east,north,span}
 }
 
 export function sampleMaps(state){
