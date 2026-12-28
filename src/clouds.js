@@ -88,6 +88,8 @@ const fieldUniforms=`
   uniform sampler2D veilMap,scudMap,capMap;
   uniform vec3 farRegion[6];
   uniform vec4 region[6],slab[6];
+  // Where the outer fade of a generated layer is centred.
+  uniform vec2 focus[6];
   uniform int order[6];
   uniform int count;
   uniform float elapsed;
@@ -103,7 +105,10 @@ const fieldUniforms=`
       if(r>=.49)return vec3(0.);
       vec2 uv=offset+.5;
       vec3 c=texture2D(localMap,uv).rgb;
-      c.b*=1.-smoothstep(.39,.49,r);
+      // The grid moves in steps of a twentieth of its span. Fade out early
+      // enough that its border stays hidden while the focus catches up.
+      vec2 away=abs(point-focus[i])/area.z;
+      c.b*=1.-smoothstep(.35,.44,max(away.x,away.y));
       return c;
     }
     return weatherColumn(localMap,wideMap,area,farRegion[i],point);
@@ -149,7 +154,7 @@ const cloudLight=`
   }
   vec3 rainGlint(){return cloudAmbient()+.7*cloudBeam()+vec3(.026,.012,.004)*occupancy;}
 `
-const marchSteps=48
+const marchSteps=48,sliceCount=20
 const trace=`
   ${depth}
   ${fieldUniforms}
@@ -185,14 +190,46 @@ const trace=`
     return smoothstep(.79,.96,line);
   }
 
-  // Integrate the segment between the camera and the first opaque surface.
+  // Fog, scud and the wind veil fill the same air, so drawing one whole layer
+  // over another shows the far one through the near one. Sort their samples
+  // into shared slices of the ray, each 1.4 times as far away as the last.
   // RGB is premultiplied in-scattering. Alpha carries remaining transmission.
-  void layer(int i,sampler2D localMap,sampler2D wideMap,bool veil,bool fragment,vec3 ray,float limit,float jitter,inout vec4 result){
+  vec4 slices[${sliceCount}];
+  // The current layer's share of its current slice, and the light that gets
+  // there past this layer and those already marched.
+  int slice=0;
+  vec4 share=vec4(0.,0.,0.,1.);
+  float remaining=1.;
+
+  void mergeSlice(){
+    // Average the two orders. Layers mixed within a slice have no front.
+    vec4 other=slices[slice];
+    slices[slice]=vec4(.5*(other.rgb*(1.+share.a)+share.rgb*(1.+other.a)),other.a*share.a);
+    share=vec4(0.,0.,0.,1.);
+  }
+  void absorb(float dist,float absorbed,vec3 light){
+    int next=clamp(int(2.*log2(max(dist,1.)/25.)),0,${sliceCount-1});
+    if(next>slice){
+      float passed=slices[slice].a;
+      mergeSlice();
+      for(int k=slice+1;k<next;k++)passed*=slices[k].a;
+      remaining*=passed;
+      slice=next;
+    }
+    share.rgb+=share.a*absorbed*light;
+    share.a*=1.-absorbed;
+    cloudReach+=remaining*absorbed*dist;
+    cloudWeight+=remaining*absorbed;
+    remaining*=1.-absorbed;
+  }
+
+  // Integrate the segment between the camera and the first opaque surface.
+  void layer(int i,sampler2D localMap,sampler2D wideMap,bool veil,bool fragment,vec3 ray,float limit,float jitter){
     float slope=abs(ray.y)<.00001?.00001:ray.y;
     vec2 hit=(slab[i].xy-origin.y)/slope;
     float start=max(0.,min(hit.x,hit.y));
     float end=min(limit,max(hit.x,hit.y));
-    if(end<=start||result.a<.008)return;
+    if(end<=start)return;
     vec2 source=region[i].xy;
     float span=region[i].z;
     float thickness=slab[i].y-slab[i].x;
@@ -219,15 +256,17 @@ const trace=`
       if(wet>0.&&all(lessThan(abs(local-.5),vec2(.5)))){
         float nearRain=drops(i,ray,5.)*smoothstep(5.,6.,end);
         float farRain=drops(i,ray,13.)*smoothstep(13.,14.,end);
-        streaks+=result.a*wet*(.26*nearRain+.14*farRain);
+        streaks+=wet*(.26*nearRain+.14*farRain);
       }
     }
     vec2 along=lamp.xz*vec2(1.,-1.);
     float lowMist=1.-smoothstep(170.,700.,slab[i].y);
     float sunWeight=smoothstep(0.,.06,sunDir.y);
     float cursor=start;
+    slice=0;
+    remaining=1.;
     for(int k=0;k<${marchSteps};k++){
-      if(cursor>=end||result.a<.008)break;
+      if(cursor>=end||remaining<.008)break;
       // Short steps near the eye resolve ropes inside a deep bank. Lengthen
       // them with distance, and as the samples run out, to reach the end.
       float progress=float(k)/${marchSteps}.;
@@ -261,10 +300,7 @@ const trace=`
         float edge=1.-smoothstep(.56,1.06,h+curl*.24);
         float depth=profile.b*slab[i].z*segment*edge*(1.+curl*.36)*smoothstep(-.1,.06,h);
         float scatter=1.-exp(-depth);
-        cloudReach+=result.a*scatter*dist;
-        cloudWeight+=result.a*scatter;
-        result.rgb+=result.a*scatter*(ambient*.73+distant*.48+beam*.13*glow);
-        result.a*=1.-scatter;
+        absorb(dist,scatter,ambient*.73+distant*.48+beam*.13*glow);
         continue;
       }
       vec3 q=(p-vec3(drift[i].x,0.,-drift[i].y))/scale;
@@ -287,10 +323,7 @@ const trace=`
         float absorbed=1.-exp(-density*slab[i].z*segment);
         vec3 lit=ambient*(.64+.46*h)+beam*mountainSun(p)*(.22+.32*h+.16*curl+.45*glow);
         lit=mix(lit,distant,.76*smoothstep(2400.,11500.,dist));
-        cloudReach+=result.a*absorbed*dist;
-        cloudWeight+=result.a*absorbed;
-        result.rgb+=result.a*absorbed*lit;
-        result.a*=1.-absorbed;
+        absorb(dist,absorbed,lit);
         continue;
       }
       q.y*=1.6;
@@ -352,20 +385,25 @@ const trace=`
       light=mix(light,distant,.64*smoothstep(2400.,14700.,dist));
       light=mix(light,sky,smoothstep(14000.,24700.,dist));
       float absorbed=1.-exp(-optical);
-      cloudReach+=result.a*absorbed*dist;
-      cloudWeight+=result.a*absorbed;
-      result.rgb+=result.a*absorbed*light;
-      result.a*=1.-absorbed;
+      absorb(dist,absorbed,light);
     }
+    mergeSlice();
   }
   vec4 traceClouds(vec3 v,float z,float jitter){
     vec3 ray=normalize(v);
     float limit=min(26000.,z*length(v));
-    vec4 c=vec4(0.,0.,0.,1.);
+    for(int k=0;k<${sliceCount};k++)slices[k]=vec4(0.,0.,0.,1.);
+    // Start with the layer the ray is likely to meet first. The rest can stop
+    // early once it hides them.
     for(int k=0;k<6;k++){
-      if(k>=count||c.a<.008)break;
+      if(k>=count)break;
       int i=order[ray.y>=0.?k:count-1-k];
-      ${dispatchLayer(args=>`layer(${args},ray,limit,jitter,c);`)}
+      ${dispatchLayer(args=>`layer(${args},ray,limit,jitter);`)}
+    }
+    vec4 c=vec4(0.,0.,0.,1.);
+    for(int k=0;k<${sliceCount};k++){
+      c.rgb+=c.a*slices[k].rgb;
+      c.a*=slices[k].a;
     }
     // Shafts of sunlight in the intervening aerosol layer. Estimate the
     // lit fraction along the view ray, terminating at the actual surface.
@@ -598,7 +636,7 @@ export function createClouds(light,smoke){
     veilMap:{value:null},scudMap:{value:null},capMap:{value:null},
     bank0:{value:null},bank1:{value:null},bank2:{value:null},
     far0:{value:null},far1:{value:null},far2:{value:null},farRegion:vectors(T.Vector3),
-    region:vectors(T.Vector4),slab:vectors(T.Vector4),drift:vectors(T.Vector2),wind:vectors(T.Vector2),
+    focus:vectors(T.Vector2),region:vectors(T.Vector4),slab:vectors(T.Vector4),drift:vectors(T.Vector2),wind:vectors(T.Vector2),
     lamps:{value:lampMap()},occupancy:{value:0},
     elapsed:{value:0},count:{value:0}
   }
@@ -656,6 +694,7 @@ export function createClouds(light,smoke){
         u.farRegion.value[i].set(f.far.east,f.far.north,f.far.span)
       }
       u.region.value[i].set(f.east,f.north,f.span,code)
+      u.focus.value[i].set(...f.focus??[f.east,f.north])
       u.wind.value[i].set(f.windEast,-f.windNorth)
       u.slab.value[i].set(f.low,f.high,3/f.visibility,f.detail)
       u.drift.value[i].set(f.windEast*time,f.windNorth*time)
@@ -671,7 +710,7 @@ export function createClouds(light,smoke){
     const x=Math.round(position.x/cell)*cell,z=Math.round(position.z/cell)*cell
     cloudGrid.value.set(x,z,strength,Math.max(0,sun.y))
     if(!strength)return
-    const stamp=[x,z,...sun.toArray().map(v=>v.toFixed(3))].join()
+    const stamp=[x,z,fields.stage,...sun.toArray().map(v=>v.toFixed(3))].join()
     if(baked?.fields===fields&&baked.stamp===stamp)return
     baked={fields,stamp}
     ground??={pass:pass(groundSun),target:new T.WebGLRenderTarget(cloudCells,cloudCells,{format:T.RedFormat,depthBuffer:false})}

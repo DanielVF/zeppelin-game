@@ -666,9 +666,9 @@ export function createWorld(canvas,{preview=false,getOverlay,placeGlasses,wallCh
     if(!shore&&view.shore)poses.push(view.shore)
     const air=windAir(state.worldTime==null?{...state,worldTime:Date.UTC(2026,5,15,7)}:state)
     const weatherKey=JSON.stringify(state.weather)
-    const fields=maps(state,weatherKey)
+    const latestFields=maps(state,weatherKey)
     const overlay=rig?undefined:getOverlay?.(state)
-    const frame=[shore?.east,shore?.north,shore?.height,shore?.yaw,shore?.pitch,state.bob,JSON.stringify(poses),positioning,view.loupe?.x,view.loupe?.y,view.exposing,(captain||positioning)&&wallChart?.key(state),view.rig&&Object.values(view.rig).join(),overlay,fields,weatherKey,vegetation.version,lakeView.windVersion,air.second,view.station,view.sky,captain,state.target,state.freeHelm,state.rudder,state.rudderAngle,state.elevatorAngle,state.throttle?.join(),view.bridgeX,view.bridgeZ,view.binoculars,view.lamps?.join(),view.reading,port,(port||captain)&&state.elevator,(port||captain)&&state.freePitch,(port||captain)&&state.ballast.join(),(port||captain)&&state.gas.join(),width,height,east,north,alt,heading,pitch,roll,time,speed,state.mission,state.mooring,view.external,view.yaw,view.pitch,view.zoom,view.side]
+    const frame=[shore?.east,shore?.north,shore?.height,shore?.yaw,shore?.pitch,state.bob,JSON.stringify(poses),positioning,view.loupe?.x,view.loupe?.y,view.exposing,(captain||positioning)&&wallChart?.key(state),view.rig&&Object.values(view.rig).join(),overlay,latestFields,weatherKey,vegetation.version,lakeView.windVersion,air.second,view.station,view.sky,captain,state.target,state.freeHelm,state.rudder,state.rudderAngle,state.elevatorAngle,state.throttle?.join(),view.bridgeX,view.bridgeZ,view.binoculars,view.lamps?.join(),view.reading,port,(port||captain)&&state.elevator,(port||captain)&&state.freePitch,(port||captain)&&state.ballast.join(),(port||captain)&&state.gas.join(),width,height,east,north,alt,heading,pitch,roll,time,speed,state.mission,state.mooring,view.external,view.yaw,view.pitch,view.zoom,view.side]
     frame.push(!!state.sway,state.flightId)
     if(!preview&&!view.exposing&&previousFrame&&frame.every((v,i)=>v===previousFrame[i]))return
     meter?.begin(renderer)
@@ -809,6 +809,7 @@ export function createWorld(canvas,{preview=false,getOverlay,placeGlasses,wallCh
     meter?.stage("Town shadows",true)
     if(townShadows.update(renderer,detail,air.second,preview))previousFrame=undefined
     if(city?.shade(renderer,camera,preview))previousFrame=undefined
+    const fields=maps.blend(renderer,time)
     clouds.shade(renderer,fields,camera.position,time)
     for(const t of tiles.values())for(const tree of t.trees??[])tree.visible=false
     meter?.stage("Lake reflections",true)
