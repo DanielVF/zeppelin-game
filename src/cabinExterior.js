@@ -5,10 +5,11 @@ import {roundedRect,sheet} from './cabinParts.js'
 import {battenRows,battens,bay,floorHeight,frontPosts,hatch,head,ribs,sideEdges,sill,vault,wallFrame,wallFront,wallSide} from './cabinShell.js'
 
 // The control car and the after car from outside: the same posts, panes and
-// battens as the bridge, with doped cotton drawn over the frame. Coordinates
+// battens as the bridge, with silver-doped cotton drawn over the frame. Coordinates
 // are relative to the standing eye, as in cabinShell.js, and in metres. The
 // glass is opaque, so nothing behind it needs drawing.
-const cloth='#eadfc3',tape='#d2c6a6',belly='#d9ceb2',aluminium='#a9b1b4',post='#8b9598',dark='#59636a'
+export const cloth='#c2c6c5'
+const tape='#d3d6d4',belly='#b4b8b7',aluminium='#a9b1b4',post='#8b9598',dark='#59636a'
 const glass='#2f4a58',sky='#6f95a6',rubber='#3a3532',strap='#77706a'
 const skin=.03,shoulder=.74,midship=1.65
 const keel=-cabBottomDown-standingEye[1]
@@ -17,13 +18,14 @@ const still=new T.Quaternion(),tone=new T.Color(),glint=new T.Color('#9dbccb')
 
 // Build a part in a frame of its own, then add it to the ship.
 function within(b,matrix,build){
- const part=new Assembly(),{p,c}=part,e=matrix.elements
+ const part=new Assembly(b.surfaces),{p,c}=part,e=matrix.elements
  build(part)
  for(let i=0;i<p.length;i+=3){
    const x=p[i],y=p[i+1],z=p[i+2]
    b.p.push(e[0]*x+e[4]*y+e[8]*z+e[12],e[1]*x+e[5]*y+e[9]*z+e[13],e[2]*x+e[6]*y+e[10]*z+e[14])
    b.c.push(c[i],c[i+1],c[i+2])
  }
+ for(const v of part.s??[])b.s?.push(v)
 }
 const shape=(b,color,geometry,x=0,y=0,z=0)=>b.part(plain(geometry),color,[x,y,z],[1,1,1],still)
 // Pressed metal without its hidden back. The face looks along -Z, outdoors.
@@ -179,9 +181,17 @@ function rigging(b,struts){
  for(const side of [-1,1]){
    for(const u of struts)for(const reach of [4,7])
      b.rod(post,.085,[side*(wallSide-.16),shoulder+.1,u+midship],[side*reach,7.3,u+midship])
-   b.rod(post,.05,[side*(wallSide-.1),shoulder,wallFront+.1],[side*4,6.2,wallFront-10])
+   // A forward stay of steel cable, with a turnbuckle within reach.
+   const foot=[side*(wallSide-.1),shoulder,wallFront+.1],top=[side*4,6.2,wallFront-10]
+   const along=f=>foot.map((v,i)=>v+(top[i]-v)*f)
+   b.rod(dark,.011,foot,top)
+   b.rod(aluminium,.018,along(.075),along(.105))
+   for(const f of [.072,.105])b.rod(dark,.014,along(f),along(f+.004))
  }
 }
+
+// Roughness and metalness for each of these colours.
+export const cabinSurfaces=[[cloth,.52,.5],[tape,.5,.5],[belly,.55,.45],[aluminium,.36,.85],[post,.4,.8],[dark,.5,.6],['glass',.1,0],[glass,.1,0],[sky,.1,0],[rubber,.8,0],[strap,.8,0]]
 
 // The shell of the control car can go in a part of its own, `front`, to hide
 // it from someone standing inside. Its rigging stays with the ship.

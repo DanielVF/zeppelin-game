@@ -404,7 +404,7 @@ export const surfaces={
  floor:make('cabin floor',solid,{defines:{FLOOR:1}}),
  drape:make('cabin curtain',solid,{side:T.DoubleSide}),
  cloth:make('cabin cloth',fabric,{defines:{CLOTH:1},side:T.DoubleSide}),
- glass:make('cabin glass',glass,{side:T.DoubleSide,transparent:true,depthWrite:false,blending:T.CustomBlending,
+ glass:make('cabin glass',glass,{side:T.DoubleSide,forceSinglePass:true,transparent:true,depthWrite:false,blending:T.CustomBlending,
    blendSrc:T.OneFactor,blendDst:T.OneFactor,blendEquation:T.AddEquation})
 }
 // `legible` holds the dimmest and brightest a face may get, its gloss,

@@ -6,7 +6,56 @@ import {nextSeed} from './math.js'
 // few draw calls: one mesh for shaped parts, one instanced mesh for each
 // repeated shape, and one batch for everything that moves. The original
 // parts stay behind on a layer of their own, where the pointer finds them.
-export const pickLayer=1,castLayer=2
+export const pickLayer=1,castLayer=2,solidLayer=3
+
+// The shape of the cabin alone, white where it blocks the view. Follow the
+// position worked out in cabinShader.js.
+const shape=(side,colorWrite)=>new T.ShaderMaterial({side,colorWrite,
+ polygonOffset:!colorWrite,polygonOffsetFactor:1,polygonOffsetUnits:2,vertexShader:`
+ #include <batching_pars_vertex>
+ void main(){
+   #include <batching_vertex>
+   mat4 place=modelMatrix;
+   #ifdef USE_INSTANCING
+     place=modelMatrix*instanceMatrix;
+   #endif
+   #ifdef USE_BATCHING
+     place=modelMatrix*batchingMatrix;
+   #endif
+   vec4 world=place*vec4(position,1.);
+   gl_Position=projectionMatrix*viewMatrix*world;
+ }`,fragmentShader:'void main(){gl_FragColor=vec4(1.);}'})
+const shapes=[true,false].map(color=>new Map([T.FrontSide,T.DoubleSide].map(side=>[side,shape(side,color)])))
+function drawShape(renderer,scene,eye,solids,set){
+ const worn=solids.map(mesh=>mesh.material),{mask}=eye.layers
+ solids.forEach((mesh,i)=>mesh.material=set.get(worn[i].side))
+ eye.layers.set(solidLayer)
+ try{renderer.render(scene,eye)}
+ finally{
+   eye.layers.mask=mask
+   solids.forEach((mesh,i)=>mesh.material=worn[i])
+ }
+}
+// Shading the cabin is costly. Lay down its depth first, set back by a hair,
+// so that only the nearest surface at each pixel is shaded.
+export function drawCabin(renderer,scene,eye,solids){
+ renderer.autoClear=false
+ renderer.clearDepth()
+ drawShape(renderer,scene,eye,solids,shapes[1])
+ renderer.render(scene,eye)
+ renderer.autoClear=true
+}
+// Mark in white where the cabin hides the landscape.
+export function drawCover(renderer,scene,eye,solids,target){
+ const {autoClear}=renderer,before=renderer.getRenderTarget(),color=renderer.getClearColor(new T.Color()),alpha=renderer.getClearAlpha()
+ renderer.autoClear=true
+ renderer.setClearColor(0,1)
+ renderer.setRenderTarget(target)
+ drawShape(renderer,scene,eye,solids,shapes[0])
+ renderer.setClearColor(color,alpha)
+ renderer.setRenderTarget(before)
+ renderer.autoClear=autoClear
+}
 // An unseen box around something thin or small, to make it easier to click.
 export function clickPad(w,h,d,x=0,y=0,z=0){
  const pad=new T.Mesh(new T.BoxGeometry(w,h,d))
@@ -114,7 +163,7 @@ export function gather(scene,{frames=[],movers=[],targets=[]}){
    if(!moving.has(o))o.matrixAutoUpdate=false
  }
  visit(scene,scene,false)
- const solids=[]
+ const solids=[],opaque=[]
  for(const [home,lists] of homes){
    if(moving.has(home)){
      // Glass has a shader of its own, so it rides along as a separate mesh.
@@ -136,16 +185,18 @@ export function gather(scene,{frames=[],movers=[],targets=[]}){
      // Rivets are too small to leave a shadow. Sunlight already has to pass
      // the window band, so cloth and floor would only shade themselves.
      if(!['glass','cloth','floor'].includes(kind)&&!kind.userData?.tiny)mesh.layers.enable(castLayer)
+     if(kind!=='glass'){mesh.layers.enable(solidLayer);opaque.push(mesh)}
      home.add(mesh)
    }
  }
  for(const mesh of spent)mesh.removeFromParent()
- if(!solids.length)return {follow:()=>false}
+ if(!solids.length)return {opaque,follow:()=>false}
  const vertices=solids.reduce((n,[,g])=>n+g.attributes.position.count,0),corners=solids.reduce((n,[,g])=>n+g.index.count,0)
  const batch=new T.BatchedMesh(solids.length,vertices,corners,surfaces.solid)
  batch.name='moving'
  batch.frustumCulled=batch.perObjectFrustumCulled=batch.sortObjects=false
- batch.layers.enable(castLayer)
+ batch.layers.enable(castLayer);batch.layers.enable(solidLayer)
+ opaque.push(batch)
  const places=solids.map(([home,geometry])=>{
    const id=batch.addInstance(batch.addGeometry(geometry))
    return {home,id,casts:moving.get(home),last:new T.Matrix4().makeScale(0,0,0),shadow:new T.Matrix4().makeScale(0,0,0)}
@@ -153,7 +204,7 @@ export function gather(scene,{frames=[],movers=[],targets=[]}){
  scene.add(batch)
  // Bring the batch up to date. Returns whether anything moved far enough
  // to leave a different shadow.
- return {follow(){
+ return {opaque,follow(){
    let moved=false
    for(const {home,id,casts,last,shadow} of places){
      const now=home.matrixWorld

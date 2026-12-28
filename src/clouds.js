@@ -69,6 +69,21 @@ const depth=`
       return planes.x/(1.-d*(1.-planes.x/planes.y));
     #endif
   }`
+// The cabin hides much of the view from the bridge. Find out where, well clear
+// of every edge, by asking that all cells within eight of a 4x4 block are
+// hidden. The filters and the history of a visible pixel never reach that far.
+const cover=`
+  uniform sampler2D cabin;
+  void main(){
+    vec2 size=vec2(textureSize(cabin,0)),corner=4.*floor(gl_FragCoord.xy)-8.;
+    float least=1.;
+    for(int j=0;j<10;j++)for(int i=0;i<10;i++)
+      least=min(least,texture2D(cabin,(corner+2.*vec2(float(i),float(j))+1.)/size).r);
+    gl_FragColor=vec4(step(.99,least));
+  }`
+const covered=`
+  uniform sampler2D hidden;
+  bool covered(ivec2 cell){return texelFetch(hidden,min(cell/4,textureSize(hidden,0)-1),0).r>.5;}`
 // Pass concrete samplers to the loops so the shader compiler can remove
 // unrelated map reads and shading paths from each iteration. Only authored
 // layers have a wide map. Generated layers use their local sampler alone.
@@ -200,6 +215,9 @@ const trace=`
   int slice=0;
   vec4 share=vec4(0.,0.,0.,1.);
   float remaining=1.;
+  // What every layer needs to know about the light along this ray.
+  vec3 lamp,beam,ambient,distant,sky;
+  float glow;
 
   void mergeSlice(){
     // Average the two orders. Layers mixed within a slice have no front.
@@ -207,8 +225,9 @@ const trace=`
     slices[slice]=vec4(.5*(other.rgb*(1.+share.a)+share.rgb*(1.+other.a)),other.a*share.a);
     share=vec4(0.,0.,0.,1.);
   }
+  int sliceAt(float dist){return clamp(int(2.*log2(max(dist,1.)/25.)),0,${sliceCount-1});}
   void absorb(float dist,float absorbed,vec3 light){
-    int next=clamp(int(2.*log2(max(dist,1.)/25.)),0,${sliceCount-1});
+    int next=sliceAt(dist);
     if(next>slice){
       float passed=slices[slice].a;
       mergeSlice();
@@ -240,13 +259,6 @@ const trace=`
     if(fragment)scale=region[i].w== -2.?55.:108.;
     float stride=veil?90.:max(7.,scale*.3);
     float across=max(.001,length(ray.xz));
-    vec3 lamp=mix(moonDir,sunDir,smoothstep(.02,.35,daylight));
-    float mu=max(0.,dot(ray,lamp));
-    float glow=.055/(1.065-mu)+.006/(1.006-mu);
-    vec3 beam=cloudBeam();
-    vec3 ambient=cloudAmbient();
-    vec3 distant=horizonColor(ray);
-    vec3 sky=skyRadiance(ray);
     bool raining=!veil&&!fragment&&region[i].w>0.;
     if(raining&&start<14.){
       vec2 local=(origin.xz*vec2(1.,-1.)-source)/span+.5;
@@ -263,8 +275,11 @@ const trace=`
     float lowMist=1.-smoothstep(170.,700.,slab[i].y);
     float sunWeight=smoothstep(0.,.06,sunDir.y);
     float cursor=start;
-    slice=0;
+    // Take up the light where the ray enters. Nearer cloud may hide it all.
+    slice=sliceAt(start);
     remaining=1.;
+    for(int k=0;k<slice;k++)remaining*=slices[k].a;
+    if(remaining<.008)return;
     for(int k=0;k<${marchSteps};k++){
       if(cursor>=end||remaining<.008)break;
       // Short steps near the eye resolve ropes inside a deep bank. Lengthen
@@ -393,6 +408,13 @@ const trace=`
     vec3 ray=normalize(v);
     float limit=min(26000.,z*length(v));
     for(int k=0;k<${sliceCount};k++)slices[k]=vec4(0.,0.,0.,1.);
+    lamp=mix(moonDir,sunDir,smoothstep(.02,.35,daylight));
+    float mu=max(0.,dot(ray,lamp));
+    glow=.055/(1.065-mu)+.006/(1.006-mu);
+    beam=cloudBeam();
+    ambient=cloudAmbient();
+    distant=horizonColor(ray);
+    sky=skyRadiance(ray);
     // Start with the layer the ray is likely to meet first. The rest can stop
     // early once it hides them.
     for(int k=0;k<6;k++){
@@ -430,6 +452,7 @@ const march=`
   ${lighting}
   ${scattering}
   ${trace}
+  ${covered}
   uniform float phase;
   layout(location=1) out highp vec4 trail;
   // Any 4x4 block holds sixteen evenly spaced offsets. The composite covers
@@ -442,6 +465,14 @@ const march=`
   void main(){
     vec3 v=(unproject*vec4(coord*2.-1.,1.,1.)).xyz;
     float z=eyeDepth(coord);
+    // Bright cloud behind a post still glows into the window beside it. One
+    // ray in sixteen is plenty for that.
+    ivec2 cell=ivec2(gl_FragCoord.xy);
+    if((cell&3)!=ivec2(1)&&covered(cell)){
+      trail=vec4(0.,1.,z,0.);
+      gl_FragColor=vec4(0.,0.,0.,1.);
+      return;
+    }
     vec4 c=traceClouds(v,z,fract(tile(ivec2(gl_FragCoord.xy))+phase));
     float reach=cloudWeight>.001?cloudReach/cloudWeight:min(26000.,z*length(v));
     trail=vec4(min(1.,streaks),reach,z,1.);
@@ -498,10 +529,12 @@ const accumulate=`
   uniform mat4 unproject,pastView;
   uniform vec3 origin;
   uniform float fresh;
+  ${covered}
   vec4 decode(vec4 c){return vec4(4.*c.rgb*c.rgb,c.a);}
   void main(){
     ivec2 cell=ivec2(gl_FragCoord.xy),edge=textureSize(volume,0)-1;
     vec4 now=texelFetch(volume,cell,0);
+    if(covered(cell)){gl_FragColor=now;return;}
     vec4 here=texelFetch(trail,cell,0);
     vec4 low=now,high=now;
     for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
@@ -516,9 +549,11 @@ const accumulate=`
     if(clip.w<=0.||any(greaterThan(abs(uv-.5),vec2(.5))))keep=0.;
     if(keep>0.){
       // Rays that stopped at a different surface saw a different cloud.
-      float z=texture2D(pastTrail,uv).b;
+      // A skipped cell has nothing to pass on.
+      vec4 there=texture2D(pastTrail,uv);
+      float z=there.b;
       float change=abs(z-here.b)/max(2.,.1*min(z,here.b));
-      keep*=1.-smoothstep(.5,1.5,change);
+      keep*=there.a*(1.-smoothstep(.5,1.5,change));
       vec4 past=clamp(texture2D(pastVolume,uv),low,high);
       now=mix(decode(now),decode(past),keep);
       now.rgb=sqrt(now.rgb*.25);
@@ -536,6 +571,7 @@ const composite=`
   uniform sampler2D sceneColor,volume,trail;
   uniform vec2 grid;
   uniform bool rayDepth;
+  ${covered}
   ${extinction}
   vec3 shadow(vec3 color,float z){
     if(z>=15000.)return color;
@@ -551,6 +587,13 @@ const composite=`
     return color*mix(vec3(1.),vec3(.265,.37,.52),dim);
   }
   void main(){
+    ivec2 home=ivec2(coord*grid);
+    if(covered(home)){
+      vec4 cloud=texelFetch(volume,home/4*4+1,0);
+      gl_FragColor=vec4(texture2D(sceneColor,coord).rgb*cloud.a+4.*cloud.rgb*cloud.rgb,1.);
+      #include <colorspace_fragment>
+      return;
+    }
     vec2 cell=coord*grid-.5;
     vec2 base=floor(cell+.5),part=cell+.5-base;
     float z=eyeDepth(coord);
@@ -629,7 +672,7 @@ export function createClouds(light,smoke){
   const u={
     centre:{value:horizon.centre},relief:{value:relief},ridge:{value:horizon.texture},
     ...light,...cloudUniforms,sceneDepth:{value:null},planes:{value:new T.Vector2()},
-    sceneColor:{value:null},volume:{value:null},trail:{value:null},phase:{value:0},rayDepth:{value:false},
+    sceneColor:{value:null},volume:{value:null},trail:{value:null},phase:{value:0},rayDepth:{value:false},hidden:{value:null},cabin:{value:null},
     grid:{value:new T.Vector2()},
     origin:{value:new T.Vector3()},unproject:{value:new T.Matrix4()},grain3:{value:cloudNoise()},
     order:{value:new Int32Array(6)},currents:{value:null},windRegion:{value:new T.Vector3()},
@@ -649,9 +692,13 @@ export function createClouds(light,smoke){
     return mesh
   }
   const clouds=pass(march),resolve=pass(composite)
+  const open=new T.DataTexture(new Uint8Array(4),1,1)
+  open.needsUpdate=true
+  u.hidden.value=open
+  let screen
   const past={
     volume:{value:null},trail:{value:null},pastVolume:{value:null},pastTrail:{value:null},
-    unproject:u.unproject,origin:u.origin,pastView:{value:history.view},fresh:{value:1}
+    unproject:u.unproject,origin:u.origin,hidden:u.hidden,pastView:{value:history.view},fresh:{value:1}
   }
   const blend=new T.Mesh(clouds.geometry,new T.ShaderMaterial({
     uniforms:past,vertexShader:quad,fragmentShader:accumulate,depthTest:false,depthWrite:false
@@ -660,11 +707,16 @@ export function createClouds(light,smoke){
   let film
   const flat=new T.OrthographicCamera()
   const size=new T.Vector2()
-  const plume=smoke&&smokeMaterial({...u,viewSize:{value:size}},`
+  // Things that are partly transparent, with a material for each that knows
+  // about the clouds before and behind it.
+  const veils=[]
+  const amid=(mesh,dress)=>veils.push({mesh,material:dress({...u,viewSize:{value:size}},`
     ${trace}
-    uniform vec2 viewSize;
-    vec3 cloudedSmoke(vec3 color){
+    ${covered}
+    uniform vec2 viewSize,grid;
+    vec3 throughCloud(vec3 color){
       vec2 uv=gl_FragCoord.xy/viewSize;
+      if(covered(ivec2(uv*grid)))discard;
       // Reciprocal clip W gives eye depth even with logarithmic depth writes.
       float z=1./gl_FragCoord.w;
       if(z>eyeDepth(uv))discard;
@@ -673,7 +725,8 @@ export function createClouds(light,smoke){
       float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
       vec4 cloud=traceClouds(v,z,jitter);
       return color*cloud.a+cloud.rgb+rainGlint()*streaks;
-    }`)
+    }`)})
+  if(smoke)amid(smoke,smokeMaterial)
   function load(fields,time){
     u.elapsed.value=time
     u.count.value=fields.length
@@ -744,7 +797,23 @@ export function createClouds(light,smoke){
     eye.copy(u.origin.value)
     Object.assign(history,{layers,time,frame:history.frame+1})
   }
-  function render(renderer,scene,camera,fields,time,mirror=null,meter,photo){
+  // `hide` draws whatever will cover the picture, in white on black.
+  function mask(renderer,hide,width,height){
+    if(!hide){
+      u.hidden.value=open
+      return
+    }
+    screen??={pass:pass(cover),cabin:new T.WebGLRenderTarget(1,1,{format:T.RedFormat}),
+      hidden:new T.WebGLRenderTarget(1,1,{format:T.RedFormat,depthBuffer:false,minFilter:T.NearestFilter,magFilter:T.NearestFilter})}
+    screen.cabin.setSize(width,height)
+    screen.hidden.setSize(Math.ceil(width/4),Math.ceil(height/4))
+    hide(screen.cabin)
+    u.cabin.value=screen.cabin.texture
+    renderer.setRenderTarget(screen.hidden)
+    renderer.render(screen.pass,flat)
+    u.hidden.value=screen.hidden.texture
+  }
+  function render(renderer,scene,camera,fields,time,mirror=null,meter,photo,hide){
     if(mirror)size.set(mirror.width,mirror.height)
     else renderer.getDrawingBufferSize(size)
     const {opaque,volume}=mirror?(reflection??=targets()):main
@@ -791,12 +860,12 @@ export function createClouds(light,smoke){
     const indices=fields.map((_,i)=>i).sort((a,b)=>fields[a].low-fields[b].low)
     u.order.value.set(indices)
     renderer.setRenderTarget(opaque)
-    // Transparent puffs leave the depth of the scenery behind them intact.
-    // Keep them out of the background so we can trace to each puff instead.
-    const drawSmoke=smoke?.visible
-    if(drawSmoke)smoke.visible=false
+    // Puffs and spinning blades leave the depth of the scenery behind them
+    // intact. Keep them out of the background so we can trace to each instead.
+    const shown=veils.filter(v=>v.mesh.visible)
+    for(const {mesh} of shown)mesh.visible=false
     try{renderer.render(scene,camera)}
-    finally{if(drawSmoke)smoke.visible=true}
+    finally{for(const {mesh} of shown)mesh.visible=true}
     meter?.stage("Clouds",true)
     u.origin.value.setFromMatrixPosition(camera.matrixWorld)
     u.unproject.value.extractRotation(camera.matrixWorld).multiply(camera.projectionMatrixInverse)
@@ -808,6 +877,7 @@ export function createClouds(light,smoke){
     }
     const steady=hdr&&!mirror
     u.phase.value=steady?history.frame*.618034%1:0
+    mask(renderer,hide,volume.width,volume.height)
     renderer.setRenderTarget(volume)
     renderer.render(clouds,flat)
     if(steady)settle(renderer,camera,volume,fields.length,time)
@@ -815,18 +885,18 @@ export function createClouds(light,smoke){
     if(mirror)renderer.setRenderTarget(mirror)
     else film.begin(renderer,size.x,size.y,opaque.texture.type)
     renderer.render(resolve,flat)
-    if(drawSmoke){
-      const {autoClear}=renderer,{material}=smoke
+    for(const {mesh,material:clouded} of shown){
+      const {autoClear}=renderer,{material}=mesh
       renderer.autoClear=false
-      smoke.material=plume
-      try{renderer.render(smoke,camera)}
+      mesh.material=clouded
+      try{renderer.render(mesh,camera)}
       finally{
-        smoke.material=material
+        mesh.material=material
         renderer.autoClear=autoClear
       }
     }
     if(photo)photo(renderer.getRenderTarget().texture,opaque.depthTexture)
     else if(!mirror)film.finish(renderer)
   }
-  return Object.assign(render,{shade})
+  return Object.assign(render,{shade,amid})
 }

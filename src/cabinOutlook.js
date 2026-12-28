@@ -130,3 +130,6 @@ export function createOutlook(){
  }
  return outlook
 }
+// The cabin and the skin of the ship see the same surroundings, so whichever
+// asks first in a frame does the work.
+export const surroundings=createOutlook()

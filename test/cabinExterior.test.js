@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {Color} from 'three'
 import {Assembly} from '../src/assembly.js'
 import {cabBottomDown,frontGondola,standingEye} from '../src/cab.js'
-import {addCabins} from '../src/cabinExterior.js'
+import {addCabins,cloth as skin} from '../src/cabinExterior.js'
 import {hull} from '../src/cabinRadiance.js'
 import {bay,frontPosts,sideEdges,sill,wallFront} from '../src/cabinShell.js'
 
@@ -23,7 +23,7 @@ test('the cars share the bridge’s place in the ship',()=>{
 
 test('the control car keeps its length, and its lowest point sets the altimeter',()=>{
  near(front.reduce((low,[,y])=>Math.min(low,y),0)+standingEye[1],-cabBottomDown,.02)
- const cloth=front.filter(c=>c[3]==='eadfc3').map(c=>c[2])
+ const cloth=front.filter(c=>'#'+c[3]===skin).map(c=>c[2])
  near(Math.min(...cloth),wallFront,.04)
  near(Math.max(...cloth),wallFront+frontGondola.length,.04)
 })

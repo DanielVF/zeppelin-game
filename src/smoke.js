@@ -135,7 +135,7 @@ export function smokeMaterial(uniforms,cloudShader=""){
         if(opacity<=0.)discard;
         if(density.y!=1.)opacity=1.-pow(1.-min(1.,opacity),density.y);
         vec3 color=veil+ink*(.83+.35*turbulence+.15*disk.y);
-        ${cloudShader?'color=cloudedSmoke(color);':''}
+        ${cloudShader?'color=throughCloud(color);':''}
         gl_FragColor=vec4(color,opacity);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

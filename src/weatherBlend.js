@@ -54,7 +54,13 @@ const dissolve=`
       float ratio=cellBefore/cell;
       gap=min(gap,max(0.,(1.-a.a)*255.-(abs(ratio-1.)>.001?1.:0.))*ratio);
     }
-    gl_FragColor=vec4(bounds,mix(a.b,b.b,f),1.-gap/255.);
+    vec3 cloud=vec3(bounds,mix(a.b,b.b,f));
+    // Most cells change by a step or two of the 8-bit map. Round each at a
+    // point of its own, or they would all step together halfway.
+    vec2 home=mod(floor(point/cell),1024.);
+    vec3 grain=vec3(hash(home),hash(home+41.),hash(home+83.))-.5;
+    cloud=mix(cloud,cloud+grain*.98/255.,step(vec3(.5/255.),cloud));
+    gl_FragColor=vec4(cloud,1.-floor(gap+.01)/255.);
   }`
 
 export const layerId=l=>l.generated?l.kind:l.seed
@@ -84,8 +90,11 @@ export function createWeatherBlend(){
     const size=to.texture.image.width
     let target=targets.get(name)
     if(!target){
-      // Eight bits would turn a slow dissolve back into steps.
-      const type=renderer.extensions.has('EXT_color_buffer_float')?T.HalfFloatType:T.UnsignedByteType
+      // The clouds read their maps dozens of times per ray, so keep those
+      // small. Rounding is spread out above. Wind
+      // shifts the grain by many cells and is read once, so it stays smooth.
+      const fine=u.plain.value&&renderer.extensions.has('EXT_color_buffer_float')
+      const type=fine?T.HalfFloatType:T.UnsignedByteType
       targets.set(name,target=new T.WebGLRenderTarget(size,size,{type,depthBuffer:false}))
     }
     target.setSize(size,size)
@@ -145,7 +154,7 @@ export function createWeatherBlend(){
     }
     renderer.setRenderTarget(target)
     // Slower consumers, such as the shadows on the ground, follow in stages.
-    live.stage=Math.round(progress*6)
+    live.stage=Math.round(progress*3)
     return live
   }
 }

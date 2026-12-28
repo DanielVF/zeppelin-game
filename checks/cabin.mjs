@@ -28,7 +28,8 @@ const scenery=three=>`
    camera.rotation.set(view.pitch*Math.PI/180-.105,-view.yaw*Math.PI/180,0,'YXZ');camera.updateMatrixWorld()
    const sky={sunDir:value(new T.Vector3(air.east,air.elevation,air.south)),moonDir:value(new T.Vector3(0,-1,0)),hazeColor:value(haze),daylight:value(air.daylight),
     twilight:value(air.twilight),moonlight:value(0),winter:value(air.winter),hazeScale:value(1),snowline:value(air.snowline)}
-   bridge.render(renderer,camera,{ship,sky,air,lamps:view.lamps,reading:view.reading},placeGlasses,bridgeEye(offset,view),{...state,pitch:0,roll:0},view.rig)
+   bridge.prepare(renderer,camera,{ship,sky,air,lamps:view.lamps,reading:view.reading},bridgeEye(offset,view),{...state,pitch:0,roll:0},view.rig)
+   bridge.render(renderer,placeGlasses)
   }
  }`
 const shots=process.argv[2],width=1280,height=800,rad=Math.PI/180

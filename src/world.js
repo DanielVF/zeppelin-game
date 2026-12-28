@@ -34,7 +34,8 @@ import {lakeWind} from './lakeWind.js'
 import * as T from 'three'
 import {terrainHeight,surveyGround,noise} from './terrain.js'
 import {bounds as milan} from './milan.js'
-import {addVillages,createShip,addMooring} from './models.js'
+import {addVillages,addMooring} from './models.js'
+import {createShip} from './airship.js'
 import {rng as randomSource} from './math.js'
 
 const {min,max,sin,cos,abs,PI}=Math
@@ -643,9 +644,10 @@ export function createWorld(canvas,{preview=false,getOverlay,placeGlasses,wallCh
   const birds=addBirds(scene)
   const trains=addRailways(scene,smoke)
   const barges=addBarges(scene,light,preview)
-  const ship=preview?new T.Group():createShip()
+  const ship=preview?new T.Group():createShip(light)
   const moor=addMooring(scene)
   scene.add(ship)
+  if(!preview)clouds.amid(ship.userData.propBlur,ship.userData.propBlur.userData.amidCloud)
   const focus=new T.Vector3()
   let previousFrame,followTime,followHeading
   return (state,view,meter)=>{
@@ -686,6 +688,7 @@ export function createWorld(canvas,{preview=false,getOverlay,placeGlasses,wallCh
     update(air,site)
     castShip(ship,light.sunDir.value,!preview)
     light.hazeScale.value=state.weather?.haze??1
+    if(!preview&&ship.userData.light(state,light,air))previousFrame=undefined
     scene.fog.density=.000173*light.hazeScale.value
     trains(time,air.darkness,state.mission)
     const yaw=(heading+(view.yaw||0))*rad,tilt=(view.pitch||0)*rad
@@ -820,17 +823,23 @@ export function createWorld(canvas,{preview=false,getOverlay,placeGlasses,wallCh
     if(controlCar)controlCar.visible=!aboard
     camera.layers.enable(forestDetailLayer)
     for(const t of tiles.values())for(const tree of t.trees??[])tree.visible=t.showTrees
-    meter?.stage("World",true)
-    if(rig)develop??=plateOptics()
-    clouds(renderer,scene,camera,fields,time,null,meter,rig?
-      (color,depth)=>develop(renderer,camera,rig,state,!!view.exposing,color,depth,view.loupe,!!shore):null)
-    if((captain||seat||positioning)&&!view.binoculars){
-      meter?.stage("Bridge",true)
+    const inside=(captain||seat||positioning)&&!view.binoculars
+    if(inside){
+      meter?.stage("Bridge light",true)
       if(!bridge){
         bridge=createBridge(wallChart,flightLog)
         bindPicker?.(bridge.pick)
       }
-      if(bridge.render(renderer,camera,{ship,sky:light,air,lamps:view.lamps,reading:view.reading},captain?placeGlasses:null,stepOffset,state,view.rig,positioning))previousFrame=undefined
+      if(bridge.prepare(renderer,camera,{ship,sky:light,air,lamps:view.lamps,reading:view.reading},stepOffset,state,view.rig,positioning))previousFrame=undefined
+    }
+    meter?.stage("World",true)
+    if(rig)develop??=plateOptics()
+    clouds(renderer,scene,camera,fields,time,null,meter,rig?
+      (color,depth)=>develop(renderer,camera,rig,state,!!view.exposing,color,depth,view.loupe,!!shore):null,
+      inside&&!rig?target=>bridge.cover(renderer,target):null)
+    if(inside){
+      meter?.stage("Bridge",true)
+      bridge.render(renderer,captain?placeGlasses:null)
     }
     if(port){
       meter?.stage("Altitude station",true)

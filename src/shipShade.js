@@ -19,7 +19,9 @@ export const shipShadeGLSL=`
   uniform vec4 shipSunward;
   uniform vec2 upright;
   float finEdge(float along,float out_){
-    return max(max(36.-along,along-74.),abs(out_)-min(17.6,8.+.47*(along-36.)));
+    // The outline of finEdge in cab.js.
+    float reach=17.6-9.6*pow(1.-clamp((along-36.)/24.,0.,1.),1.7);
+    return max(max(36.-along,along-74.),abs(out_)-reach);
   }
   // Sunlight that passes the airship on its way to p, from 0 to 1.
   float shipSun(vec3 p){

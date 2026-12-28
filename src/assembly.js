@@ -9,6 +9,18 @@ const material = shipShaded(new T.MeshLambertMaterial({vertexColors:true,side:T.
 
 // Bake rigid parts together with per-face colors, one draw per village or assembly.
 export class Assembly {
+  // Parts of the airship also carry a surface: roughness and metalness by
+  // colour, from a map. See shipSkin.js.
+  constructor(surfaces){
+    if(surfaces){
+      this.surfaces=surfaces
+      this.s=[]
+    }
+  }
+  polish(color,count){
+    const surface=this.surfaces.get(color.isColor?'glass':color)??this.surfaces.get('other')
+    for(let i=0;i<count;i++)this.s.push(...surface)
+  }
   lights = []
   uplights = []
   uplight(start,base,strength=1){
@@ -23,7 +35,7 @@ export class Assembly {
   treeFrom(start,x,y,z,height,bend){
     this.trees.push({start,end:this.p.length,x,y,z,height,bend})
   }
-  clear(){this.uplights.length=this.trees.length=this.lights.length=this.p.length=this.c.length=0}
+  clear(){this.uplights.length=this.trees.length=this.lights.length=this.p.length=this.c.length=0;if(this.s)this.s.length=0}
   p = []
   c = []
   tint = new T.Color()
@@ -32,6 +44,7 @@ export class Assembly {
     const m = new T.Matrix4().compose(vec(...center),rot,vec(...scale))
     const p = vec()
     const a = geometry.attributes.position
+    if(this.s)this.polish(color,a.count)
     for(let i=0;i<a.count;i++){
       p.fromBufferAttribute(a,i).applyMatrix4(m)
       p.toArray(this.p,this.p.length)
@@ -47,6 +60,7 @@ export class Assembly {
   }
   face(color,...vertices) {
     this.tint.set(color)
+    if(this.s)this.polish(color,3*(vertices.length-2))
     for(let i=2;i<vertices.length;i++) {
       this.p.push(...vertices[0],...vertices[i-1],...vertices[i])
       for(let j=0;j<3;j++) this.tint.toArray(this.c,this.c.length)
@@ -56,6 +70,7 @@ export class Assembly {
     const g = new T.BufferGeometry()
     g.setAttribute('position',new T.Float32BufferAttribute(this.p,3))
     g.setAttribute('color',new T.Float32BufferAttribute(this.c,3))
+    if(this.s)g.setAttribute('surface',new T.Float32BufferAttribute(this.s,2))
     if(this.trees.length){
       // Preserve batching. Rigid vertices have zero deflection.
       const sway=new Float32Array(this.p.length)

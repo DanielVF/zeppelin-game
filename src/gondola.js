@@ -2,7 +2,7 @@ import {bridgeStations} from './bridgeStations.js'
 import {createShell,frontPosts,sidePosts} from './cabinShell.js'
 import {createFittings} from './cabinFittings.js'
 import {cabin} from './cabinMaterials.js'
-import {gather} from './cabinBatch.js'
+import {drawCabin,drawCover,gather} from './cabinBatch.js'
 import {lightCabin} from './cabinLight.js'
 import {createRecorders} from './recorders.js'
 import {parked} from './plate.js'
@@ -106,9 +106,10 @@ export function createBridge(wallChart,log){
  const point=new T.Vector3()
  const stations=bridgeStations(room,eye,wallChart,[...fittings,...recorders.targets])
  const batch=gather(room,{frames:[crossing],...stations}),here=new T.Matrix4()
+ // Bring the cabin and its light up to date before drawing any of it.
  // `outdoors` holds the ship, the light on the landscape, the weather and
  // which dome lamps are on.
- function render(renderer,camera,outdoors,place,offset,state,rig=parked,framing=false){
+ function prepare(renderer,camera,outdoors,offset,state,rig=parked,framing=false){
    const {ship}=outdoors,unfinished=stations.update(state,rig),cleared=crossing.visible===!framing
    recorders.update()
    // Keep the glass clear while the plate camera is being aimed.
@@ -119,17 +120,17 @@ export function createBridge(wallChart,log){
    eye.updateProjectionMatrix()
    room.updateMatrixWorld()
    const spreading=lightCabin(renderer,{...outdoors,state},{scene:room,eye:eye.position,toRoom:here,moved:batch.follow()||!cleared,stand:rig})
-   renderer.autoClear=false
-   renderer.clearDepth()
-   renderer.render(room,eye)
-   renderer.autoClear=true
+   return unfinished||spreading
+ }
+ function render(renderer,place){
+   drawCabin(renderer,room,eye,batch.opaque)
    const bounds=new T.Box2()
    for(const corner of corners){
      point.copy(corner).project(eye)
      if(point.z<1)bounds.expandByPoint(point)
    }
    place?.(bounds)
-   return unfinished||spreading
  }
- return {render,pick:stations.pick}
+ const cover=(renderer,target)=>drawCover(renderer,room,eye,batch.opaque,target)
+ return {prepare,cover,render,pick:stations.pick}
 }

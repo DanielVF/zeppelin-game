@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {caster,startShader,uniforms} from './cabinShader.js'
-import {createOutlook,across,rows} from './cabinOutlook.js'
+import {surroundings as outlook,across,rows} from './cabinOutlook.js'
 import {createRadiance,lookOut,near,nearness,patches,rays,underHull,volume} from './cabinRadiance.js'
 import {castLayer} from './cabinBatch.js'
 import {domes} from './cabinFittings.js'
@@ -53,7 +53,7 @@ function depthMap(width,height,type){
 }
 
 function createLight(){
- const outlook=createOutlook(),radiance=createRadiance()
+ const radiance=createRadiance()
  startShader()
  // Blurred copies for rough metal, made here because not every device can
  // draw to the half-float format this needs.
@@ -78,7 +78,7 @@ function createLight(){
  const sun=new T.Color(),ember=new T.Color(0xff8343),colour=[0,0,0]
  // How far the hull hides each of these directions.
  const covered=rays.map(r=>underHull(...r,.06))
- let settled,slice=0,first=true,keyed,lit,scene
+ let settled,slice=0,first=true,keyed,lit,scene,panoramaVersion
  let sunMap,lampMaps
  const eye=new T.OrthographicCamera(),lampEye=new T.PerspectiveCamera(150,1,.09,9)
  eye.layers.set(castLayer);lampEye.layers.set(castLayer)
@@ -204,8 +204,9 @@ function createLight(){
    uniforms.tripod.value.set(stand?.bridgeX??0,stand?.bridgeZ??0,stand?1:0)
    turn.copy(ship.quaternion);back.copy(turn).invert()
    uniforms.toWorld.value.setFromMatrix4(spin.makeRotationFromQuaternion(turn))
-   const panorama=outlook.update(state,sky,air)
-   if(panorama){
+   outlook.update(state,sky,air)
+   if(panoramaVersion!==outlook.version){
+     panoramaVersion=outlook.version
      // Eyes in the cabin have adapted to the cool daylight, so take out some
      // of its blue. The landscape itself is graded by the film in optics.js.
      let fine=new Float32Array(across*rows*3)

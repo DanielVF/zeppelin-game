@@ -4,7 +4,7 @@ import {elevator as bench} from './bridgeWalk.js'
 import * as T from 'three'
 import {cabin,look} from './cabinMaterials.js'
 import {printed} from './cabinShader.js'
-import {gather} from './cabinBatch.js'
+import {drawCabin,gather} from './cabinBatch.js'
 import {lightCabin} from './cabinLight.js'
 import {builder,sheet,vec} from './cabinParts.js'
 import {floorHeight,sideWall} from './cabinShell.js'
@@ -361,10 +361,7 @@ export function createAltitude(mount,moves){
    room.updateMatrixWorld()
    toRoom.makeTranslation(0,-lift,0).premultiply(site)
    const unfinished=lightCabin(renderer,{...outdoors,state:s},{scene:room,eye:eye.position,toRoom,moved:batch.follow()})
-   renderer.autoClear=false
-   renderer.clearDepth()
-   renderer.render(room,eye)
-   renderer.autoClear=true
+   drawCabin(renderer,room,eye,batch.opaque)
    return unfinished
  }
 }
