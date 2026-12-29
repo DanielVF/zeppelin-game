@@ -6,7 +6,7 @@ import {castLayer} from './cabinBatch.js'
 import {domes} from './cabinFittings.js'
 import {recorders} from './recorders.js'
 import {elevator,engine,helm} from './bridgeWalk.js'
-import {floorHeight,head,sill,vault,wallAft,wallFront,wallSide} from './cabinShell.js'
+import {bowFront,floorHeight,head,leave,sill,vault,wallAft,wallSide} from './cabinShell.js'
 
 // Light for the control car, shared by the bridge and the altitude station.
 // Each part refreshes only when something it depends on has moved far enough
@@ -39,9 +39,9 @@ const faces=[[-1,0,0],[1,0,0],[0,0,-1],[0,0,1],[0,1,0]]
 
 // How much of the window band the sun reaches a point through.
 export function throughWindows([x,y,z],[u,v,w]){
- const tx=((u>0?wallSide:-wallSide)-x)/(u||-1e-9),tz=((w>0?wallAft:wallFront)-z)/(w||-1e-9)
- if(w>0&&tz<tx)return 0
- const height=y+v*max(0,min(tx,tz))
+ const {reach,wall}=leave(x,z,u,w)
+ if(wall===5)return 0
+ const height=y+v*max(0,reach)
  return height>sill&&height<head?1:0
 }
 
@@ -142,7 +142,7 @@ function createLight(){
    const z=key.clone().negate(),x=new T.Vector3(0,1,0).cross(key).normalize()
    if(x.lengthSq()<.5)x.set(1,0,0)
    const y=key.clone().cross(x),lows=[9,9,9],highs=[-9,-9,-9]
-   for(const a of [-wallSide,wallSide])for(const b of [floorHeight,1.05])for(const c of [wallFront,wallAft])[x,y,z].forEach((axis,i)=>{
+   for(const a of [-wallSide,wallSide])for(const b of [floorHeight,1.05])for(const c of [bowFront,wallAft])[x,y,z].forEach((axis,i)=>{
      const v=axis.x*a+axis.y*b+axis.z*c
      lows[i]=min(lows[i],v-.06);highs[i]=max(highs[i],v+.06)
    })

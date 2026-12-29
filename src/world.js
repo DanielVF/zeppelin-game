@@ -36,6 +36,7 @@ import {terrainHeight,surveyGround,noise} from './terrain.js'
 import {bounds as milan} from './milan.js'
 import {addVillages,addMooring} from './models.js'
 import {createShip} from './airship.js'
+import {skinUniforms} from './shipSkin.js'
 import {rng as randomSource} from './math.js'
 
 const {min,max,sin,cos,abs,PI}=Math
@@ -670,8 +671,8 @@ export function createWorld(canvas,{preview=false,getOverlay,placeGlasses,wallCh
     const weatherKey=JSON.stringify(state.weather)
     const latestFields=maps(state,weatherKey)
     const overlay=rig?undefined:getOverlay?.(state)
-    const frame=[shore?.east,shore?.north,shore?.height,shore?.yaw,shore?.pitch,state.bob,JSON.stringify(poses),positioning,view.loupe?.x,view.loupe?.y,view.exposing,(captain||positioning)&&wallChart?.key(state),view.rig&&Object.values(view.rig).join(),overlay,latestFields,weatherKey,vegetation.version,lakeView.windVersion,air.second,view.station,view.sky,captain,state.target,state.freeHelm,state.rudder,state.rudderAngle,state.elevatorAngle,state.throttle?.join(),view.bridgeX,view.bridgeZ,view.binoculars,view.lamps?.join(),view.reading,port,(port||captain)&&state.elevator,(port||captain)&&state.freePitch,(port||captain)&&state.ballast.join(),(port||captain)&&state.gas.join(),width,height,east,north,alt,heading,pitch,roll,time,speed,state.mission,state.mooring,view.external,view.yaw,view.pitch,view.zoom,view.side]
-    frame.push(!!state.sway,state.flightId)
+    const frame=[shore?.east,shore?.north,shore?.height,shore?.yaw,shore?.pitch,JSON.stringify(poses),positioning,view.loupe?.x,view.loupe?.y,view.exposing,(captain||positioning)&&wallChart?.key(state),view.rig&&Object.values(view.rig).join(),overlay,latestFields,weatherKey,vegetation.version,lakeView.windVersion,air.second,view.station,view.sky,captain,state.target,state.freeHelm,state.rudder,state.rudderAngle,state.elevatorAngle,state.throttle?.join(),view.bridgeX,view.bridgeZ,view.binoculars,view.lamps?.join(),view.reading,port,(port||captain)&&state.elevator,(port||captain)&&state.freePitch,(port||captain)&&state.ballast.join(),(port||captain)&&state.gas.join(),width,height,east,north,alt,heading,pitch,roll,time,speed,state.mission,state.mooring,view.external,view.yaw,view.pitch,view.zoom,view.side]
+    frame.push(!!state.sway,state.flightId,!!view.silver)
     if(!preview&&!view.exposing&&previousFrame&&frame.every((v,i)=>v===previousFrame[i]))return
     meter?.begin(renderer)
     milanScenery(viewerEast,viewerNorth)
@@ -683,6 +684,7 @@ export function createWorld(canvas,{preview=false,getOverlay,placeGlasses,wallCh
     ship.position.set(east,alt,-north)
     ship.rotation.set(pitch*rad,-heading*rad,-roll*rad,'YXZ')
     if(!preview)ship.userData.update(state)
+    skinUniforms.silvered.value=view.silver?1:0
     moor(ship,state)
     const site=observer(air.second*1000,viewerEast,viewerNorth)
     update(air,site)
@@ -704,7 +706,7 @@ export function createWorld(canvas,{preview=false,getOverlay,placeGlasses,wallCh
       else camera.lookAt(...view.target)
       camera.fov=view.fov??57
     }else if(shore){
-      camera.position.set(shore.east,shore.height+1.64+(state.bob||0),-shore.north)
+      camera.position.set(shore.east,shore.height+1.64,-shore.north)
       camera.rotation.set(shore.pitch*rad,-shore.yaw*rad,0,'YXZ')
       camera.zoom=1
       camera.fov=rig?lensFov(rig):72

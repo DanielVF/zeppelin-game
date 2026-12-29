@@ -1,54 +1,64 @@
 import * as T from 'three'
-import {floorHeight,frontPosts,sidePosts,vault,wallAft,wallFront,wallSide,sill,head,ribs} from './cabinShell.js'
+import {bowFront,floorHeight,frontAt,frontGap,frontPlan,frontWalls,leave,sidePosts,vault,wallAft,wallFront,wallSide,sill,head,ribs} from './cabinShell.js'
 import {elevator,engine,helm} from './bridgeWalk.js'
 import {across,rows} from './cabinOutlook.js'
+import {hullShades,standingEye} from './cab.js'
 
 // Soft light in the cabin. The room never changes shape, so where each line
 // of sight ends is worked out once. After that, new daylight only needs a
 // sum over windows, cloth and floor. Distances are metres from the eye.
 const midship=1.65,shelf=.34
+const [,port,starboard]=frontPlan
+// Boxes in steps along a slanting front wall, `depth` wide from the glass.
+const slant=({from,to,along,out,origin},depth,y,tall)=>[1,3,5].map(k=>{
+ const u=from+(to-from)*k/6,half=(to-from)/6,at=j=>origin[j]+u*along[j]-out[j]*depth/2
+ return [at(0),y,at(1),half*along[0],tall,Math.max(depth/2*along[0],half*Math.abs(along[1]))]
+})
 // Middle and half size of everything big enough to stand in the light.
 export const solids={
  altitude:[elevator.x-.05,-.53,elevator.z,.075,.5,.77],
  engines:[engine.x+.035,engine.y,engine.z,.055,.58,.92],
  helm:[helm.x,-.41,helm.z-.02,.38,.175,.045],
- frontShelf:[0,sill-.006,wallFront+shelf/2,wallSide,.01,shelf/2],
+ frontShelf:[(port[0]+starboard[0])/2,sill-.006,bowFront+shelf/2,(starboard[0]-port[0])/2,.01,shelf/2],
+ ...Object.fromEntries([0,2].flatMap(i=>slant(frontWalls[i],shelf,sill-.006,.01).map((box,k)=>['slantShelf'+i+k,box]))),
  portShelf:[-wallSide+shelf/2,sill-.006,midship,shelf/2,.01,2.95],
  starboardShelf:[wallSide-shelf/2,sill-.006,midship,shelf/2,.01,2.95]
 }
 const details=[
  // Lattice posts, consoles' legs and the wheel stand.
- ...frontPosts.map(x=>[x,-.4,wallFront+.045,.05,1.26,.04]),
+ ...frontPlan.map(([x,z])=>[x,-.4,z+.045,.05,1.26,.04]),
  ...[-1,1].flatMap(side=>sidePosts.map(z=>[side*(wallSide-.045),-.4,midship+z,.04,1.26,.05])),
- ...[-1,1].map(side=>[side*(wallSide-.05),.79,midship,.035,.037,2.95]),[0,.79,wallFront+.05,wallSide,.037,.035],
+ ...[-1,1].map(side=>[side*(wallSide-.05),.79,midship,.035,.037,2.95]),
+ [(port[0]+starboard[0])/2,.79,bowFront+.05,(starboard[0]-port[0])/2,.037,.035],
+ ...[0,2].flatMap(i=>slant(frontWalls[i],.085,.79,.037)),
  ...[-.61,.61].map(z=>[elevator.x-.14,-.9,elevator.z+z,.03,.75,.042]),
  ...[-.72,.72].map(z=>[engine.x+.09,-.65,engine.z+z,.025,1,.042]),
  ...[-1,1].map(side=>[helm.x+side*.19,-1.12,helm.z-.14,.05,.55,.03]),
  [helm.x,-.735,helm.z-.06,.16,.11,.02],[helm.x+.5,-.55,helm.z+.03,.09,.06,.09],
  // Binoculars, recorders, chart board and its tray, curtain.
- [-.47,-.57,-1.17,.12,.055,.12],[-1.98,.36,-1.02,.09,.075,.08],[2,.36,-1.04,.09,.075,.08],
+ [-.47,-.57,bowFront+.18,.12,.055,.12],[-1.98,.36,-1.02,.09,.075,.08],[2,.36,-1.04,.09,.075,.08],
  [1.42,.12,wallAft-.045,.725,.535,.01],[1.42,-.45,wallAft-.09,.45,.01,.05],
  [-1.7,-.47,wallAft-.1,.4,1.13,.03]
 ]
 const boxes=Object.values(solids),blocks=new Float64Array(boxes.flat())
 
 // How far the nearest surface lies, so corners and undersides can darken.
-export const near={cells:[60,36,78],low:[-2.34,-1.72,-1.44],high:[2.34,1.12,4.72],reach:.4}
+export const near={cells:[60,36,87],low:[-2.34,-1.72,bowFront-.09],high:[2.34,1.12,4.72],reach:.4}
 const {sqrt,abs,min,max,floor}=Math
 export function nearness(){
  const {cells:[w,h,d],low,high,reach}=near,out=new Uint8Array(w*h*d),field=new Float32Array(w*h*d)
  const axis=[w,h,d].map((n,a)=>Float32Array.from({length:n},(_,i)=>low[a]+(i+.5)*(high[a]-low[a])/n))
  const [xs,ys,zs]=axis,roof=xs.map(vault)
  for(let k=0,n=0;k<d;k++){
-   const z=zs[k],front=max(0,z-wallFront),back=wallAft-z
+   const z=zs[k],ahead=xs.map(x=>max(0,frontGap(x,z))),back=wallAft-z
    let rib=9
    for(const r of ribs)rib=min(rib,abs(z-r)-.012)
    rib=max(0,rib)
    for(let j=0;j<h;j++){
-     const y=ys[j],glazed=max(0,min(y-sill,head-y))**2,fixed=min(y-floorHeight,back,sqrt(front*front+glazed))
+     const y=ys[j],glazed=max(0,min(y-sill,head-y))**2,fixed=min(y-floorHeight,back)
      for(let i=0;i<w;i++,n++){
        const side=max(0,wallSide-abs(xs[i])),over=roof[i]-y,below=max(0,over-.074)
-       field[n]=max(0,min(fixed,over,sqrt(side*side+glazed),.02+sqrt(rib*rib+below*below)))
+       field[n]=max(0,min(fixed,sqrt(ahead[i]**2+glazed),over,sqrt(side*side+glazed),.02+sqrt(rib*rib+below*below)))
      }
    }
  }
@@ -87,7 +97,10 @@ const patch=(x,y,z,normal,out,passes,reflects)=>patches.push({at:[x,y,z],normal,
 const board=[.07,.072,.078],metal=[.3,.31,.32]
 const floors=[0,1,2].map(i=>[0,1,2,3].map(j=>patch(-1.5+1.5*i,floorHeight+.01,-.6+1.49*j,[0,1,0],-1,0,board)))
 const sides=[-1,1].map(s=>[0,1,2].map(j=>patch(s*2.24,-1.14,-.31+1.96*j,[-s,0,0],s<0?0:1,1,cloth.reflects)))
-const prow=[-1.1,1.1].map(x=>patch(x,-1.14,wallFront+.02,[0,0,1],2,1,cloth.reflects))
+const prow=frontWalls.map(({from,to,along,out,origin})=>{
+ const u=(from+to)/2,at=j=>origin[j]+u*along[j]-.02*out[j]
+ return patch(at(0),-1.14,at(1),[-out[0],0,-out[1]],2,1,cloth.reflects)
+})
 const roofs=[-1.95,-1,0,1,1.95].map(x=>[0,1].map(j=>patch(x,vault(x)-.03,.1+2.98*j,Math.abs(x)>1.9?[-Math.sign(x)*.45,-.89,0]:[0,-1,0],4,1,cloth.reflects)))
 const stern=patch(0,-.3,wallAft-.02,[0,0,-1],3,1,cream.map(v=>v*.7))
 const things=[-1,1].map(s=>patch(s*1.5,-.4,midship,[-s,0,0],-1,0,metal))
@@ -97,8 +110,7 @@ export {patches}
 // patch, or -1 for daylight. Runs a quarter of a million times on entry.
 const top=vault(0)
 export function cast(x,y,z,u,v,w){
- const tx=((u>0?wallSide:-wallSide)-x)/u,tz=((w>0?wallAft:wallFront)-z)/w
- const flat=min(tx,tz),height=y+v*flat
+ const {reach:flat,wall}=leave(x,z,u,w),height=y+v*flat
  let far=flat,end=-1
  if(height>head+.03){
    far=min(flat,(top-y)/v)
@@ -106,8 +118,8 @@ export function cast(x,y,z,u,v,w){
  }else if(height<floorHeight){
    far=(floorHeight-y)/v
    end=floors[max(0,min(2,floor((x+u*far)/1.5+1.5)))][max(0,min(3,floor((z+w*far-wallFront)/1.49)))]
- }else if(tz<tx&&w>0)end=stern
- else if(height<sill)end=tx<tz?sides[u>0?1:0][max(0,min(2,floor((z+w*far-wallFront)/1.98)))]:prow[x+u*far>0?1:0]
+ }else if(wall===5)end=stern
+ else if(height<sill)end=wall<2?sides[wall][max(0,min(2,floor((z+w*far-wallFront)/1.98)))]:prow[wall-2]
  for(let i=0;i<blocks.length;i+=6){
    const a=blocks[i]-x,b=blocks[i+1]-y,c=blocks[i+2]-z,p=blocks[i+3],q=blocks[i+4],r=blocks[i+5]
    if(abs(a)<p&&abs(b)<q&&abs(c)<r)continue
@@ -121,7 +133,11 @@ export function cast(x,y,z,u,v,w){
 // Light on every probe as an average and a direction, in three stacked
 // blocks of the volume for red, green and blue.
 export const volume=[12,8,16]
-const probe=(i,j,k)=>[-wallSide+(i+.5)*2*wallSide/volume[0],floorHeight+(j+.5)*(vault(0)-.02-floorHeight)/volume[1],wallFront+(k+.5)*(wallAft-wallFront)/volume[2]]
+// Probes outside the slanting windows move back to just inside them.
+const probe=(i,j,k)=>{
+ const x=-wallSide+(i+.5)*2*wallSide/volume[0]
+ return [x,floorHeight+(j+.5)*(vault(0)-.02-floorHeight)/volume[1],max(frontAt(x,.05),bowFront+(k+.5)*(wallAft-bowFront)/volume[2])]
+}
 const none=255
 
 export function createRadiance(){
@@ -173,11 +189,8 @@ export function createRadiance(){
 }
 
 // The hull hangs over the car, so steep lines of sight end on its belly.
-// Middle of the hull from the standing eye, and its half axes. The bow is
-// fuller than one ellipsoid allows, so a second fills it out over the car.
-export const hull={at:[0,13.22,41.65],axes:[11,11,77]}
-export const bow={at:[0,13.22,11.15],axes:[11,11,46]}
-export const hulls=[hull,bow]
+// The middle of each ellipsoid from the standing eye, and its half axes.
+export const hulls=hullShades.map(([z,long])=>({at:[0,-standingEye[1],z-standingEye[2]],axes:[11,11,long]}))
 export function underHull(x,y,z,edge=.05,from=[0,0,0]){
  return max(...hulls.map(({at,axes})=>{
    const a=from.map((v,i)=>(v-at[i])/axes[i]),b=[x/axes[0],y/axes[1],z/axes[2]]

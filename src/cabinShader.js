@@ -1,9 +1,9 @@
 import * as T from 'three'
-import {floorHeight,frontPosts,head,sidePosts,sill,wallAft,wallFront,wallSide} from './cabinShell.js'
+import {bowFront,floorHeight,frontGLSL,frontPosts,head,sidePosts,sill,wallAft,wallSide} from './cabinShell.js'
 import {hulls,near} from './cabinRadiance.js'
 
 // One small renderer for everything in the control car. The room is a box
-// with a band of windows, so a reflection can be traced to the glass, cloth
+// with a bow window and a band of windows, so a reflection can be traced to the glass, cloth
 // or floor it ends on, and sunlight only enters where that box is glazed.
 const vec=v=>'vec'+v.length+'('+v.map(x=>x.toFixed(5)).join()+')'
 const num=x=>x.toFixed(5)
@@ -85,7 +85,7 @@ const lighting=`
  #define SIDE ${num(wallSide)}
  #define SILL ${num(sill)}
  #define HEAD ${num(head)}
- const vec3 low=${vec([-wallSide,floorHeight,wallFront])},high=${vec([wallSide,1.03,wallAft])};
+ const vec3 low=${vec([-wallSide,floorHeight,bowFront])},high=${vec([wallSide,1.03,wallAft])};
  uniform vec3 viewer,key,keyColor,keySpan,belly,tripod;
  uniform mat3 toWorld,keyAxes;
  uniform mat4 keyMap,lampMap[${lampMaps}];
@@ -98,6 +98,7 @@ const lighting=`
  uniform sampler2DShadow keyDepth,lampDepth;
  varying vec3 at,facing;
 
+ ${frontGLSL}
  float luma(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
  float square(float x){return x*x;}
 
@@ -137,6 +138,9 @@ const lighting=`
  vec3 surroundings(vec3 p,vec3 r,float rough){
    r=mix(vec3(-1.),vec3(1.),step(0.,r))*max(abs(r),vec3(1e-4));
    vec3 t=max((mix(low,high,step(0.,r))-p)/r,vec3(0.)),a=abs(r);
+   float ahead=toFront(p.xz,r.xz);
+   bool aft=r.z>0.&&t.z<ahead;
+   if(!aft)t.z=ahead;
    float wall=min(t.x,t.z),reach=min(wall,t.y),cone=1.1*rough*rough,blur=.01+reach*cone;
    vec3 h=p+r*reach;
    float side=smoothstep(-1.,1.,(t.z-t.x)*min(a.x,a.z)/(blur*1.6));
@@ -147,10 +151,10 @@ const lighting=`
    float y=p.y+r.y*wall;
    float glass=smoothstep(SILL-blur,SILL+blur,y)-smoothstep(HEAD-blur,HEAD+blur,y);
    glass*=1.-.35*post((y-.4)*2.,blur);
-   float u=p.x+r.x*t.z,v=p.z+r.z*t.x,sides=glass,bow=r.z<0.?glass:0.;
+   float u=p.x+r.x*t.z,v=p.z+r.z*t.x,sides=glass,bow=aft?0.:glass;
    ${sidePosts.map(z=>`sides*=1.-.85*post(v-${num(z+midship)},blur);`).join('')}
    ${frontPosts.slice(1,-1).map(x=>`bow*=1.-.85*post(u-(${num(x)}),blur);`).join('')}
-   vec3 c=mix(r.z>0.?tones[3]:tones[2],r.x>0.?tones[1]:tones[0],side);
+   vec3 c=mix(aft?tones[3]:tones[2],r.x>0.?tones[1]:tones[0],side);
    c=mix(c,roof,smoothstep(.55,.85,y));
    glass=mix(bow,sides,side);
    if(glass>0.)c=mix(c,outside(r,cone),glass);
@@ -200,8 +204,9 @@ const lighting=`
    if(dot(n,key)<=0.||keyColor.r+keyColor.b<=0.)return 0.;
    vec2 s=mix(vec2(-1.),vec2(1.),step(0.,key.xz))*max(abs(key.xz),vec2(1e-4));
    vec2 t=(mix(low.xz,high.xz,step(0.,key.xz))-p.xz)/s;
-   if(key.z>0.&&t.y<t.x)return 0.;
-   float reach=max(0.,min(t.x,t.y)),y=p.y+key.y*reach,w=.004+.0047*reach;
+   float ahead=toFront(p.xz,key.xz);
+   if(key.z>0.&&t.y<min(t.x,ahead))return 0.;
+   float reach=max(0.,min(t.x,key.z>0.?min(t.y,ahead):ahead)),y=p.y+key.y*reach,w=.004+.0047*reach;
    float sun=smoothstep(SILL-w,SILL+w,y)-smoothstep(HEAD-w,HEAD+w,y);
    if(sun<=0.)return 0.;
    sun*=pastHull(p);

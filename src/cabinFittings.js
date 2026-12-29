@@ -2,7 +2,7 @@ import * as T from 'three'
 import {cabin} from './cabinMaterials.js'
 import {clickPad} from './cabinBatch.js'
 import {builder,roundedRect,sheet,vec} from './cabinParts.js'
-import {floorHeight,vault,wallAft,wallFront} from './cabinShell.js'
+import {bowFront,floorHeight,vault,wallAft} from './cabinShell.js'
 
 const {aluminium,nickel,black,brass,rubber,steel,ivory,bulb,curtain}=cabin
 const turned=(points,segments=28)=>new T.LatheGeometry(points.map(p=>new T.Vector2(...p)),segments)
@@ -19,7 +19,7 @@ export function gooseneck(build,points,direction){
 
 function speakingTube(build){
  // Down the port window post, with a whistle in the mouthpiece.
- const x=-1.19,z=wallFront+.12
+ const x=-1.19,z=bowFront+.12
  build.pipe(aluminium,[vec(x,vault(x)-.03,z),vec(x,.4,z),vec(x,.02,z)],.012,20)
  build.pipe(brass,[vec(x,.03,z),vec(x,-.01,z),vec(x,-.05,z)],.0145,4)
  build.pipe(rubber,[vec(x,-.05,z),vec(x,-.24,z+.005),vec(x+.05,-.37,z+.045),vec(x+.115,-.28,z+.075),vec(x+.12,-.2,z+.08)],.0125,30)
@@ -40,7 +40,7 @@ function rising(build,at,normal){
 function rudderChains(build){
  // From the wheel stand the chain runs under a cover to the starboard post,
  // then up to wires that lead aft along the keel.
- const z=wallFront+.104
+ const z=bowFront+.104
  const a=vec(.67,floorHeight+.012,-.44),b=vec(.86,floorHeight+.012,z+.03)
  build.bar(aluminium,a,b,.085,.024,vec(0,1,0))
  for(let i=1;i<9;i++)for(const side of [-.034,.034])
@@ -94,7 +94,7 @@ export function createFittings(room){
    g.userData=data
    room.add(build.finish(g));targets.push(g)
  }
- fitting({station:4,hint:'Speaking tube · Engineering',pad:[.24,.5,.16,-1.13,-.16,wallFront+.16]},speakingTube)
+ fitting({station:4,hint:'Speaking tube · Engineering',pad:[.24,.5,.16,-1.13,-.16,bowFront+.16]},speakingTube)
  fitting({station:2,hint:'Rudder chains · Helm'},rudderChains)
  fitting({station:3,hint:'Elevator chains · Altitude'},elevatorChains)
  fitting({station:5,hint:'Chart room curtain · Navigation'},drapery)

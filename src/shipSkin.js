@@ -1,12 +1,14 @@
 import * as T from 'three'
 import {atmosphere} from './optics.js'
-import {hullRadius} from './cab.js'
+import {hullRadius,motorCars} from './cab.js'
 import {across,rows,surroundings} from './cabinOutlook.js'
 import {waterLevel} from './terrain.js'
 
-// The outside of the airship. Her cotton skin is doped with aluminium powder,
-// so it is half a mirror: bright along the back, dark along the belly, and
-// tinted by whatever lies on that side. Photographs of LZ 18, LZ 126 and
+// The outside of the airship. Her cotton skin is doped clear, as in the first
+// years of the war, and keeps the matte buff of unbleached cloth. The sandbox
+// also offers the later dope with aluminium powder, which is half a mirror:
+// bright along the back, dark along the belly, and tinted by whatever lies on
+// that side. Photographs of LZ 18, LZ 126 and
 // LZ 127 show flat panels between the girders, each in one even tone from
 // nose to tail, with the rings and the taped seams showing through.
 export const facets=24
@@ -59,7 +61,7 @@ export function blurSurroundings(data,out,layers=[0,1,2]){
 const texels=new Uint16Array(wide*high*shapes.length*4).fill(T.DataUtils.toHalfFloat(1))
 const lobes=new T.DataArrayTexture(texels,wide,high,shapes.length)
 Object.assign(lobes,{format:T.RGBAFormat,type:T.HalfFloatType,wrapS:T.RepeatWrapping,minFilter:T.LinearFilter,magFilter:T.LinearFilter,needsUpdate:true})
-export const skinUniforms={lobes:{value:lobes},skinSun:{value:1},markings:{value:null},glitter:{value:0}}
+export const skinUniforms={lobes:{value:lobes},skinSun:{value:1},markings:{value:null},glitter:{value:0},silvered:{value:0}}
 
 // Sunlight that comes up off the water, as a share of the direct beam. Look
 // where a level lake would mirror the sun to the ship.
@@ -111,6 +113,7 @@ export function skinLight(){
 
 const hex=c=>`vec3(${new T.Color(c).toArray().map(v=>v.toFixed(4))})`
 const red='#ab2c20',silver='#c9ccca'
+export const linen='#c9bc9c'
 export const charcoal='#2a3135'
 
 // Lettering, drawn from strokes so that it needs no font.
@@ -247,6 +250,7 @@ export function dopedSkin(light){
     `,
     head:`
       uniform sampler2D markings;
+      uniform float silvered;
       varying vec4 station;
       varying vec3 fore,girth;
       vec2 finish,tilt;
@@ -264,15 +268,16 @@ export function dopedSkin(light){
       // The cars and the roots of the fins keep daylight off the skin nearby.
       float shelter(vec3 o){
         float r=length(o.xy);
-        float car=max(smoothstep(12.5,8.,abs(o.z+34.)),smoothstep(9.5,5.5,abs(o.z-24.7)));
+        float car=max(smoothstep(12.5,8.,abs(o.z+34.)),max(${motorCars.map(z=>`smoothstep(7.,3.,abs(o.z-(${z.toFixed(2)})))`).join(',')}));
         float under=smoothstep(5.2,1.5,abs(o.x))*smoothstep(-6.,-10.5,o.y);
-        float fin=smoothstep(35.,42.,o.z)*smoothstep(3.6,0.,min(abs(o.x),abs(o.y)));
-        return 1.-.30*car*under-.30*fin*step(station.w,1.5);
+        float fin=smoothstep(41.,47.,o.z)*smoothstep(3.,0.,min(abs(o.x),abs(o.y)));
+        return 1.-.30*car*under-.30*fin;
       }
     `,
     surface:`
       float z=station.x,across=station.y,kind=station.w;
       float pz=max(fwidth(z),.0005),pg=max(fwidth(across*station.z),.0005);
+      float aftBand=stripe(z,33.7,34.1,pz)+stripe(z,34.8,38.4,pz)+stripe(z,39.1,39.5,pz);
       float tone=1.,scarlet=0.,ink=0.,tape=0.,dirt=0.;
       tilt=vec2(0.);
       // Fine relief fades before it is too small to draw.
@@ -311,19 +316,18 @@ export function dopedSkin(light){
           tilt+=near*pull*.034*fold*normalize(vec2(-sign(ring)*corner.y,sign(c)*corner.x)+.001);
           tilt+=near*.022*vec2(mottle(vec2(z*2.1,across*6.+z*.3)),mottle(vec2(z*.8-across*2.,across*9.)));
         }
-        // Brushed dope, rain streaks from the back and soot behind the engines.
+        // Brushed dope, rain streaks from the back and soot behind the motor cars.
         tone+=.035*close*mottle(vec2(z*.7,across*5.))+.03*mottle(vec2(z*.23,across*1.3));
         dirt+=.09*smoothstep(3.,8.,from)*smoothstep(12.,7.,from)*max(0.,mottle(vec2(z*2.3,across*.31))+.12);
         for(int i=0;i<2;i++){
           float aft=z-(i==0?-15.:25.);
           float spread=1.+max(0.,aft)*.035;
-          dirt+=.20*smoothstep(-1.,5.,aft)*exp(-max(0.,aft)/19.)*exp(-pow((from-4.2)/spread,2.))
+          dirt+=.20*smoothstep(-1.,5.,aft)*exp(-max(0.,aft)/19.)*exp(-pow((from-1.6)/spread,2.))
             *(.75+.9*mottle(vec2(z*.33,across*2.1)));
         }
         dirt+=.05*smoothstep(3.5,0.,from);
         // Red bands, charcoal ends and the belt along the widest girder.
-        scarlet=stripe(z,-56.3,-55.9,pz)+stripe(z,-55.2,-52.7,pz)+stripe(z,-52.,-51.6,pz)
-               +stripe(z,39.7,40.1,pz)+stripe(z,40.8,44.4,pz)+stripe(z,45.1,45.5,pz);
+        scarlet=stripe(z,-56.3,-55.9,pz)+stripe(z,-55.2,-52.7,pz)+stripe(z,-52.,-51.6,pz)+aftBand;
         ink=stripe(z,-76.,-71.,pz)+stripe(z,70.6,76.,pz);
         ink=max(ink,stripe((from-6.)*station.z,-.42*station.z,-.15*station.z,pg));
         // Lettering on the panel below the belt, forward on both sides.
@@ -332,31 +336,34 @@ export function dopedSkin(light){
         if(abs(from-5.)<.5&&all(lessThan(abs(at-.5),vec2(.5))))ink=max(ink,textureGrad(markings,at,dx,dy).r);
       }else if(kind<1.5){
         // Fins: ribs from front to back over three spars, and a hinge.
-        float rib=cycle(across,1.6),spar=cycle(z-42.,5.5),cell=floor(across/1.6+.5);
-        float held=smoothstep(63.,62.,z);
-        tone+=.05*(hash(vec2(cell,floor((z-42.)/5.5+.5)))-.5)+.03*mottle(vec2(z*.4,across*.6));
+        float rib=cycle(across,1.6),spar=cycle(z-45.5,5.5),cell=floor(across/1.6+.5);
+        float held=smoothstep(62.,61.,z);
+        tone+=.05*(hash(vec2(cell,floor((z-45.5)/5.5+.5)))-.5)+.03*mottle(vec2(z*.4,across*.6));
         tilt=vec2(0.,-rib*.045*(.6+.8*hash(vec2(cell,5.))));
         tape=max(.9*seam(rib,.10,pg),held*.7*seam(spar,.14,pz));
-        scarlet=stripe(z,60.,61.9,pz)+stripe(z,63.,69.,pz);
-        ink=stripe(z,70.,75.,pz);
-        dirt=.05*smoothstep(9.,4.,across);
+        scarlet=stripe(z,59.8,61.2,pz)+stripe(z,62.,65.,pz);
+        ink=stripe(z,65.7,68.,pz);
+        dirt=.05*smoothstep(7.,4.,across);
       }else{
+        // The keel: frames under every ring, one between, and the aft band.
         float ring=cycle(z,${bay}.);
         tone+=.05*(hash(vec2(floor(z/${bay}.),floor(across)+9.))-.5)+.05*mottle(vec2(z*.6,across*3.));
         tilt=vec2(-ring*.014,0.);
         tape=max(seam(ring,.11,pz),.6*seam(cycle(z,2.5),.06,pz));
         dirt=.07;
+        scarlet=aftBand;
       }
       scarlet=clamp(scarlet,0.,1.)*(1.-ink);
       tone+=.10*tape;
       float paint=max(scarlet,ink);
-      vec3 dope=${hex(silver)}*tone;
+      vec3 dope=mix(${hex(linen)},${hex(silver)},silvered)*tone;
       dope=mix(dope,${hex('#5b554c')},clamp(dirt,0.,.5));
       dope=mix(dope,${hex(red)}*(.9+.35*tape+.4*(tone-1.)),scarlet);
       dope=mix(dope,${hex(charcoal)}*(1.+.5*tape),ink);
       diffuseColor.rgb=dope;
-      // Pigmented dope has little metal in it.
-      finish=vec2(mix(.46,.42,paint)+.5*dirt,mix(.74,.06,paint)*(1.-dirt));
+      // Only the silver dope has much metal in it, and a gloss.
+      finish=mix(vec2(mix(.80,.66,paint)+.3*dirt,0.),
+        vec2(mix(.46,.42,paint)+.5*dirt,mix(.74,.06,paint)*(1.-dirt)),silvered);
       // Raised tape and creases.
       tilt+=close*.05*vec2(mottle(vec2(z*1.7+across*3.,across*7.)),mottle(vec2(z*1.1+9.,across*9.-z*.4)));
     `,
@@ -366,7 +373,8 @@ export function dopedSkin(light){
 }
 
 // Everything below the hull: sheet metal, tube, timber, glass and the cloth
-// of the cars, from an Assembly that was given surfaces.
+// of the cars, from an Assembly that was given surfaces. Cloth marked with a
+// negative metalness is doped like the hull, and changes along with it.
 export function fittings(light){
   const material=new T.MeshStandardMaterial({fog:false,vertexColors:true,side:T.DoubleSide,flatShading:true})
   material.defines={...material.defines,FITTINGS:1}
@@ -374,9 +382,13 @@ export function fittings(light){
   material.onBeforeCompile=weathered(material,{
     vertexHead:'attribute vec2 surface;\nvarying vec2 polish;\nvarying vec3 grainAt;\n',
     vertexNormal:'polish=surface;grainAt=position;',
-    head:'varying vec2 polish;\nvarying vec3 grainAt;\nvec2 finish;\n',
+    head:'uniform float silvered;\nvarying vec2 polish;\nvarying vec3 grainAt;\nvec2 finish;\n',
     surface:`
       finish=polish;
+      if(polish.y<0.){
+        diffuseColor.rgb*=mix(vec3(1.),${hex(silver)}/${hex(linen)},silvered);
+        finish=mix(vec2(.80,0.),vec2(.46,.74),silvered);
+      }
       float wear=mottle(grainAt.zy*1.7+grainAt.x)+.6*mottle(grainAt.zy*5.3+grainAt.x*3.1);
       if(polish.x>.2){
         diffuseColor.rgb*=1.+.09*wear;

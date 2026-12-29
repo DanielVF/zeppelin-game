@@ -6,7 +6,7 @@ import {checkpoint} from '../src/checkpoint.js'
 import {start} from '../src/simulation.js'
 import {domes} from '../src/cabinFittings.js'
 import {recorders} from '../src/recorders.js'
-import {vault,wallFront} from '../src/cabinShell.js'
+import {bowFront,vault} from '../src/cabinShell.js'
 import {withVite} from './harness.mjs'
 
 const scenery=three=>`
@@ -74,7 +74,7 @@ await withVite(async({page,url,errors})=>{
  }
  // Escape came back to the same spot, so the next aim is still true.
  console.log('Stepped up to both recorders and back')
- await click(await hover([-1.13,-.16,wallFront+.16],'Speaking tube'))
+ await click(await hover([-1.13,-.16,bowFront+.16],'Speaking tube'))
  await page.waitForFunction(()=>document.querySelector('nav button.active')?.textContent.startsWith('Engineering'))
  console.log('The speaking tube leads to Engineering')
  assert.equal((await saved()).station,4)

@@ -1,4 +1,5 @@
 import {clamp} from './math.js'
+import {bowFront,frontAt} from './cabinPlan.js'
 // Dimensions in bridge coordinates. The tripod feet sweep a 90 cm circle.
 export const parked={bridgeX:-1.7,bridgeZ:3.4,yaw:-90,pitch:-7}
 // Where it used to stand. Links saved with it there move to the new place.
@@ -6,7 +7,7 @@ const formerly={bridgeX:-.95,bridgeZ:3.12,yaw:0,pitch:-7}
 // The front element overhangs the tripod. At the travel stop there is
 // 4 cm between the glass and the window, with the feet still inside.
 export const lensReach=.42
-export const travel={side:1.80,front:-.89,aft:4.01}
+export const travel={side:1.80,front:x=>Math.max(bowFront+.46,frontAt(x,.46)),aft:4.01}
 export function lensPosition({bridgeX,bridgeZ,yaw,pitch}){
  const pan=yaw*Math.PI/180,tilt=pitch*Math.PI/180
  const reach=lensReach*Math.cos(tilt)
@@ -47,7 +48,7 @@ export function restoreRig(saved){
  return r
 }
 export function canRoll(x,z){
- return Number.isFinite(x)&&Number.isFinite(z)&&Math.abs(x)<=travel.side&&z>=travel.front&&z<=travel.aft&&
+ return Number.isFinite(x)&&Number.isFinite(z)&&Math.abs(x)<=travel.side&&z>=travel.front(x)-1e-9&&z<=travel.aft&&
    !(Math.abs(x-.59)<.83&&Math.abs(z+.31)<.68)&&
    !(x>1.01&&Math.abs(z-1.65)<1.34)&&!(x< -1.01&&Math.abs(z-1.65)<1.16)
 }

@@ -1,10 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import {finEdge,hullProfile,hullRadius} from '../src/cab.js'
-import {finGeometry,finThickness,hullGeometry,keelGeometry,sweptBlade} from '../src/airship.js'
+import {cabBottomDown,finEdge,finReach,finTip,hullProfile,hullRadius,hullShades,motorCars,standingEye} from '../src/cab.js'
+import {createShip,finGeometry,finThickness,hinge,hullGeometry,keelGeometry,keelSection,sweptBlade} from '../src/airship.js'
 import {blurArc,sweptGeometry} from '../src/propBlur.js'
 import {blurSurroundings,facets} from '../src/shipSkin.js'
+import {vault} from '../src/cabinShell.js'
 import {across,rows} from '../src/cabinOutlook.js'
 
 const corners=geometry=>{
@@ -55,10 +56,67 @@ test('each panel of the hull keeps one tone around and lies on the profile',()=>
 })
 
 test('the fins taper to their outline and the flaps clear the tail',()=>{
-  for(const z of [45,55,62,68])assert.ok(finThickness(z,finEdge(z)-.004)<.12)
-  assert.ok(finThickness(50,9)>.6)
+  for(const z of [45,52,60,66])assert.ok(finThickness(z,finEdge(z)-.004)<.12)
+  assert.ok(finThickness(54,7)>.4)
   for(const {points} of corners(finGeometry(0,true)))for(const p of points)
-    assert.ok(p.y>hullRadius(p.z+63)+.1)
+    assert.ok(p.y>hullRadius(p.z+hinge)+.1)
+})
+
+test('the ship can rest on her cars with her nose raised and keep her tail clear',()=>{
+  const beam=Math.max(...hullProfile.map(p=>p[1]))
+  assert.ok(finReach<beam)
+  // The hull and fins behind the aft car stay above a slope of six degrees.
+  const rest=motorCars[1],rise=z=>cabBottomDown-(z-rest)*Math.tan(6*Math.PI/180)
+  for(let z=rest;z<=75;z+=.5)assert.ok(Math.max(hullRadius(z),z<=44?-keelSection(z)[1][1]:0,z>=hinge-20&&z<=finTip?finEdge(z):0)<rise(z),`${z}`)
+})
+
+test('the keel is let into the hull and leaves room for the cars below',()=>{
+  for(let z=-48;z<=44;z+=.5){
+    const [[wide,top],[narrow,low]]=keelSection(z)
+    assert.ok(Math.hypot(wide,top)<hullRadius(z)*1.004*Math.cos(Math.PI/facets),`${z}`)
+    assert.ok(narrow<wide&&low<top)
+  }
+  // The roofs of the control car and the motor cars.
+  const lowest=Math.min(...Array.from({length:93},(_,i)=>keelSection(i-48)[1][1]))
+  assert.ok(lowest>standingEye[1]+vault(0)&&lowest>-13.2,`${lowest}`)
+})
+
+test('the shadow of the hull follows her outline',()=>{
+  for(let z=-74;z<=70;z++){
+    const shade=Math.max(...hullShades.map(([at,long])=>11*Math.sqrt(Math.max(0,1-((z-at)/long)**2))))
+    assert.ok(Math.abs(shade-hullRadius(z))<.75,`${z}`)
+  }
+})
+
+test('nothing but the hubs enters the space the blades sweep',t=>{
+  // The lettering is drawn on a canvas, which node lacks.
+  const pen=new Proxy({},{get:()=>()=>{},set:()=>true})
+  globalThis.document={createElement:()=>({getContext:()=>pen})}
+  t.after(()=>{delete globalThis.document})
+  const ship=createShip({}),hubs=ship.userData.propBlur.userData.hubs
+  assert.equal(hubs.length,4)
+  const a=new T.Vector3(),b=new T.Vector3(),triangle=[a,b,new T.Vector3()]
+  ship.updateMatrixWorld(true)
+  let lowest=0
+  for(const mesh of ship.children){
+    if(mesh===ship.userData.propBlur||mesh.name||!mesh.geometry)continue
+    if(hubs.some(h=>mesh.position.distanceTo(new T.Vector3(...h))<1e-6))continue
+    const {position}=mesh.geometry.attributes,index=mesh.geometry.index
+    const count=(index??position).count
+    for(let i=0;i<count;i+=3){
+      triangle.forEach((v,k)=>v.fromBufferAttribute(position,index?index.getX(i+k):i+k).add(mesh.position))
+      for(const v of triangle)lowest=Math.min(lowest,v.y)
+      // Follow each edge through a slab as deep as the blades.
+      for(let k=0;k<3;k++)for(let f=0;f<=1;f+=.05){
+        const p=triangle[k].clone().lerp(triangle[(k+1)%3],f)
+        for(const [x,y,z] of hubs){
+          const r=Math.hypot(p.x-x,p.y-y)
+          assert.ok(Math.abs(p.z-z)>.3||r<.4||r>4.05,`${p.toArray()} by ${[x,y,z]}`)
+        }
+      }
+    }
+  }
+  assert.ok(Math.abs(lowest+cabBottomDown)<.03,`${lowest}`)
 })
 
 test('blurred surroundings keep an even sky even',()=>{

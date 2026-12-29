@@ -1,20 +1,26 @@
 import * as T from 'three'
 import {Assembly} from './assembly.js'
-import {finEdge,finTip,hullRadius} from './cab.js'
-import {addCabins,cabinSurfaces} from './cabinExterior.js'
+import {finEdge,finReach,finRoot,finSweep,finTip,hullRadius,motorCars} from './cab.js'
+import {addCabin,cabinSurfaces,metals} from './cabinExterior.js'
 import {bladePitch,propBlur} from './propBlur.js'
 import {charcoal,dopedSkin,facets,fittings,panelWidth,skinLight} from './shipSkin.js'
 
-// The airship: a rigid hull of duralumin girders under doped cotton, two cars
-// below the keel, and four open engine boats like those of the ships built
-// before 1914. Bow towards -z, metres from the middle of the hull.
+// The airship: a rigid hull of duralumin girders under doped cotton, after the
+// Zeppelins of 1915 and 1916, but with the keel of the older ships in plain
+// view under the belly. A control car and two motor cars hang below it.
+// Shafts lead from the motor cars to propellers on brackets at the flanks.
+// Bow towards -z, metres from the middle of the hull.
 const {PI,sin,cos,sqrt,min,max,abs,hypot}=Math
-const alloy='#b3b9ba',tube='#8f999d',wire='#6e777b',iron='#474d50',copper='#a5663f',rust='#6d5548'
-const walnut='#573826',ash='#9c7850',plank='#7a5b3e',core='#23282b',leather='#4a3527',dark='#2b3033',vent='#aeb3b2'
+const {alloy,tube,wire,sheeting,batten}=metals
+const iron='#474d50',rust='#6d5548'
+const walnut='#573826',ash='#9c7850',core='#23282b',dark='#2b3033',vent='#aeb3b2'
+const canvas='#b3aa94',rubber='#3a3532'
+// Assembly finds the polish of glass by its being a Color.
+const glass=new T.Color('#2f4a58')
 const surfaces=new Map([
   ...cabinSurfaces.map(([color,...surface])=>[color,surface]),
-  [alloy,[.38,.85]],[tube,[.42,.8]],[wire,[.5,.6]],[iron,[.5,.6]],[copper,[.35,.85]],[rust,[.75,.35]],
-  [walnut,[.32,0]],[ash,[.32,0]],[plank,[.7,0]],[core,[.6,.3]],[leather,[.6,0]],[dark,[.75,0]],['#8f7a55',[.85,0]],['#d3d6d4',[.5,.5]],[vent,[.5,.6]],
+  [iron,[.5,.6]],[rust,[.75,.35]],
+  [walnut,[.32,0]],[ash,[.32,0]],[core,[.6,.3]],[canvas,[.8,0]],[dark,[.75,0]],['#8f7a55',[.85,0]],['#d3d6d4',[.5,.5]],[vent,[.5,.6]],
   [charcoal,[.45,.06]],['other',[.6,.2]]
 ])
 
@@ -62,20 +68,47 @@ const onHull=(angle,z,off=0)=>{
   return [r*cos(angle),r*sin(angle),z]
 }
 
+// The same at a girder, where two panels meet.
+const onGirder=(angle,z,off=0)=>{
+  const r=hullRadius(z)*1.004+off
+  return [r*cos(angle),r*sin(angle),z]
+}
+const still=new T.Quaternion()
+
+// The gangway runs along the belly in a keel of its own, as on the ships built
+// before the war, from behind the bow to the root of the lower fin.
+const keelFront=-48,keelBack=44
+// Half a section: the corner against the hull, then the one at the bottom.
+export function keelSection(z){
+  const r=hullRadius(z),end=min(1,max(0,min((z-keelFront)/9,(keelBack-z)/9)))
+  // Both ends draw in to a point, like the stem of a boat.
+  const full=end*(2-end),wide=.15+1.65*full
+  return [[wide,.1+.3*full-sqrt(r*r-wide*wide)],[.04+1.01*full,.1-r-1.1*full]]
+}
+export function keelGeometry(){
+  const cut=[]
+  for(let z=keelFront;z<=keelBack;z++)cut.push(z)
+  return sheet([0,1,2].map(k=>({rows:cut.length-1,columns:1,at:(i,j)=>{
+    const z=cut[i],[top,low]=keelSection(z),s=[top,low,[-low[0],low[1]],[-top[0],top[1]]]
+    const [a,b]=[s[k],s[k+1]],l=hypot(b[0]-a[0],b[1]-a[1])
+    return {p:[...s[k+j],z],n:[(a[1]-b[1])/l,(b[0]-a[0])/l,0],skin:[z,k+j,l,2]}
+  }})))
+}
+
 // Thickness of a fin: a rounded nose, fullest a third of the way back.
-const hinge=63
+export const hinge=62
 const forward=h=>{
-  let a=36,b=60
+  let a=finRoot,b=finRoot+finSweep
   for(let i=0;i<24;i++){const m=(a+b)/2;finEdge(m)<h?a=m:b=m}
-  return h>=17.59?60:(a+b)/2
+  return h>=finReach-.01?finRoot+finSweep:(a+b)/2
 }
 export function finThickness(z,h){
   const front=forward(h),c=min(1,max(0,(z-front)/(finTip-front)))
-  const root=.26+.72*min(1,max(0,(17.6-h)/12))
-  const tip=sqrt(max(0,1-(max(0,h-16.9)/.7)**2))
+  const root=.2+.5*min(1,max(0,(finReach-h)/6))
+  const tip=sqrt(max(0,1-(max(0,h-finReach+.7)/.7)**2))
   return max(.02,root*tip*min(1,2.6*sqrt(c)*(1-.35*c)-.02)*(c<.33?1:1-.93*((c-.33)/.67)**1.25))
 }
-const finFront=37.2
+const finFront=finRoot+.2
 // Fin 0 stands up, 1 points to starboard, 2 down and 3 to port.
 const place=(i,z,h,w)=>[[w,h,z],[h,-w,z],[-w,-h,z],[-h,w,z]][i]
 export function finGeometry(i,moving){
@@ -92,126 +125,95 @@ export function finGeometry(i,moving){
   }})))
 }
 
-// A gangway runs along the belly between the cars, in a keel of its own.
-const keelFront=-48,keelBack=36
-export function keelGeometry(){
-  const cut=[]
-  for(let z=keelFront;z<keelBack;z+=1)cut.push(z)
-  cut.push(keelBack)
-  const section=z=>{
-    const r=hullRadius(z),end=min(1,max(0,min((z-keelFront)/9,(keelBack-z)/9)))
-    // Both ends draw in to a point, like the stem of a boat.
-    const full=end*(2-end),wide=.15+2.25*full,deep=T.MathUtils.lerp(-r+.03,-11.68,full)
-    return [[wide,-sqrt(r*r-wide*wide)+.35*full+.03],[.04+.46*full,deep],[-.04-.46*full,deep],[-wide,-sqrt(r*r-wide*wide)+.35*full+.03]]
-  }
-  return sheet([0,1,2].map(k=>({rows:cut.length-1,columns:1,at:(i,j)=>{
-    const z=cut[i],s=section(z),a=s[k],b=s[k+1],l=hypot(b[0]-a[0],b[1]-a[1])
-    const n=[(b[1]-a[1])/l,-(b[0]-a[0])/l]
-    return {p:[...s[k+j],z],n:n[1]>0?[-n[0],-n[1],0]:[...n,0],skin:[z,k+j,l,2]}
-  }})))
+// A closed car of sheet metal over a light frame, nine metres long, with two
+// six-cylinder Maybachs inside. Each drives the propeller on its own side.
+const carDown=-14.5
+// Rounded at the bow and drawn out at the stern: how full the car is there.
+const fullness=w=>{
+  const bow=min(1,(w+4.5)/2.2),stern=min(1,(4.5-w)/3.4)
+  return min(sqrt(max(0,1-(1-bow)**2)),stern*(2-stern))
 }
-
-// An open boat of sheet aluminium, about six metres long, with a six-cylinder
-// Maybach standing in it. The crew climbed down a ladder from the hull.
-const boat=[[-3.5,.1,.05,-.42,.3],[-3.1,.44,.24,-.74,.23],[-2.4,.76,.5,-.98,.17],[-1.2,.88,.62,-1.08,.13],
-  [1.4,.88,.62,-1.08,.13],[2.4,.76,.52,-.97,.16],[3.1,.52,.34,-.74,.21],[3.5,.34,.22,-.54,.25]]
-const breadth=(t,k)=>{
-  const i=max(1,boat.findIndex(s=>s[0]>=t)),a=boat[i-1],b=boat[i]
-  return a[k]+(b[k]-a[k])*(t-a[0])/(b[0]-a[0])
+// Half a section from the ridge of the roof, past the band of windows, down
+// to the bottom: shares of the breadth, and metres at the fullest.
+const section=[[0,1.1],[.55,1.03],[.93,.8],[1,.68],[1,.14],[.98,-.38],[.6,-.86],[0,-1]]
+const carRing=w=>{
+  const f=fullness(w)
+  return section.map(([u,v])=>[u*(.14+1.01*f),.1+(.3+.7*f)*v,w])
 }
-function engineBoat(b,x,y,z,side){
-  const at=(u,v,w)=>[x+u,y+v,z+w]
-  // Bare sheets: the sheer strake, the side, then the turn of the bilge.
-  const ring=([w,top,bottom,deep,rim])=>[[top,rim],[top*.985,rim-.26],[top*.94,deep*.55],[bottom,deep],[0,deep-.05]].map(([u,v])=>[u,v,w])
-  const rings=boat.map(ring)
-  for(let i=1;i<rings.length;i++)for(let k=1;k<5;k++)for(const s of [-1,1]){
-    const [p,q,r,t]=[rings[i-1][k-1],rings[i-1][k],rings[i][k],rings[i][k-1]].map(([u,v,w])=>at(s*u,v,w))
-    b.face(alloy,p,q,r,t)
-  }
-  // Transom, floor and the inside of the shell in shadow.
-  const last=rings.at(-1)
-  b.face(alloy,...last.map(([u,v,w])=>at(u,v,w)),...last.slice(0,-1).toReversed().map(([u,v,w])=>at(-u,v,w)))
-  for(let i=2;i<boat.length-1;i++){
-    const [a,c]=[boat[i-1],boat[i]].map(s=>[s[1]*.9,-.8,s[0]])
-    b.face(plank,at(-a[0],a[1],a[2]),at(a[0],a[1],a[2]),at(c[0],c[1],c[2]),at(-c[0],c[1],c[2]))
-  }
+const glazed=3
+function motorCar(b,z){
+  const at=([u,v,w],s=1)=>[s*u,carDown+v,z+w]
+  const cuts=[-4.5,-4.42,-4.2,-3.85,-3.3,-2.6,-1.8,-1,-.2,.6,1.4,2.1,2.8,3.5,4.1,4.5]
+  const rings=cuts.map(carRing)
   for(const s of [-1,1]){
     for(let i=1;i<rings.length;i++){
-      b.rod(tube,.045,at(s*rings[i-1][0][0],rings[i-1][0][1],rings[i-1][0][2]),at(s*rings[i][0][0],rings[i][0][1],rings[i][0][2]))
-      b.rod(alloy,.022,at(s*rings[i-1][1][0]*1.01,rings[i-1][1][1],rings[i-1][1][2]),at(s*rings[i][1][0]*1.01,rings[i][1][1],rings[i][1][2]))
+      for(let k=1;k<section.length;k++){
+        // Panes from the bow back to the gearing.
+        const pane=k===glazed+1&&i>2&&cuts[i]<1.5
+        b.face(pane?glass:k<3?canvas:sheeting,at(rings[i-1][k-1],s),at(rings[i-1][k],s),at(rings[i][k],s),at(rings[i][k-1],s))
+      }
+      // Rails under the eaves, over and under the glass, and along the bilge.
+      for(const [k,r] of [[2,.03],[glazed,.028],[glazed+1,.032],[6,.026]])b.rod(k===2?batten:alloy,r,at(rings[i-1][k],s),at(rings[i][k],s))
     }
-    // Pressed ribs up the sides.
-    for(let w=-2.7;w<3;w+=.6){
-      const top=breadth(w,1),bottom=breadth(w,2),deep=breadth(w,3),rim=breadth(w,4)
-      b.rod(alloy,.024,at(s*top*.99,rim-.26,w),at(s*top*.95,deep*.55,w))
-      b.rod(alloy,.024,at(s*top*.95,deep*.55,w),at(s*(bottom+.01),deep-.005,w))
+    for(const ring of rings.slice(2,-1))for(let k=glazed;k<section.length;k++){
+      // Posts beside the panes, and battens over the seams below them.
+      b.rod(k===glazed+1?alloy:batten,k===glazed+1?.03:.018,at(ring[k-1],s),at(ring[k],s))
     }
-    // Ash skids for landing on a meadow or on the lake.
-    b.rod(charcoal,.05,at(s*.36,-1.24,-2.3),at(s*.36,-1.24,2.2))
-    b.rod(charcoal,.05,at(s*.36,-1.24,-2.3),at(s*.2,-.9,-3))
-    for(const w of [-2,-.7,.7,1.9])b.rod(tube,.03,at(s*.36,-1.24,w),at(s*.42,-1,w))
+    // A radiator stands out from the wall in the air stream.
+    const side=s*1.36
+    b.box(core,side,carDown+.36,z-2.35,.3,.86,.1)
+    for(const v of [-.1,.82])b.box(alloy,side,carDown+v,z-2.35,.4,.1,.2)
+    for(const u of [-.18,.18])b.box(alloy,side+u,carDown+.36,z-2.35,.04,.9,.18)
+    for(let i=-1;i<=1;i++)b.box(iron,side+i*.08,carDown+.36,z-2.41,.014,.82,.02)
+    for(const v of [-.02,.74])b.rod(alloy,.03,[side,carDown+v,z-2.3],[s*1.05,carDown+v,z-1.95])
+    // The exhaust runs aft below the glass to a silencer.
+    b.rod(rust,.06,[s*1.05,carDown-.2,z-.9],[s*1.24,carDown-.2,z-.7])
+    b.rod(rust,.06,[s*1.24,carDown-.2,z-.7],[s*1.24,carDown-.2,z+1])
+    b.rod(rust,.13,[s*1.24,carDown-.2,z+.9],[s*1.24,carDown-.2,z+2.2])
+    b.rod(rust,.05,[s*1.24,carDown-.2,z+2.2],[s*1.24,carDown-.12,z+3])
+    // Streamlined posts and crossed wires carry the car.
+    const foot=w=>at(carRing(w)[2],s),head=(k,w)=>onGirder(-PI/2+s*(k+.5)*2*PI/facets,z+w,-.05)
+    for(const w of [-2.4,2]){
+      b.rod(tube,.075,foot(w),head(1,w))
+      b.rod(tube,.06,foot(w),head(0,w))
+      b.rod(wire,.02,foot(w),head(1,-w))
+      b.rod(wire,.022,foot(w),head(2,w*2))
+      b.rod(wire,.02,at(carRing(w)[2],-s),head(1,w))
+    }
   }
-  // Crankcase, cylinders with their water jackets, valve gear and pipes.
-  b.rod(alloy,.27,at(0,-.42,-1.45),at(0,-.42,1.15))
-  b.box(alloy,...at(0,-.22,-.15),.5,.2,2.5)
-  for(const w of [-1,.95])b.box(iron,...at(0,-.58,w),1.3,.1,.16)
-  for(let i=0;i<6;i++){
-    const w=-1.2+i*.42
-    b.rod(iron,.155,at(0,-.14,w),at(0,.36,w))
-    b.rod(copper,.168,at(0,.02,w),at(0,.27,w))
-    b.rod(iron,.09,at(0,.36,w),at(0,.44,w))
-    b.rod(tube,.016,at(-side*.13,-.1,w+.09),at(-side*.13,.47,w+.09))
-    b.rod(rust,.05,at(side*.1,.3,w),at(side*.36,.3,w))
-  }
-  b.rod(tube,.03,at(0,.5,-1.35),at(0,.5,1.05))
-  b.rod(alloy,.06,at(-side*.27,.2,-1.3),at(-side*.27,.2,1))
-  b.rod(rust,.085,at(side*.38,.3,-1.3),at(side*.38,.3,1.35))
-  b.rod(rust,.085,at(side*.38,.3,1.35),at(side*1.05,.5,1.75))
-  b.rod(rust,.1,at(side*1.05,.5,1.75),at(side*1.12,.56,2.75))
-  // Flywheel, gear case, and the shaft over the stern on a pair of legs.
-  b.rod(iron,.4,at(0,-.36,1.22),at(0,-.36,1.33))
-  b.box(alloy,...at(0,-.18,1.62),.36,.72,.36)
-  b.rod(tube,.06,at(0,0,1.6),at(0,0,4.75))
-  b.rod(alloy,.14,at(0,0,3.35),at(0,0,3.75))
-  for(const s of [-1,1]){
-    b.rod(tube,.04,at(s*.36,.2,3.3),at(0,0,3.6))
-    b.rod(tube,.035,at(s*.3,-.5,3.4),at(0,0,3.6))
-  }
-  // The radiator stands across the bow, with the tanks behind it.
-  b.box(core,...at(0,.36,-2.3),1.02,.86,.1)
-  for(const [u,v,w,h] of [[0,.82,1.14,.12],[0,-.1,1.14,.1],[-.54,.36,.07,.9],[.54,.36,.07,.9]])b.box(alloy,...at(u,v,-2.3),w,h,.16)
-  for(let i=-3;i<=3;i++)b.box(iron,...at(i*.14,.36,-2.355),.018,.8,.02)
-  b.rod(copper,.035,at(.3,.84,-2.24),at(.2,.5,-1.3))
-  b.rod(alloy,.2,at(-.52,-.42,-1.95),at(.52,-.42,-1.95))
-  b.rod(copper,.13,at(-side*.5,-.3,1.3),at(-side*.5,-.3,1.95))
-  b.box(leather,...at(-side*.45,-.42,.4),.36,.1,.4)
+  // An inflated bag takes the weight on landing.
+  const bag=new T.CapsuleGeometry(.36,1.7,4,12).rotateX(PI/2).toNonIndexed()
+  b.part(bag,rubber,[0,carDown-1.2,z-.3],[1,1,1],still)
+  for(const w of [-.9,.3])b.rod(batten,.375,[0,carDown-1.2,z+w-.04],[0,carDown-1.2,z+w+.04])
+  // A ladder from a hatch in the roof to one in the keel.
+  const roof=carDown+1.18,belly=keelSection(z-.3)[1][1]
+  for(const s of [-1,1])b.rod(alloy,.026,[s*.2,roof,z-.3],[s*.2,belly,z-.3])
+  for(let y=roof+.25;y<belly-.1;y+=.3)b.rod(alloy,.018,[-.2,y,z-.3],[.2,y,z-.3])
+  b.box(dark,0,roof+.02,z-.3,.8,.06,.8)
+  b.box(dark,0,belly-.01,z-.3,.9,.05,.9)
+}
 
-  // Streamlined struts and crossed wires carry the car.
-  const outer=[side*9.75-x,-4.1-y],inner=[side*5.3-x,-8.7-y]
-  for(const w of [-2.3,2.3]){
-    const u=breadth(w,1),rim=breadth(w,4)
-    b.rod(tube,.075,at(side*u,rim,w),at(...outer,w*1.15))
-    b.rod(tube,.075,at(-side*u,rim,w),at(...inner,w*1.15))
-    b.rod(tube,.05,at(-side*u,rim,w),at(...outer,w*1.15))
-    b.rod(wire,.022,at(side*u,rim,w),at(...outer,-w*1.15))
-    b.rod(wire,.022,at(-side*u,rim,w),at(...inner,-w*1.15))
-    b.rod(wire,.026,at(side*u,rim,w),at(side*9.9-x,-3-y,w*3.6))
-  }
-  // A ladder up to a hatch in the middle of a panel.
-  const angle=side>0?-PI/6:PI*7/6,foot=at(-side*.8,.12,.1),head=onHull(angle,z+.1,-.05)
-  for(const w of [-.2,.2])b.rod(alloy,.026,[foot[0],foot[1],foot[2]+w],[head[0],head[1],head[2]+w])
-  const rungs=9
-  for(let i=1;i<rungs;i++){
-    const p=foot.map((v,k)=>v+(head[k]-v)*i/rungs)
-    b.rod(alloy,.018,[p[0],p[1],p[2]-.2],[p[0],p[1],p[2]+.2])
-  }
-  const corner=(up,dz,off)=>{
-    const [u,v]=onHull(angle,z+.1+dz,off)
-    return [u-sin(angle)*up,v+cos(angle)*up,z+.1+dz]
-  }
-  const frame=[[-.6,-.5],[-.6,.5],[.6,.5],[.6,-.5]]
-  b.face(dark,...frame.map(([a,w])=>corner(a,w,.03)))
-  frame.forEach(([a,w],i)=>b.rod(alloy,.045,corner(a,w,.04),corner(...frame[(i+1)%4],.04)))
+// A shaft climbs from the car to bevel gears ahead of the propeller, held out
+// from the girders on struts. They all stay ahead of the blades.
+const gearAhead=1.1
+function outrigger(b,x,y,z,side){
+  const gear=[x,y,z-gearAhead],from=[side*1.02,carDown+.42,gear[2]]
+  const along=(f,dz=0)=>from.map((v,i)=>v+(gear[i]-v)*f+(i===2?dz:0))
+  b.rod(alloy,.2,along(0),along(.035))
+  b.rod(tube,.075,from,gear)
+  for(const f of [.33,.66])b.rod(alloy,.12,along(f-.012),along(f+.012))
+  // A smooth housing around the gears, then the shaft to the propeller.
+  const pod=new T.SphereGeometry(1,12,8).toNonIndexed()
+  b.part(pod,sheeting,gear,[.36,.36,.8],still)
+  b.rod(alloy,.2,[x,y,z-.75],[x,y,z-.3])
+  b.rod(tube,.09,[x,y,z-.35],[x,y,z])
+  // Girders 7.5 degrees below the middle, and 30 and 45 degrees below that.
+  const girder=(k,dz)=>onGirder(side>0?-(k+.5)*2*PI/facets:PI+(k+.5)*2*PI/facets,gear[2]+dz,-.05)
+  for(const k of [0,3])for(const dz of [0,-3.6])b.rod(tube,dz?.055:.07,gear,girder(k,dz))
+  b.rod(tube,.05,along(.33),girder(3,0))
+  b.rod(tube,.05,along(.66),girder(3,0))
+  b.rod(wire,.02,along(.66),girder(3,-3.6))
+  b.rod(wire,.02,gear,girder(1,-7))
 }
 
 // Two blades of laminated walnut and ash, twisted along their length.
@@ -241,24 +243,41 @@ function propHub(b,x,y,z){
 const spun=new T.Color(walnut).lerp(new T.Color(ash),.5)
 export const sweptBlade=blade.map((b,i)=>[...b,i>=blade.length-3?alloy:spun])
 
+// Girders along the bottom corners of the keel. Panes light the gangway inside.
+function keelTrim(b){
+  for(let z=-46;z<42;z+=2)for(const s of [-1,1]){
+    const [p,q]=[z,z+2].map(w=>{const [x,y]=keelSection(w)[1];return [s*x,y,w]})
+    b.rod(batten,.045,p,q)
+  }
+  for(let z=-43.75;z<40;z+=5)for(const s of [-1,1]){
+    const at=(f,dz)=>{
+      const [[x,y],[u,v]]=keelSection(z+dz),l=hypot(x-u,y-v),off=.02
+      return [s*(x+(u-x)*f+off*(y-v)/l),y+(v-y)*f-off*(x-u)/l,z+dz]
+    }
+    const rim=[at(.3,-.45),at(.3,.45),at(.68,.45),at(.68,-.45)]
+    b.face(glass,...rim)
+    rim.forEach((p,k)=>b.rod(alloy,.025,p,rim[(k+1)%4]))
+  }
+}
+
 // Gear under the bow, in full view from the bridge: the doors that drop the
 // landing ropes, two panes for a lookout, the mooring cable, and handling
 // lines looped from patch to patch.
 const manila='#8f7a55',patch='#d3d6d4'
+const belly=(x,z,off)=>[x,-hullRadius(z)*1.004*cos(PI/facets)-off,z]
+const panel=(b,color,x,z,w,l,off)=>b.face(color,belly(x-w/2,z-l/2,off),belly(x-w/2,z+l/2,off),belly(x+w/2,z+l/2,off),belly(x+w/2,z-l/2,off))
+function frame(b,x,z,w,l,r){
+  const rim=[[-1,-1],[-1,1],[1,1],[1,-1]].map(([u,v])=>belly(x+u*w/2,z+v*l/2,.03))
+  rim.forEach((p,i)=>b.rod(alloy,r,p,rim[(i+1)%4]))
+}
 function bowGear(b){
-  const belly=(x,z,off)=>[x,-hullRadius(z)*1.004*cos(PI/facets)-off,z]
-  const panel=(color,x,z,w,l,off)=>b.face(color,belly(x-w/2,z-l/2,off),belly(x-w/2,z+l/2,off),belly(x+w/2,z+l/2,off),belly(x+w/2,z-l/2,off))
-  const frame=(x,z,w,l,r)=>{
-    const rim=[[-1,-1],[-1,1],[1,1],[1,-1]].map(([u,v])=>belly(x+u*w/2,z+v*l/2,.03))
-    rim.forEach((p,i)=>b.rod(alloy,r,p,rim[(i+1)%4]))
-  }
   for(const s of [-1,1]){
-    panel(vent,s*.4,-57.7,.7,1.3,.02)
-    frame(s*.4,-57.7,.72,1.32,.028)
+    panel(b,vent,s*.4,-57.7,.7,1.3,.02)
+    frame(b,s*.4,-57.7,.72,1.32,.028)
     for(const dz of [-.4,.4])b.box(tube,...belly(s*.79,-57.7+dz,.04),.12,.03,.1)
     b.rod(tube,.022,belly(s*.12,-57.9,.07),belly(s*.12,-57.5,.07))
-    panel('glass',s*.38,-61.6,.56,.7,.015)
-    frame(s*.38,-61.6,.58,.72,.03)
+    panel(b,glass,s*.38,-61.6,.56,.7,.015)
+    frame(b,s*.38,-61.6,.58,.72,.03)
   }
   // The cable runs from the spindle to a bollard between the doors.
   const run=[-75,-74.3,-73,-71,-68.5,-66,-64,-62,-60,-58.6]
@@ -311,27 +330,24 @@ export function createShip(light){
     flap.name=i%2?'Elevator':'Rudder'
     g.add(flap)
     // Bracing wires to the next fin, a hinge line and the control horns.
-    for(const z of [48,56,61.5])b.rod(wire,.045,place(i,z,z<50?11.5:15,0),place((i+1)%4,z,z<50?11.5:15,0))
-    for(const h of [7,11.5,16])for(const s of [-1,1])b.rod(tube,.05,place(i,hinge-.6,h,s*(finThickness(hinge-.6,h)/2+.02)),place(i,hinge+.02,h,s*(finThickness(hinge,h)/2+.05)))
+    for(const [z,h] of [[53,10],[57,10.2],[61,10.2]])b.rod(wire,.03,place(i,z,h,0),place((i+1)%4,z,h,0))
+    for(const h of [6.2,8.2,9.9])for(const s of [-1,1])b.rod(tube,.05,place(i,hinge-.6,h,s*(finThickness(hinge-.6,h)/2+.02)),place(i,hinge+.02,h,s*(finThickness(hinge,h)/2+.05)))
     return flap
   })
-  // Portholes light the gangway.
-  for(let z=-35;z<28;z+=5)for(const s of [-1,1]){
-    const p=[1.2,-11.2],q=[1.62,-10.83]
-    b.face('glass',[s*(p[0]+.16),p[1]+.06,z-.4],[s*(p[0]+.16),p[1]+.06,z+.4],[s*(q[0]+.16),q[1]+.06,z+.4],[s*(q[0]+.16),q[1]+.06,z-.4])
-  }
-  addCabins(b,front)
+  addCabin(b,front)
   g.userData.controlCar=part(front)
   g.add(g.userData.controlCar)
   upperWorks(b)
   bowGear(b)
+  keelTrim(b)
+  for(const z of motorCars)motorCar(b,z)
   const rotors=[]
-  for(const z of [-19,21])for(const side of [-1,1]){
+  for(const z of [-14.2,25.8])for(const side of [-1,1]){
     const x=side*13.5,y=-8.8
-    engineBoat(b,x,y,z,side)
+    outrigger(b,x,y,z,side)
     const prop=part(propeller(side))
-    prop.position.set(x,y,z+4.8)
-    propHub(b,x,y,z+4.8)
+    prop.position.set(x,y,z)
+    propHub(b,x,y,z)
     g.add(prop)
     rotors.push(prop)
   }

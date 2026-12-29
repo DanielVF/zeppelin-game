@@ -204,11 +204,11 @@ export function photographer(view,canvas,exit){
        update()
      }else document.body.prepend(canvas)
    },
-   move(keys,dt){
-     if(review||view.exposing||squeeze)return
+   move(keys,dt,pace){
+     if(review||view.exposing||squeeze)return pace.stop()
      const r=view.rig
      const pos={...r,station:7}
-     walkBridge(pos,keys,dt)
+     walkBridge(pos,keys,dt,undefined,pace)
      r.bridgeX=pos.bridgeX;r.bridgeZ=pos.bridgeZ
    },
    get busy(){return !!(review||view.exposing||squeeze)},

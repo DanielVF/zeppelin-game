@@ -127,6 +127,7 @@ export function propBlur(blade,hubs,light){
   const motion={turn:{value:new T.Vector4()},arc:{value:new T.Vector4()}}
   const mesh=new T.Mesh(sweptGeometry(blade,hubs),blurMaterial(light,'',motion))
   mesh.name='Propeller blur'
+  mesh.userData.hubs=hubs
   mesh.visible=false
   // See clouds.js. Clouds behind the ship would otherwise cover the rings.
   mesh.userData.amidCloud=(uniforms,cloudShader)=>blurMaterial(uniforms,cloudShader,motion)

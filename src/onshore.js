@@ -1,6 +1,7 @@
 import {region,waterLevel,terrainHeight} from './terrain.js'
 import {inRiver} from './rivers.js'
 import {clamp} from './plate.js'
+import {gait} from './gait.js'
 
 // Keep station 7 for the bridge tripod in older flight links.
 export const onshore=8
@@ -38,10 +39,11 @@ export function landfall(ship,surface=terrainHeight,visited=[]){
 }
 
 export function walker(){
- let vx=0,vn=0,phase=0
+ const pace=gait()
  const stick={right:0,forward:0}
  function stop(){
-   vx=vn=phase=stick.right=stick.forward=0
+   pace.stop()
+   stick.right=stick.forward=0
  }
  function move(p,keys,seconds,surface=terrainHeight,glass=false){
    const axis=(a,b)=>Number(keys.has(a))-Number(keys.has(b))
@@ -49,37 +51,28 @@ export function walker(){
    p.yaw=(p.yaw+turn*axis('arrowright','arrowleft'))%360
    p.pitch=clamp(p.pitch+turn*axis('arrowup','arrowdown'),-88,88)
    const forward=axis('w','s')+stick.forward,right=axis('d','a')+stick.right
-   const moving=forward!==0||right!==0
-   const running=moving&&!glass&&keys.has('shift')
-   const pace=glass ? .85 : running?4.3:1.85
-   const speed=pace/Math.max(1,Math.hypot(forward,right))
-   const sin=Math.sin(p.yaw*rad),cos=Math.cos(p.yaw*rad)
-   const response=1-Math.exp(-seconds*(moving?13:20))
-   vx+=(speed*(forward*sin+right*cos)-vx)*response
-   vn+=(speed*(forward*cos-right*sin)-vn)*response
-   // Triple running distance without speeding up head bob or extending braking.
-   const stride=running?3:1
-   const distance=Math.hypot(vx,vn)*seconds*stride
-   if(distance<.0001)return 0
-   const count=Math.ceil(distance/.22)
+   const top=glass ? .85 : keys.has('shift')?12.9:1.85
+   const speed=top/Math.max(1,Math.hypot(forward,right))
+   const wanted=pace.step(speed*forward,speed*right,p.yaw*rad,seconds)
+   const count=Math.ceil(Math.hypot(wanted.x,wanted.z)/.22)
+   if(!count)return
+   const {east,north}=p
    function step(dx,dn){
      const x=p.east+dx,n=p.north+dn
      if(!dry(x,n))return false
      const height=surface(x,n)
      if(height==null||Math.abs(height-p.height)>.24+Math.hypot(dx,dn)*.8)return false
      p.east=x;p.north=n;p.height=height
-     phase+=Math.hypot(dx,dn)*Math.PI/(.82*stride)
      return true
    }
-   const dx=vx*seconds*stride/count,dn=vn*seconds*stride/count
-   const before=phase
+   const dx=wanted.x/count,dn=-wanted.z/count
    for(let i=0;i<count;i++){
      if(!step(dx,dn)){
        if(dx)step(dx,0)
        if(dn)step(0,dn)
      }
    }
-   return glass||phase===before?0:.018*Math.sin(phase*2)*Math.min(1,Math.hypot(vx,vn)/1.85)
+   pace.bump(wanted,{x:p.east-east,z:north-p.north})
  }
  return {move,stop,stick}
 }

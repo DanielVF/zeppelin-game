@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import {start} from '../src/simulation.js'
 import {scenario,windAir} from '../src/weather.js'
-import {floorHeight,sill,wallFront} from '../src/cabinShell.js'
+import {bowFront,floorHeight,sill} from '../src/cabinShell.js'
 import {across,createOutlook,rows} from '../src/cabinOutlook.js'
 import {cast,createRadiance,hulls,near,nearness,patches,rays,solids,underHull} from '../src/cabinRadiance.js'
 import {lamps,throughWindows} from '../src/cabinLight.js'
@@ -51,6 +51,8 @@ test('the sun reaches a point only through the window band',()=>{
  assert.equal(throughWindows(from,[-.2,.98,0]),0)
  assert.equal(throughWindows(from,[-.99,.1,0]),0)
  assert.equal(throughWindows(from,[0,.5,-.87]),1)
+ // From the bow it also comes in aft of abeam, through a slanting window.
+ assert.equal(throughWindows([-.9,-.2,-1.9],[-.99,.05,.1]),1)
  // The bulkhead has no window.
  assert.equal(throughWindows([0,0,1],[0,.05,1]),0)
 })
@@ -61,6 +63,8 @@ test('lines of sight end on glass, cloth, floor or a console',()=>{
  assert.equal(patches[cast(0,0,1,1e-4,1,1e-4)].out,4)
  assert.equal(patches[cast(0,-1.2,-.8,-1,1e-4,1e-4)].out,0)
  assert.equal(patches[cast(0,0,1,1e-4,1e-4,1)].out,3)
+ // Below the sill, each front wall has cloth of its own facing into the room.
+ for(const x of [-1,0,1])assert.deepEqual(patches[cast(x*1.7,-1.2,-1.1,1e-4,1e-4,-1)].normal.map(v=>Math.sign(Math.round(v*10))+0),[-x+0,0,1])
  const [x,y,z]=solids.engines
  assert.equal(patches[cast(0,y,z,Math.sign(x),1e-4,1e-4)].out,-1)
 })
@@ -79,8 +83,8 @@ test('corners and undersides are closer to something than the open floor',()=>{
  }
  assert.equal(at(0,0,1.65),near.reach)
  assert.ok(at(0,floorHeight+.03,1.65)<.08)
- assert.ok(at(0,sill-.05,wallFront+.15)<.09)
- assert.ok(at(0,sill-.05,wallFront+.15)<at(0,sill+.3,wallFront+.3))
+ assert.ok(at(0,sill-.05,bowFront+.15)<.09)
+ assert.ok(at(0,sill-.05,bowFront+.15)<at(0,sill+.3,bowFront+.3))
 })
 
 test('stray light comes from the windows and dies out in the dark',()=>{

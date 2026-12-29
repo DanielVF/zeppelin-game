@@ -1,4 +1,5 @@
 import {onshore,landfall,walker} from './onshore.js'
+import {gait} from './gait.js'
 import {photographer} from './photographer.js'
 import {cabAltitude} from './cab.js'
 import {engineBound,axisNames} from './flightControls.js'
@@ -29,19 +30,27 @@ function icon(shape){return createElement(shape,{class:'lucide'}).outerHTML}
 document.querySelectorAll('i[data-icon]').forEach(i=>i.outerHTML=icon({Clock3,Users,Pause,Flag,X}[i.dataset.icon]))
 const names=['Observer','Captain','Helm','Altitude','Engineering','Navigation','Exterior','Camera','Onshore']
 const canvas=$('#sky'),dialog=$('dialog'),controls=$('#controls')
-const walking=new Set(),hiker=walker()
+const walking=new Set(),pace=gait(),hiker=walker()
 let surface
 // Recent landing and boarding places on this flight.
 let visited=[]
 function visit({east,north}){visited=[...visited,{east,north}].slice(-12)}
 function stopWalking(){
  walking.clear()
+ pace.stop()
  hiker.stop()
  $('#walkStick span').style.transform=''
 }
 const entrance={bridgeX:0,bridgeZ:4.02,yaw:0,pitch:-5,zoom:1}
 // `lamps` are the two dome lamps, dark until switched on.
 const view={...entrance,station:1,external:false,lamps:[false,false]}
+// The finish of the hull is a matter of taste, so each browser keeps its own.
+const silverKey='lario.silver.v1'
+try{view.silver=localStorage.getItem(silverKey)==='1'}catch{}
+function setSilver(on){
+ view.silver=on
+ try{localStorage.setItem(silverKey,on?'1':'0')}catch{}
+}
 // `leaning` is where the captain stood before stepping up to a recorder.
 let returnPose=entrance,pickStation,gesture,leaning
 const log=flightLog()
@@ -153,10 +162,10 @@ function render(t){
   s.heading=prev.heading+a*((state.heading-prev.heading+540)%360-180)
   if(!reduceMotion.matches)s.sway=motion.pose(view,a)
   if(view.station===1&&!view.sky){
-   walkBridge(view,walking,seconds,view.rig)
+   walkBridge(view,walking,seconds,view.rig,pace)
    if(view.binoculars)bridge.sight(s.heading+view.yaw)
   }
-  if(view.station===7)photo.move(walking,seconds)
+  if(view.station===7)photo.move(walking,seconds,pace)
   if(view.side)chart.sight(s.heading)
   const visible=!photo.reviewing&&canvas.clientWidth&&(view.station!==5||view.side)
   if(visible&&!draw){
@@ -177,7 +186,7 @@ function render(t){
      if(view.shore)visit(view.shore)
    }
    if(!view.shore)leaveStation()
-   else if(!photo.busy)s.bob=hiker.move(view.shore,walking,seconds,surface,view.glass)
+   else if(!photo.busy)hiker.move(view.shore,walking,seconds,surface,view.glass)
   }
   if(visible){
    s.player=me()?.id
@@ -499,7 +508,7 @@ $('#sandbox').onclick=()=>briefing(0)
 function briefing(id){
  if(!id){
    if(mode==='guest')return $('#conditions').click()
-   return sandboxPanel(state,modal,p=>{act('sandbox',p);dialog.close()},briefing,designWeather)
+   return sandboxPanel(state,modal,p=>{act('sandbox',p);dialog.close()},briefing,designWeather,{silver:view.silver,setSilver})
  }
  const launch=mode!=='guest'&&state.mission!==id?
    `<p>Starting this preset replaces the current flight for everyone.</p>
@@ -650,6 +659,8 @@ function use({station,recorder,lamp}){
  if(lamp!=null)view.lamps=view.lamps.map((on,i)=>on!==(i===lamp))
  else if(recorder!=null){
    if(leaning)return stepBack()
+   // Don't coast away from the recorder.
+   stopWalking()
    leaning=stance()
    Object.assign(view,closeUp(recorders[recorder]),{reading:recorder})
  }else select(station)

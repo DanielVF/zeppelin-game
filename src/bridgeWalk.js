@@ -1,4 +1,5 @@
 import {canRoll,clamp,travel} from './plate.js'
+import {frontAt} from './cabinPlan.js'
 export const helm={x:.59,z:-.31}
 export const engine={x:1.64,y:-.14,z:1.65,distance:1.27}
 export const elevator={x:-engine.x,z:engine.z}
@@ -24,33 +25,38 @@ function blocked(x,z){
 // Metres from the forward viewing position. Lean over the rail, stopping
 // short of the window posts and the trim on the aft bulkhead.
 export function bridgePosition(x,z){
- return {bridgeX:Math.max(-2.14,Math.min(2.14,x)),bridgeZ:Math.max(-1.23,Math.min(4.34,z))}
+ const bridgeX=Math.max(-2.14,Math.min(2.14,x))
+ return {bridgeX,bridgeZ:Math.max(frontAt(bridgeX,.12),Math.min(4.34,z))}
 }
 
-export function walkBridge(view,keys,seconds,tripod){
+// `pace` eases steps in and out. Without it, every move is at full speed.
+export function walkBridge(view,keys,seconds,tripod,pace){
  const forward=Number(keys.has('w'))-Number(keys.has('s'))
  const right=Number(keys.has('d'))-Number(keys.has('a'))
- const length=Math.hypot(forward,right)
- if(!length||seconds<=0)return
- const speed=view.station===7 ? .85 : 1.6
- const step=speed*seconds/length
+ if(seconds<=0)return
+ const speed=(view.station===7 ? .85 : 1.6)/Math.max(1,Math.hypot(forward,right))
  const clear=(x,z)=>view.station===7?canRoll(x,z):!blocked(x,z)&&
    (!tripod||Math.hypot(x-tripod.bridgeX,z-tripod.bridgeZ)>.56)
  const yaw=view.yaw*Math.PI/180
  const sin=Math.sin(yaw),cos=Math.cos(yaw)
+ const wanted=pace?pace.step(speed*forward,speed*right,yaw,seconds):
+   {x:speed*seconds*(forward*sin+right*cos),z:speed*seconds*(right*sin-forward*cos)}
+ const count=Math.ceil(Math.hypot(wanted.x,wanted.z)/.1)
+ if(!count)return
+ const {bridgeX:fromX,bridgeZ:fromZ}=view
  // Step each axis separately so walking into a console slides along its edge.
- const count=Math.ceil(speed*seconds/.1)
- const dx=step*(forward*sin+right*cos)/count,dz=step*(right*sin-forward*cos)/count
+ const dx=wanted.x/count,dz=wanted.z/count
  for(let i=0;i<count;i++){
    const next=bridgePosition(view.bridgeX+dx,view.bridgeZ+dz)
    // Reach the same window stops even when a frame takes a long step.
    const bridgeX=view.station===7?clamp(next.bridgeX,-travel.side,travel.side):next.bridgeX
-   const bridgeZ=view.station===7?clamp(next.bridgeZ,travel.front,travel.aft):next.bridgeZ
+   const bridgeZ=view.station===7?clamp(next.bridgeZ,travel.front(bridgeX),travel.aft):next.bridgeZ
    // Older flight links can put the eye inside a relocated console.
    const inside=!clear(view.bridgeX,view.bridgeZ)
    if(inside||clear(bridgeX,view.bridgeZ))view.bridgeX=bridgeX
    if(inside||clear(view.bridgeX,bridgeZ))view.bridgeZ=bridgeZ
  }
+ pace?.bump(wanted,{x:view.bridgeX-fromX,z:view.bridgeZ-fromZ})
 }
 
 // Step up close to something on the wall and look straight at it.
@@ -65,10 +71,11 @@ export function closeUp({at:[x,y,z],turn},distance=.5){
 // and look down more steeply when there's little room behind the tripod.
 export function tripodEye({bridgeX,bridgeZ,yaw}){
  const angle=yaw*Math.PI/180,sin=Math.sin(angle),cos=Math.cos(angle)
- const z=Math.max(-1.19,Math.min(4.22,bridgeZ+1.46*cos+.35*sin))
- const crossesConsoles=Math.min(z,bridgeZ)<2.75&&Math.max(z,bridgeZ)>.55
+ const back=Math.min(4.22,bridgeZ+1.46*cos+.35*sin)
+ const crossesConsoles=Math.min(back,bridgeZ)<2.75&&Math.max(back,bridgeZ)>.55
  const side=crossesConsoles?1.26:2.06
  const x=Math.max(-side,Math.min(side,bridgeX-1.46*sin+.35*cos))
+ const z=Math.max(frontAt(x,.16),back)
  const dx=bridgeX-x,dz=z-bridgeZ,distance=Math.hypot(dx,dz)
  const y=.54+Math.max(0,1-distance)*.37
  return {x,y,z,yaw:Math.atan2(dx,dz),pitch:-Math.atan2(y,distance)+Math.min(.15,distance*.13)}

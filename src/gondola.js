@@ -1,5 +1,6 @@
 import {bridgeStations} from './bridgeStations.js'
-import {createShell,frontPosts,sidePosts} from './cabinShell.js'
+import {createShell} from './cabinShell.js'
+import {bowFront,frontGap,frontPlan,frontWalls,sidePosts} from './cabinPlan.js'
 import {createFittings} from './cabinFittings.js'
 import {cabin} from './cabinMaterials.js'
 import {drawCabin,drawCover,gather} from './cabinBatch.js'
@@ -41,26 +42,27 @@ function fieldGlasses(){
  for(let i=0;i<6;i++)tube(brass,0,.051+i*.006,.028,.002)
  tube(black,0,.087,.022,.004)
  group.rotation.y=-.43
- group.position.set(-.47,-.566,-1.17)
+ group.position.set(-.47,-.566,bowFront+.18)
  return group
 }
-
-export {frontPosts,sidePosts}
 
 // Lean the last ten centimetres while looking down, easing back near posts.
 export function bridgeEye(offset,{bridgeX:x,bridgeZ:z,pitch},sway){
  const lean=.1*T.MathUtils.smoothstep(-pitch,25,70)
- function reach(gap,along,posts){
-   const clearance=Math.min(...posts.map(u=>Math.abs(along-u)))
+ function reach(gap,clearance){
    return lean*(1-T.MathUtils.smoothstep(gap,.12,.4))*T.MathUtils.smoothstep(clearance,.08,.25)
  }
- offset.set(x+Math.sign(x)*reach(2.26-Math.abs(x),z-1.65,sidePosts),0,
-   z-reach(1.35+z,x,frontPosts))
+ const gap=frontGap(x,z)
+ // The front window closest by, or the first of two as close.
+ const {out,reach:wall}=frontWalls.find(({out,reach:wall})=>wall-x*out[0]-z*out[1]<=gap+1e-9)
+ // Posts stand at the corners, seen square to that window.
+ const ahead=reach(gap,Math.min(...frontPlan.map(p=>Math.abs((x-p[0])*out[1]-(z-p[1])*out[0]))))
+ offset.set(x+out[0]*ahead+Math.sign(x)*reach(2.26-Math.abs(x),Math.min(...sidePosts.map(u=>Math.abs(z-1.65-u)))),0,z+out[1]*ahead)
  if(sway){
    // Preserve clearance when already leaning against the glass.
    offset.x+=sway.x*T.MathUtils.smoothstep(2.26-Math.abs(offset.x),.02,.12)
    offset.y+=sway.y
-   offset.z+=sway.z*T.MathUtils.smoothstep(1.35+offset.z,.02,.12)
+   offset.z+=sway.z*T.MathUtils.smoothstep(frontGap(offset.x,offset.z),.02,.12)
  }
  return offset
 }

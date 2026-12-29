@@ -57,16 +57,30 @@ test('walk is relative to gaze, keeps diagonal speed and brakes when released',(
    for(let i=0;i<60;i++)app.move(p,new Set(keys),1/60,()=>shore.height,glass)
    const d=distance()
    for(let i=0;i<60;i++)app.move(p,new Set(),1/60,()=>shore.height)
-   assert.ok(distance()-d<.2)
+   // Braking takes the same short time from any speed.
+   assert.ok(distance()-d<(keys.includes('shift')?1.3:.2))
    return {p,d}
  }
  const {p,d}=travel(['w'],90)
- assert.ok(p.east>shore.east+1.6&&p.north===shore.north)
+ assert.ok(p.east>shore.east+1.5&&p.north===shore.north)
  assert.ok(Math.abs(d-travel(['w','d']).d)<.001)
  const run=travel(['w','shift']).d
  assert.ok(Math.abs(run-d*12.9/1.85)<.001)
  assert.ok(Math.abs(run-travel(['w','d','shift']).d)<.001)
  assert.ok(Math.abs(travel(['w','shift'],0,true).d-d*.85/1.85)<.001)
+})
+
+test('the eye glides over level ground, and a wall absorbs the speed that ran into it',()=>{
+ const app=walker(),p={...shore,yaw:0}
+ const ground=(x,n)=>n>shore.north+1?null:shore.height
+ for(let i=0;i<90;i++){
+   assert.equal(app.move(p,new Set(['w']),1/60,ground),undefined)
+   assert.equal(p.height,shore.height)
+ }
+ // With the wall gone and the key released, nothing is left to coast on.
+ const {north}=p
+ for(let i=0;i<30;i++)app.move(p,new Set(),1/60,()=>shore.height)
+ assert.ok(north>shore.north+.7&&p.north-north<.02)
 })
 
 test('a steep step stops forward movement but allows sliding along it',()=>{
@@ -77,8 +91,8 @@ test('a steep step stops forward movement but allows sliding along it',()=>{
 
 test('a long running frame cannot skip a narrow obstacle',()=>{
  const app=walker(),p={...shore,yaw:0}
- app.move(p,new Set(['w','shift']),.15,(x,n)=>n>shore.north+.5&&n<shore.north+.8?null:shore.height)
- assert.ok(p.north>shore.north&&p.north<=shore.north+.5)
+ for(let i=0;i<6;i++)app.move(p,new Set(['w','shift']),.15,(x,n)=>n>shore.north+2&&n<shore.north+2.3?null:shore.height)
+ assert.ok(p.north>shore.north+1.5&&p.north<=shore.north+2)
 })
 
 test('feet follow the ground mesh and the captain disappears on boarding',()=>{

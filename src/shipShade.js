@@ -1,10 +1,11 @@
 import * as T from 'three'
 import {cloudUniforms,cloudShadeGLSL} from './cloudShade.js'
+import {finReach,finRise,finRoot,finSweep,finTip,hullShades} from './cab.js'
 
-// The airship's shadow on everything below it. Its hull is close to an
-// ellipsoid and its fins are flat, so each surface can test its own line to
+// The airship's shadow on everything below it. Its hull is close to a pair of
+// ellipsoids and its fins are flat, so each surface can test its own line to
 // the sun. That needs no shadow map and stays sharp at any distance.
-const length=77,radius=11
+const radius=11,float=v=>v.toFixed(6)
 export const shipUniforms={
   // World to ship coordinates: bow towards -z, up towards +y.
   shipFrame:{value:new T.Matrix4()},
@@ -20,8 +21,18 @@ export const shipShadeGLSL=`
   uniform vec2 upright;
   float finEdge(float along,float out_){
     // The outline of finEdge in cab.js.
-    float reach=17.6-9.6*pow(1.-clamp((along-36.)/24.,0.,1.),1.7);
-    return max(max(36.-along,along-74.),abs(out_)-reach);
+    float reach=${float(finReach)}-${float(finRise)}*pow(1.-clamp((along-${float(finRoot)})/${float(finSweep)},0.,1.),1.7);
+    return max(max(${float(finRoot)}-along,along-${float(finTip)}),abs(out_)-reach);
+  }
+  // Sunlight past an ellipsoid with its middle at z, half as long as given.
+  float hullSun(vec3 o,vec3 s,float w,float z,float along){
+    vec3 shrink=vec3(${float(1/radius)},${float(1/radius)},1./along);
+    vec3 a=(o-vec3(0.,0.,z))*shrink,b=s*shrink;
+    float k=-dot(a,b)/dot(b,b);
+    if(k<=0.)return 1.;
+    vec3 c=a+b*k;
+    float d=max(length(c),.001);
+    return smoothstep(-w,w,(d-1.)*d/max(length(c*shrink),.0001));
   }
   // Sunlight that passes the airship on its way to p, from 0 to 1.
   float shipSun(vec3 p){
@@ -32,12 +43,7 @@ export const shipShadeGLSL=`
     if(t<=0.||dot(q,q)>7000.)return 1.;
     // The sun is half a degree wide, so the edge blurs with altitude.
     float w=.15+.0047*t+.0008*distance(p,cameraPosition);
-    const vec3 shrink=vec3(${(1/radius).toFixed(6)},${(1/radius).toFixed(6)},${(1/length).toFixed(6)});
-    vec3 a=o*shrink,b=s*shrink;
-    float k=-dot(a,b)/dot(b,b);
-    vec3 c=a+b*k;
-    float d=max(length(c),.001);
-    float sun=k>0.?smoothstep(-w,w,(d-1.)*d/max(length(c*shrink),.0001)):1.;
+    float sun=min(${hullShades.map(([z,along])=>`hullSun(o,s,w,${float(z)},${float(along)})`).join(',')});
     // Where the line crosses the planes of the upright and level fins.
     vec2 cross_=-o.xy/mix(vec2(-1.),vec2(1.),step(vec2(0.),s.xy))/max(abs(s.xy),vec2(.0001));
     if(cross_.x>3.)sun=min(sun,smoothstep(-w,w,finEdge(o.z+s.z*cross_.x,o.y+s.y*cross_.x)));

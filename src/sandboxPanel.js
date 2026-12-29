@@ -13,7 +13,7 @@ const fields=[
  ['alt','Altitude · m',20,3000],['heading','Heading · °',0,359],['speed','Speed · km/h',0,120]
 ]
 
-export function sandboxPanel(state,modal,launch,briefing,editWeather){
+export function sandboxPanel(state,modal,launch,briefing,editWeather,{silver,setSilver}){
  const air=conditions(state.worldTime)
  modal('Sandbox',`
  <div class="row"><select id="library" aria-label="Sandbox presets">
@@ -42,6 +42,11 @@ export function sandboxPanel(state,modal,launch,briefing,editWeather){
  <div class="row"><select id="skyPreset"><option value="">Current</option></select>
  <button type="button" id="designSky">Edit live weather</button></div>
  </div>
+ <fieldset class="flightShip">
+ <legend>Airship</legend>
+ <label><input id="silverHull" type="checkbox"${silver?' checked':''}> Silver-doped hull</label>
+ <p>Changes at once, in this browser only.</p>
+ </fieldset>
  <div class="row"><input id="flightName" placeholder="Preset name" aria-label="Preset name" maxlength="48"><button id="storeFlight" type="button">Save</button></div>
  <p role="status" id="savedStatus"></p>
  <div class="row"><p>Jump starts a fresh flight for everyone without objectives.</p><button class="gold">Jump & fly</button></div>
@@ -163,6 +168,7 @@ export function sandboxPanel(state,modal,launch,briefing,editWeather){
    persist(next,'')
  }
  get('designSky').onclick=editWeather
+ get('silverHull').onchange=e=>setSilver(e.target.checked)
  form.onsubmit=e=>{
    e.preventDefault()
    const p=config()

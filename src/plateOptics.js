@@ -1,6 +1,6 @@
 import * as T from 'three'
 import chart from '../docs/camera/air-service.csv?raw'
-import {frontPosts,sidePosts} from './gondola.js'
+import {frontGLSL,frontPlan,sidePosts} from './cabinPlan.js'
 import {lensPosition,exposure,focusDistance,blurScale,tiltSlope,orthoWeights,stops,times} from './plate.js'
 
 const fragmentShader=`
@@ -10,7 +10,6 @@ uniform mat3 orientation;
 uniform vec2 loupe;
 uniform mat4 unproject;
 uniform vec3 origin,response,velocity;
-uniform vec4 front;
 uniform vec3 side;
 uniform float farPlane,aperture,blur,plane,slope,light,seed;
 uniform bool printing,outdoors;
@@ -20,15 +19,20 @@ float grain(vec2 p){
  v+=dot(v,v.yzx+33.33);
  return fract((v.x+v.y)*v.z)-.5;
 }
+const vec2 front[4]=vec2[](${frontPlan.map(p=>`vec2(${p.map(v=>v.toFixed(3)).join()})`).join()});
+${frontGLSL}
 // Intersect each lens ray with the first wall in cabin space. A ray through
 // the shelf, an upright or the aft bulkhead reaches neither glass nor plate.
 bool blocked(vec3 d){
- vec2 t=(mix(vec2(-2.26,-1.35),vec2(2.26,4.65),step(vec2(0.),d.xz))-origin.xz)
+ vec2 t=(mix(vec2(-2.26,-9.),vec2(2.26,4.65),step(vec2(0.),d.xz))-origin.xz)
    /max(abs(d.xz),vec2(.000001))*mix(vec2(-1.),vec2(1.),step(vec2(0.),d.xz));
- vec3 hit=origin+d*min(t.x,t.y);
+ float ahead=toFront(origin.xz,d.xz);
+ vec3 hit=origin+d*min(min(t.x,t.y),ahead);
  if(hit.y>.707||hit.y<-.625)return true;
- if(t.x<t.y)return any(lessThan(abs(side-(hit.z-1.65)),vec3(.034)));
- return d.z>0.||any(lessThan(abs(front-hit.x),vec4(.034)));
+ if(t.x<min(t.y,ahead))return any(lessThan(abs(side-(hit.z-1.65)),vec3(.034)));
+ if(t.y<ahead)return true;
+ for(int i=0;i<4;i++)if(distance(hit.xz,front[i])<.036)return true;
+ return false;
 }
 // Gold-toned printing-out paper. Red falls away slowest as silver builds up,
 // giving brown midtones. The purple shows only in the deepest shadows.
@@ -111,7 +115,7 @@ void main(){
 
 export function plateOptics(){
  const values={
-   front:new T.Vector4(...frontPosts),side:new T.Vector3(...sidePosts),
+   side:new T.Vector3(...sidePosts),
    response:new T.Vector3(...orthoWeights(chart)),orientation:new T.Matrix3(),
    loupe:new T.Vector2(),origin:new T.Vector3(),velocity:new T.Vector3(),unproject:null,sceneColor:null,
    sceneDepth:null,farPlane:0,aperture:0,blur:0,plane:0,slope:0,outdoors:false,printing:false,light:0,seed:0

@@ -2,18 +2,18 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {walkBridge,tripodEye} from '../src/bridgeWalk.js'
-import {lensFov,lensPosition,initialRig,exposure,focusDistance,blurScale,tiltSlope,orthoWeights,restoreRig,canRoll} from '../src/plate.js'
-import {sidePosts} from '../src/cabinShell.js'
+import {lensFov,lensPosition,initialRig,exposure,focusDistance,blurScale,tiltSlope,orthoWeights,restoreRig,canRoll,travel} from '../src/plate.js'
+import {bowFront,frontGap,sidePosts} from '../src/cabinShell.js'
 import {checkpoint,restore} from '../src/checkpoint.js'
 import {start} from '../src/simulation.js'
 
 test('tripod stops short of the walls and helm, leaving an aisle to the aft windows',()=>{
  const r={...initialRig,station:7,bridgeX:-.95,bridgeZ:3.12,yaw:0}
  const move=(key,dt)=>walkBridge(r,new Set(key),dt)
- move('w',5)
- assert.ok(r.bridgeZ>=-.89&&r.bridgeZ<-.8)
- move('d',3)
- assert.ok(r.bridgeX<-.23)
+ move('w',6)
+ assert.ok(r.bridgeZ>=bowFront+.459&&r.bridgeZ<bowFront+.55)
+ // There is room to roll past ahead of the helm, but not into it.
+ assert.ok(!canRoll(.59,-.31)&&!canRoll(.59,-.95)&&canRoll(.59,-1.2))
  move('s',9)
  assert.ok(r.bridgeZ>3.9&&r.bridgeZ<=4.01)
  move('d',5)
@@ -78,20 +78,20 @@ test('the front element can reach within four centimetres of each window wall',(
    const rig={...initialRig,station:7,bridgeX:-.95,bridgeZ:3.24,pitch:0,yaw}
    walkBridge(rig,new Set('w'),8)
    const lens=lensPosition(rig)
-   const gap=yaw?2.26-Math.abs(lens.x):lens.z+1.35
+   const gap=yaw?2.26-Math.abs(lens.x):frontGap(lens.x,lens.z)
    assert.ok(Math.abs(gap-.04)<1e-6)
    for(let pitch=-80;pitch<=80;pitch+=10){
      const {x,z}=lensPosition({...rig,pitch})
-     assert.ok(Math.abs(x)<2.26&&z> -1.35)
+     assert.ok(Math.abs(x)<2.26&&frontGap(x,z)>0)
    }
  }
 })
 
 test('the positioning view stays inside the bridge and above the tripod',()=>{
- for(const bridgeX of [-1.8,0,1.8])for(const bridgeZ of [-.89,1.5,4.01]){
+ for(const bridgeX of [-1.8,0,1.8])for(const bridgeZ of [travel.front(bridgeX),1.5,4.01]){
    for(let yaw=0;yaw<360;yaw+=15){
      const eye=tripodEye({bridgeX,bridgeZ,yaw})
-     assert.ok(Math.abs(eye.x)<2.26&&eye.z> -1.35&&eye.z<4.45)
+     assert.ok(Math.abs(eye.x)<2.26&&frontGap(eye.x,eye.z)>0&&eye.z<4.45)
      assert.ok(eye.y>.4&&eye.y<1&&eye.pitch<0)
    }
  }

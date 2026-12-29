@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {PerspectiveCamera,Vector3} from 'three'
 import {captainMotion} from '../src/captainMotion.js'
 import {bridgeEye,captainGaze} from '../src/gondola.js'
+import {bowFront} from '../src/cabinPlan.js'
 
 const view={station:1,bridgeX:0,bridgeZ:2,yaw:0,pitch:0,zoom:1}
 const level={time:0,heading:0,pitch:0,roll:0,pitchRate:0,rollRate:0,yawRate:0,rate:0,
@@ -77,6 +78,6 @@ test('pause freezes sway, a new flight or long gap clears it, and precision view
 })
 
 test('an inertial shift cannot push a leaning eye through a window',()=>{
- const eye=bridgeEye(new Vector3(),{...view,pitch:-80,bridgeZ:-1.23},{...zero,z:-.022})
- assert.ok(Math.abs(eye.z+1.33)<1e-9)
+ const eye=bridgeEye(new Vector3(),{...view,pitch:-80,bridgeZ:bowFront+.12},{...zero,z:-.022})
+ assert.ok(Math.abs(eye.z-bowFront-.02)<1e-9)
 })

@@ -144,6 +144,9 @@ dialog:has(#setup){width:min(700px,94vw);padding:18px 22px;color-scheme:dark}
 #clearance{grid-column:1/-1}
 #setup .flightWeather{padding:12px 0 16px;margin:12px 0;border-bottom:1px solid var(--line)}
 #setup .flightWeather label{margin-bottom:6px}
+#setup .flightShip{margin:0 0 14px;border-top:0;padding-top:0}
+#setup .flightShip label{display:flex;align-items:center;gap:8px}
+#setup .flightShip input{margin:0;width:18px;height:18px}
 #designSky{border:1px solid #ba9d6499;color:var(--gold);margin:0}
 #setup #savedStatus{color:var(--gold);margin:8px 0}
 #setup button{white-space:nowrap}

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {checkpoint} from '../src/checkpoint.js'
 import {start} from '../src/simulation.js'
+import {travel} from '../src/plate.js'
 import {withVite} from './harness.mjs'
 
 await withVite(async({page,url,errors})=>{
@@ -31,8 +32,9 @@ await withVite(async({page,url,errors})=>{
  console.log('Entered the glass')
  await page.keyboard.press('Escape')
  await waitForMode(outside)
+ // It stands on the port side, facing out.
  await page.keyboard.down('w')
- await page.waitForFunction(()=>JSON.parse(atob(location.hash.slice(8).replaceAll('-','+').replaceAll('_','/'))).view.rig?.bridgeZ===-.89,null,{timeout:30000})
+ await page.waitForFunction(side=>JSON.parse(atob(location.hash.slice(8).replaceAll('-','+').replaceAll('_','/'))).view.rig?.bridgeX===side,-travel.side,{timeout:30000})
  await page.keyboard.up('w')
  console.log('Rolled to the window')
  await page.keyboard.press('Enter')

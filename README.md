@@ -120,6 +120,8 @@ On your first visit, **Morning Dispatch** starts in flight over Argegno with you
 
 For a custom sky, use **Edit live weather** and return to Sandbox with **Current** weather selected. Enter a name and choose **Save** to keep a setup in this browser. Pick it from **My presets** and choose **Jump & fly** to reuse it. Live time follows the clock each time you launch.
 
+The airship wears the clear-doped linen of 1915. Tick **Silver-doped hull** in **Sandbox** for the aluminium finish of later ships. The cloth of the control car always matches the hull. It changes at once, and each browser keeps its own choice.
+
 The four built-in presets below retain their objectives. Choose one at the top of **Sandbox** to read its briefing. Saving a setup during a preset creates a free flight without the objectives.
 
 ### Render performance

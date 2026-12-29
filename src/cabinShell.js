@@ -1,12 +1,13 @@
 import * as T from 'three'
 import {cabin} from './cabinMaterials.js'
 import {builder,roundedRect,sheet,vec} from './cabinParts.js'
+import {bowFront,frontAt,frontCorners,frontPlan,frontWalls,sidePosts,wallAft,wallFront,wallSide} from './cabinPlan.js'
+export * from './cabinPlan.js'
 
 // The control car of about 1919–21: riveted lattice girders inside a doped
 // cotton skin. Coordinates are relative to the standing eye, bow towards -Z.
-export const frontPosts=[-2.26,-1.19,.86,2.26],sidePosts=[-1.55,1,2.5]
-export const wallFront=-1.35,wallSide=2.26,wallAft=4.6,floorHeight=-1.66
-export const sill=-.63,head=.71,ribs=[-.62,.1,.74,1.38,2.02,2.65,3.15,3.65,4.15]
+export const floorHeight=-1.66
+export const sill=-.63,head=.71,ribs=[-1.26,-.62,.1,.74,1.38,2.02,2.65,3.15,3.65,4.15]
 const transom=.4
 const midship=1.65
 const {aluminium,fabric,floor,glass,nickel}=cabin
@@ -67,19 +68,23 @@ export function battens(from,to){
  return Array.from({length:count},(_,k)=>from+k*(to-from)/count)
 }
 
+function upright(build,u,z=.004){
+ build.girder(aluminium,vec(u,floorHeight,z),vec(u,.86,z),inward,{width:.1,depth:.086,pitch:.105,cross:true})
+ // Gussets carry the shelf and the head girder across each post.
+ for(const y of [sill-.1,.78]){
+   build.box(aluminium,u,y,z+.088,.15,.11,.003)
+   for(const dx of [-.06,.06])for(const dy of [-.04,0,.04])build.rivet(vec(u+dx,y+dy,z+.0895),inward,aluminium)
+ }
+}
+
 // One straight run of windows. U runs along the wall and Z into the room.
 // `bars` holds everything that crosses the glass between the main posts.
-export function windowWall(build,bars,edges,posts,{hole,brace}={}){
+// `trim` cuts the shelf back at either end, by depth, where it meets the next.
+const square=()=>0
+export function windowWall(build,bars,edges,posts,{hole,brace,trim=[square,square]}={}){
  const [start,end]=[edges[0],edges.at(-1)]
- const width=end-start
- for(const u of posts){
-   build.girder(aluminium,vec(u,floorHeight,.004),vec(u,.86,.004),inward,{width:.1,depth:.086,pitch:.105,cross:true})
-   // Gussets carry the shelf and the head girder across each post.
-   for(const y of [sill-.1,.78]){
-     build.box(aluminium,u,y,.092,.15,.11,.003)
-     for(const dx of [-.06,.06])for(const dy of [-.04,0,.04])build.rivet(vec(u+dx,y+dy,.0935),inward,aluminium)
-   }
- }
+ const from=d=>start+trim[0](d),to=d=>end-trim[1](d)
+ for(const u of posts)upright(build,u)
  for(let i=1;i<edges.length;i++){
    const {left,w,pane,columns,outline,opening:pair}=bay(edges[i-1],edges[i])
    const opening=[roundedRect(new T.Path(),left+.018,sill+.005,w-.036,head-sill-.005,.05)]
@@ -108,15 +113,16 @@ export function windowWall(build,bars,edges,posts,{hole,brace}={}){
    }
  }
  // A narrow shelf on an open girder takes the place of a ledge.
- const plate=oblong(start,.0,width,.34)
+ const plate=new T.Shape([[start,0],[end,0],[to(.34),.34],[from(.34),.34]].map(p=>new T.Vector2(...p)))
  const slots=hole?[roundedRect(new T.Path(),hole.x-hole.w/2,hole.d-hole.h/2,hole.w,hole.h,.03)]:[]
  build.add(aluminium,sheet(plate,slots,.004).rotateX(Math.PI/2).translate(0,sill,0))
- build.rod(aluminium,vec(start,sill-.006,.34),vec(end,sill-.006,.34),.0085)
- build.bar(aluminium,vec(start,sill-.016,.337),vec(end,sill-.016,.337),.026,.0025,inward)
+ build.rod(aluminium,vec(from(.34),sill-.006,.34),vec(to(.34),sill-.006,.34),.0085)
+ build.bar(aluminium,vec(from(.337),sill-.016,.337),vec(to(.337),sill-.016,.337),.026,.0025,inward)
  // The girder opens below the lookout, leaving only its upper edges.
- const runs=hole?[[start,hole.x-hole.w/2-.03],[hole.x+hole.w/2+.03,end]]:[[start,end]]
- for(const [from,to] of runs)
-   build.girder(aluminium,vec(from,sill-.012,.17),vec(to,sill-.012,.17),vec(0,-1,0),{width:.3,depth:.145,pitch:.15,tri:true,strip:.012})
+ const ends=[from(.25),to(.25)]
+ const runs=hole?[[ends[0],hole.x-hole.w/2-.03],[hole.x+hole.w/2+.03,ends[1]]]:[ends]
+ for(const [a,b] of runs)
+   build.girder(aluminium,vec(a,sill-.012,.17),vec(b,sill-.012,.17),vec(0,-1,0),{width:.3,depth:.145,pitch:.15,tri:true,strip:.012})
  if(hole)for(const d of [.02,.32])build.bar(aluminium,vec(runs[0][1],sill-.012,d),vec(runs[1][0],sill-.012,d),.017,.012,vec(0,1,0))
  build.girder(aluminium,vec(start,.79,.03),vec(end,.79,.03),inward,{width:.075,depth:.07,pitch:.1,tri:true})
  // Fabric below the shelf, laced over light battens and braced by wires.
@@ -138,30 +144,42 @@ export function windowWall(build,bars,edges,posts,{hole,brace}={}){
  build.add(fabric,panels([...seams,end],[low,...battenRows.toReversed(),high],(u,y)=>[u,y,-.006]))
 }
 
+// U along a line in plan, Z into the room.
+const upon=([u,w],x,z)=>new T.Matrix4().set(u,0,-w,x,0,1,0,0,w,0,u,z,0,0,0,1)
 export const wallFrame={
- front:new T.Matrix4().makeTranslation(0,0,wallFront),
+ front:frontWalls.map(({along,origin})=>upon(along,...origin)),
+ corner:frontCorners.map(({along,at})=>upon(along,...at)),
  side:side=>new T.Matrix4().makeRotationY(-side*Math.PI/2).setPosition(side*wallSide,0,midship)
 }
 export const sideEdges=[-2.95,...sidePosts,2.95]
+// The sides end a little short of the front corners.
+const meet=d=>Math.max(0,frontCorners[0].miter*d-(1.65-2.95-wallFront))
 export function sideWall(build,bars,side){
  const edges=sideEdges.map(u=>side*u).sort((a,b)=>a-b)
  build.within(wallFrame.side(side),()=>bars.within(wallFrame.side(side),()=>
-   windowWall(build,bars,edges,sidePosts.map(u=>side*u),{brace:[side*sidePosts[0],side*sidePosts[1]].sort((a,b)=>a-b)})))
+   windowWall(build,bars,edges,sidePosts.map(u=>side*u),{trim:side>0?[meet,square]:[square,meet],brace:[side*sidePosts[0],side*sidePosts[1]].sort((a,b)=>a-b)})))
 }
 
 // Glazed openings, one above the other, to read drift against the ground.
-const lookout={x:.17,z:-1.18,w:.36,h:.2}
-export const hatch={x:.17,z:-1.04,w:.8,h:.5}
+const lookout={x:.17,z:bowFront+.17,w:.36,h:.2}
+export const hatch={x:.17,z:bowFront+.31,w:.8,h:.5}
 
 const stringers=[-1.5,-.75,0,.75,1.5]
 function overhead(build){
  const xs=across(40)
  // The cloth sags a little between the ribs.
- const edges=[wallFront,...ribs,wallAft]
- build.add(fabric,panels([-1,...stringers.map(x=>Math.asin(x/wallSide)*2/Math.PI),1],edges,(t,z)=>{
-   const x=wallSide*Math.sin(t*Math.PI/2),near=Math.min(...edges.map(r=>Math.abs(z-r)))
-   return [x,vault(x)-.012*Math.sin(Math.min(1,near/.3)*Math.PI/2)*(1-(x/wallSide)**8),z]
+ const edges=[...ribs,wallAft],breadths=[-1,...stringers.map(x=>Math.asin(x/wallSide)*2/Math.PI),1]
+ const sag=(x,near)=>vault(x)-.012*Math.sin(Math.min(1,near/.3)*Math.PI/2)*(1-(x/wallSide)**8)
+ build.add(fabric,panels(breadths,edges,(t,z)=>{
+   const x=wallSide*Math.sin(t*Math.PI/2)
+   return [x,sag(x,Math.min(...edges.map(r=>Math.abs(z-r)))),z]
  },[7,5]))
+ // Forward of the first rib it reaches out over the slanting windows, with a
+ // little to spare where the front turns between two points.
+ build.add(fabric,panels(breadths,[0,ribs[0]-bowFront],(t,v)=>{
+   const x=wallSide*Math.sin(t*Math.PI/2),front=frontAt(x)-.02,deep=ribs[0]-front,f=v/(ribs[0]-bowFront)
+   return [x,sag(x,Math.min(f,1-f)*deep),front+f*deep]
+ },[12,5]))
  // Pressed frames with oval lightening holes and a flange along the edge.
  const limit=2.2,deep=.074
  const curve=xs.map(x=>x*limit/wallSide)
@@ -181,20 +199,27 @@ function overhead(build){
      build.bar(aluminium,vec(a,vault(a)-deep,z+.009),vec(b,vault(b)-deep,z+.009),.02,.002,vec(0,-1,0))
    }
  }
- for(const x of stringers)build.bar(aluminium,vec(x,vault(x)-.014,wallFront),vec(x,vault(x)-.014,wallAft),.018,.018,vec(0,1,0))
- for(const z of [wallFront-.006,wallAft]){
-   const end=new T.Shape([...xs.map(x=>new T.Vector2(x,vault(x))),new T.Vector2(wallSide,.7),new T.Vector2(-wallSide,.7)])
-   build.add(fabric,cloth(end,0,0,z))
+ for(const x of stringers)build.bar(aluminium,vec(x,vault(x)-.014,frontAt(x)),vec(x,vault(x)-.014,wallAft),.018,.018,vec(0,1,0))
+ const end=new T.Shape([...xs.map(x=>new T.Vector2(x,vault(x))),new T.Vector2(wallSide,.7),new T.Vector2(-wallSide,.7)])
+ build.add(fabric,cloth(end,0,0,wallAft))
+ // Over the front windows, up to the curve of the roof. They overlap a little
+ // at the joints, so no daylight shows between them.
+ for(const [i,{from,to,along}] of frontWalls.entries()){
+   const top=Array.from({length:21},(_,k)=>from-.01+(to-from+.02)*k/20).map(u=>new T.Vector2(u,vault(from+(u-from)*along[0])))
+   build.within(wallFrame.front[i],()=>build.add(fabric,cloth(new T.Shape([...top,new T.Vector2(to+.01,.7),new T.Vector2(from-.01,.7)]),0,0,-.006)))
  }
 }
 
 function deck(build){
- const plan=oblong(-wallSide,-wallAft-.05,2*wallSide,wallAft+.05-wallFront)
+ const plan=new T.Shape([[-wallSide,wallAft+.05],[wallSide,wallAft+.05],...frontPlan.toReversed()].map(([x,z])=>new T.Vector2(x,-z)))
  const cut=roundedRect(new T.Path(),hatch.x-hatch.w/2,-hatch.z-hatch.h/2,hatch.w,hatch.h,.06)
  plan.holes.push(cut)
  build.add(floor,cloth(plan,0,0,0).rotateX(-Math.PI/2).translate(0,floorHeight,0))
  // Seams in the floor cloth.
- for(const x of [-1.36,-.46,1.36])build.box(cabin.rubber,x,floorHeight+.0008,1.65,.012,.0016,5.96)
+ for(const x of [-1.36,-.46,1.36]){
+   const from=frontAt(x)+.02,to=4.63
+   build.box(cabin.rubber,x,floorHeight+.0008,(from+to)/2,.012,.0016,to-from)
+ }
  const lip=(o,edge)=>{
    const outer=roundedRect(new T.Shape(),o.x-o.w/2-edge,-o.z-o.h/2-edge,o.w+2*edge,o.h+2*edge,.06)
    return sheet(outer,[roundedRect(new T.Path(),o.x-o.w/2,-o.z-o.h/2,o.w,o.h,.045)],.004).rotateX(-Math.PI/2)
@@ -225,9 +250,14 @@ function bulkhead(build){
 
 export function createShell(room){
  const build=builder(),bars=builder()
- const wall=wallFrame.front
- build.within(wall,()=>bars.within(wall,()=>
-   windowWall(build,bars,frontPosts,frontPosts,{hole:{x:lookout.x,d:lookout.z-wallFront,w:lookout.w,h:lookout.h}})))
+ frontWalls.forEach(({from,to},i)=>{
+   const wall=wallFrame.front[i],trim=[i,i+1].map(k=>d=>frontCorners[k].miter*d)
+   // The lookout is let into the shelf amidships.
+   const hole=i===1?{x:lookout.x,d:lookout.z-bowFront,w:lookout.w,h:lookout.h}:undefined
+   build.within(wall,()=>bars.within(wall,()=>windowWall(build,bars,[from,to],[],{hole,trim})))
+ })
+ // The posts at the joints face the middle of the room, set in to clear the glass.
+ frontCorners.forEach(({miter},i)=>build.within(wallFrame.corner[i],()=>upright(build,0,.004+.05*miter)))
  for(const side of [-1,1])sideWall(build,bars,side)
  overhead(build);deck(build);bulkhead(build)
  build.finish(room)

@@ -7,6 +7,7 @@ await withVite(async({page,url,errors})=>{
    const T=await import('/node_modules/three/build/three.module.js')
    const {plateOptics}=await import('/src/plateOptics.js')
    const {initialRig}=await import('/src/plate.js')
+   const {bowFront}=await import('/src/cabinPlan.js')
    const renderer=new T.WebGLRenderer({logarithmicDepthBuffer:true})
    renderer.setSize(360,260)
    const camera=new T.PerspectiveCamera(36,18/13,1,49000)
@@ -15,7 +16,7 @@ await withVite(async({page,url,errors})=>{
    color.needsUpdate=depth.needsUpdate=true
    const pass=plateOptics(),gl=renderer.getContext()
    function sample(rig,printing=true,x=90,y=65,outdoors=false){
-     pass(renderer,camera,{...initialRig,bridgeX:-.62,bridgeZ:-.63,...rig},{speed:0,time:0},printing,color,depth,null,outdoors)
+     pass(renderer,camera,{...initialRig,yaw:0,bridgeX:-.62,bridgeZ:bowFront+.72,...rig},{speed:0,time:0},printing,color,depth,null,outdoors)
      const pixel=new Uint8Array(4)
      gl.readPixels(x,y,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel)
      return [...pixel]
@@ -50,9 +51,9 @@ await withVite(async({page,url,errors})=>{
      shore:sample({yaw:180},true,90,65,true),aft:sample({yaw:180}),post:sample({bridgeX:-1.19},true,180,130),
      // Same ray passes through an upright from the aisle and clears it
      // when the front element is over the sill, both on glass and on paper.
-     aisle:sample({bridgeX:-1,bridgeZ:-.3,pitch:0},true,59,130),
-     window:sample({bridgeX:-1,bridgeZ:-.89,pitch:0},true,59,130),
-     windowGlass:sample({bridgeX:-1,bridgeZ:-.89,pitch:0},false,300,129),
+     aisle:sample({bridgeX:-1,bridgeZ:bowFront+1.05,pitch:0},true,59,130),
+     window:sample({bridgeX:-1,bridgeZ:bowFront+.46,pitch:0},true,59,130),
+     windowGlass:sample({bridgeX:-1,bridgeZ:bowFront+.46,pitch:0},false,300,129),
      clear:sample({},true,180,130)}
  })
  assert.deepEqual(errors,[])
